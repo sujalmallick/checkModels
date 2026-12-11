@@ -1,0 +1,82 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getModels } from "@/lib/data/repository";
+import { formatTokens } from "@/lib/pricing";
+import { USE_CASE_PAGES } from "@/lib/seo";
+import { CompanyLogo } from "@/components/CompanyLogo";
+import { PriceCell } from "@/components/PriceCell";
+import { SubpageHeader } from "@/components/SubpageHeader";
+
+interface UseCasePageProps {
+  params: Promise<{ usecase: string }>;
+}
+
+export function generateStaticParams() {
+  return USE_CASE_PAGES.map((u) => ({ usecase: u.slug }));
+}
+
+export async function generateMetadata({ params }: UseCasePageProps): Promise<Metadata> {
+  const { usecase } = await params;
+  const entry = USE_CASE_PAGES.find((u) => u.slug === usecase);
+  if (!entry) return { title: "Use case not found | checkModels" };
+  return {
+    title: `${entry.title} | checkModels`,
+    description: entry.summary,
+  };
+}
+
+export default async function UseCasePage({ params }: UseCasePageProps) {
+  const { usecase } = await params;
+  const entry = USE_CASE_PAGES.find((u) => u.slug === usecase);
+  if (!entry) notFound();
+
+  const allModels = await getModels();
+  const matchingModels = allModels.filter(entry.filter);
+
+  return (
+    <div className="min-h-screen">
+      <SubpageHeader />
+      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+        <header className="space-y-3 border-b border-[var(--line)] pb-8">
+          <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+            Use-case guide
+          </p>
+          <h1 className="font-display text-4xl font-semibold tracking-tight">{entry.title}</h1>
+          <p className="max-w-2xl text-base text-[var(--mute)]">{entry.summary}</p>
+        </header>
+
+        <div className="mt-4 divide-y divide-[var(--line)]">
+          {matchingModels.map((model) => (
+            <article
+              key={model.slug}
+              className="grid grid-cols-1 items-start gap-3 py-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto] sm:items-center sm:gap-5"
+            >
+              <div>
+                <div className="flex items-center gap-2">
+                  <CompanyLogo slug={model.companySlug} size={16} />
+                  <Link
+                    href={`/m/${model.slug}`}
+                    className="font-display text-base font-semibold hover:underline"
+                  >
+                    {model.name}
+                  </Link>
+                  <span className="text-xs text-[var(--mute)]">{model.companyName}</span>
+                </div>
+                <p className="mt-0.5 pl-6 font-mono text-xs text-[var(--mute)]">
+                  {model.apiId ?? "—"}
+                  {model.openWeights ? ` · Open weights (${model.license ?? "Unknown"})` : ""}
+                </p>
+              </div>
+              <p className="text-sm text-[var(--ink)]/90">{model.bestFor}</p>
+              <span className="font-mono text-[13px] tabular-nums sm:text-right">
+                {formatTokens(model.contextTokens)}
+              </span>
+              <PriceCell inputPerMtok={model.inputPerMtok} outputPerMtok={model.outputPerMtok} />
+            </article>
+          ))}
+        </div>
+      </main>
+    </div>
+  );
+}

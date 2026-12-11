@@ -1,0 +1,546 @@
+"use client";
+
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { ModelItem } from "@/lib/data/types";
+import { formatPrice, formatTokens } from "@/lib/pricing";
+import { CompanyLogo } from "@/components/CompanyLogo";
+
+interface OrbitViewProps {
+  models: ModelItem[];
+  allModelsCount: number;
+  onSelectModel: (slug: string) => void;
+  onSwitchToList: () => void;
+}
+
+interface SpringState {
+  x: number;
+  y: number;
+  z: number;
+  rx: number;
+  ry: number;
+  rz: number;
+  s: number;
+  o: number;
+}
+
+interface CardPhysics {
+  p: SpringState;
+  v: SpringState;
+  seed: number;
+  tilt: number;
+}
+
+const THROW_TOASTS = ["Nice throw.", "It always comes back.", "Gravity: optional."];
+
+function sampleSuperellipse(rx: number, ry: number, cx: number, cy: number) {
+  const count = 720;
+  const pts: { x: number; y: number; len: number }[] = [];
+  let total = 0;
+  let prevX = cx + rx;
+  let prevY = cy;
+
+  for (let i = 0; i <= count; i++) {
+    const theta = (i / count) * Math.PI * 2;
+    const cos = Math.cos(theta);
+    const sin = Math.sin(theta);
+    const x = cx + rx * Math.sign(cos) * Math.pow(Math.abs(cos), 0.5);
+    const y = cy + ry * Math.sign(sin) * Math.pow(Math.abs(sin), 0.5);
+    if (i > 0) {
+      total += Math.hypot(x - prevX, y - prevY);
+    }
+    pts.push({ x, y, len: total });
+    prevX = x;
+    prevY = y;
+  }
+
+  return { pts, total };
+}
+
+function pointAtArc(
+  pts: { x: number; y: number; len: number }[],
+  total: number,
+  u: number,
+): { x: number; y: number } {
+  const wrapped = ((u % 1) + 1) % 1;
+  const target = wrapped * total;
+  let lo = 0;
+  let hi = pts.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((pts[mid]?.len ?? 0) < target) lo = mid + 1;
+    else hi = mid;
+  }
+  const p = pts[lo] ?? pts[0]!;
+  return { x: p.x, y: p.y };
+}
+
+function subscribeReducedMotion(cb: () => void) {
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+function getReducedMotionSnapshot() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function getReducedMotionServerSnapshot() {
+  return false;
+}
+
+export function OrbitView({
+  models,
+  allModelsCount,
+  onSelectModel,
+  onSwitchToList,
+}: OrbitViewProps) {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [layoutMode, setLayoutMode] = useState<"orbit" | "grid">("orbit");
+  const [miniIndex, setMiniIndex] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+  const [hoveredSlug, setHoveredSlug] = useState<string | null>(null);
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot,
+  );
+
+  const layoutModeRef = useRef<"orbit" | "grid">("orbit");
+  const modelsRef = useRef<ModelItem[]>(models);
+  const hoveredRef = useRef<string | null>(null);
+
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showToast = (msg: string) => {
+    setToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(null), 2200);
+  };
+
+  useEffect(() => {
+    layoutModeRef.current = layoutMode;
+  }, [layoutMode]);
+
+  useEffect(() => {
+    hoveredRef.current = hoveredSlug;
+  }, [hoveredSlug]);
+
+  // Mini card cycles every 2.6s
+  useEffect(() => {
+    if (models.length === 0 || reducedMotion) return;
+    const id = setInterval(() => {
+      setMiniIndex((prev) => (prev + 1) % models.length);
+    }, 2600);
+    return () => clearInterval(id);
+  }, [models.length, reducedMotion]);
+
+  const physicsRef = useRef<Map<string, CardPhysics>>(new Map());
+  const phaseRef = useRef(0);
+  const phaseVRef = useRef(0);
+  const pointerRef = useRef({ mx: 0.5, my: 0.5, px: -9999, py: -9999 });
+  const dragRef = useRef<{
+    slug: string;
+    startX: number;
+    startY: number;
+    lastX: number;
+    lastY: number;
+    vx: number;
+    vy: number;
+    moved: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    modelsRef.current = models;
+    const map = physicsRef.current;
+    models.forEach((m, i) => {
+      if (!map.has(m.slug)) {
+        const seed = Math.sin(i * 91.7) * 0.5 + 0.5;
+        map.set(m.slug, {
+          p: { x: 500, y: 360, z: 0, rx: 0, ry: 0, rz: m.baseTiltDeg, s: 0.2, o: 0 },
+          v: { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, s: 0, o: 0 },
+          seed,
+          tilt: m.baseTiltDeg,
+        });
+      }
+    });
+  }, [models]);
+
+  const shuffleRing = () => {
+    physicsRef.current.forEach((st) => {
+      st.tilt = (Math.random() - 0.5) * 34;
+      st.v.rz += (Math.random() - 0.5) * 180;
+      st.v.z += 120;
+    });
+    phaseVRef.current += 0.22;
+    showToast("Models shuffled");
+  };
+
+  const toggleLayout = () => {
+    const next = layoutMode === "orbit" ? "grid" : "orbit";
+    setLayoutMode(next);
+    physicsRef.current.forEach((st) => {
+      st.v.rz += (Math.random() - 0.5) * 120;
+      st.v.z += 90;
+    });
+  };
+
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const startTime = last;
+
+    const step = (now: number) => {
+      const rawDt = (now - last) / 1000;
+      last = now;
+      const dt = Math.min(rawDt, 0.033);
+      const elapsed = (now - startTime) / 1000;
+
+      const stage = stageRef.current;
+      if (!stage) {
+        raf = requestAnimationFrame(step);
+        return;
+      }
+
+      const W = stage.clientWidth;
+      const H = stage.clientHeight;
+      if (W <= 0 || H <= 0) {
+        raf = requestAnimationFrame(step);
+        return;
+      }
+      const mobile = W < 760;
+      const BW = mobile ? Math.min(W * 0.3, 140) : Math.min(Math.max(W * 0.128, 130), 210);
+      const BH = BW * 1.32;
+
+      if (!reducedMotion) {
+        phaseRef.current += (0.035 + phaseVRef.current) * dt;
+        phaseVRef.current *= 0.93;
+      }
+
+      const ringRx = mobile ? W * 0.45 : W * 0.43;
+      const ringRy = mobile ? H * 0.42 : H * 0.44;
+      const { pts, total } = sampleSuperellipse(ringRx, ringRy, W / 2, H * 0.51);
+
+      const activeModels = modelsRef.current;
+      const n = Math.max(activeModels.length, 1);
+      const { mx, my, px, py } = pointerRef.current;
+
+      const depths: { idx: number; z: number }[] = [];
+
+      activeModels.forEach((model, i) => {
+        const st = physicsRef.current.get(model.slug);
+        if (!st) return;
+
+        const isDragging = dragRef.current?.slug === model.slug;
+        const isHovered = hoveredRef.current === model.slug;
+
+        let tx = W / 2;
+        let ty = H / 2;
+        let tz = 0;
+        const trx = (my - 0.5) * -14;
+        const try_ = (mx - 0.5) * 18;
+        let trz = st.tilt;
+        let ts = 1;
+        let to = 1;
+
+        if (elapsed < 0.15 + i * 0.05) {
+          tx = W / 2;
+          ty = H * 0.48;
+          ts = 0.15;
+          to = 0;
+        } else if (layoutModeRef.current === "grid") {
+          const cols = mobile ? 3 : 6;
+          const rows = Math.ceil(n / cols);
+          const col = i % cols;
+          const row = Math.floor(i / cols);
+          const cellW = Math.min((W - 48) / cols, BW * 1.15);
+          const cellH = BH * 0.88;
+          const gridW = Math.min(n, cols) * cellW;
+          const gridH = rows * cellH;
+          tx = (W - gridW) / 2 + col * cellW + cellW / 2 + (mx - 0.5) * -12;
+          ty = H * (mobile ? 0.66 : 0.65) - gridH / 2 + row * cellH + cellH / 2 + (my - 0.5) * -8;
+          ts = Math.min(0.72, (H * 0.2) / BH);
+          trz = 0;
+        } else {
+          const u = phaseRef.current / (Math.PI * 2) + i / n;
+          const pos = pointAtArc(pts, total, u);
+          tx = pos.x;
+          ty = pos.y;
+
+          const depth = 0.6 + st.seed * 0.8;
+          tx += (mx - 0.5) * -32 * depth;
+          ty += (my - 0.5) * -22 * depth;
+          if (!reducedMotion) {
+            ty += Math.sin(elapsed * 0.7 + i * 1.7) * 5;
+            trz += Math.sin(elapsed * 0.5 + i) * 2.5;
+          }
+
+          const dx = tx - px;
+          const dy = ty - py;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1 && dist < BW * 1.25 && !isHovered) {
+            const push = (1 - dist / (BW * 1.25)) * BW * 0.32;
+            tx += (dx / dist) * push;
+            ty += (dy / dist) * push;
+          }
+        }
+
+        if (isHovered && !isDragging) {
+          tz = 70;
+          ts *= 1.07;
+          trz *= 0.45;
+        }
+
+        if (isDragging && dragRef.current) {
+          st.p.x = dragRef.current.lastX;
+          st.p.y = dragRef.current.lastY;
+          st.p.z = 110;
+          st.p.s = 1.08;
+          st.p.rz = st.tilt + dragRef.current.vx * 2.2;
+          st.p.ry = dragRef.current.vx * 3;
+          st.p.rx = -dragRef.current.vy * 3;
+          st.p.o = 1;
+        } else {
+          const sub = 4;
+          const sdt = dt / sub;
+          for (let k = 0; k < sub; k++) {
+            const stepSpring = (
+              key: keyof SpringState,
+              target: number,
+              stiff: number,
+              damp: number,
+            ) => {
+              const force = (target - st.p[key]) * stiff - st.v[key] * damp;
+              st.v[key] += force * sdt;
+              st.p[key] += st.v[key] * sdt;
+            };
+            stepSpring("x", tx, 120, 17);
+            stepSpring("y", ty, 120, 17);
+            stepSpring("z", tz, 140, 20);
+            stepSpring("rx", trx, 160, 18);
+            stepSpring("ry", try_, 160, 18);
+            stepSpring("rz", trz, 120, 15);
+            stepSpring("s", ts, 170, 21);
+            stepSpring("o", to, 90, 19);
+          }
+        }
+
+        const el = cardRefs.current[i];
+        if (el) {
+          el.style.width = `${BW}px`;
+          el.style.height = `${BH}px`;
+          el.style.opacity = `${Math.max(0, Math.min(1, st.p.o))}`;
+          el.style.transform = `translate3d(${st.p.x - BW / 2}px, ${st.p.y - BH / 2}px, ${st.p.z}px) rotateZ(${st.p.rz}deg) rotateX(${st.p.rx}deg) rotateY(${st.p.ry}deg) scale(${st.p.s})`;
+        }
+
+        depths.push({ idx: i, z: st.p.z + (isHovered ? 100 : 0) });
+      });
+
+      depths.sort((a, b) => a.z - b.z);
+      depths.forEach((item, rank) => {
+        const el = cardRefs.current[item.idx];
+        if (el) el.style.zIndex = String(10 + rank);
+      });
+
+      raf = requestAnimationFrame(step);
+    };
+
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [reducedMotion]);
+
+  const miniModel = models[miniIndex % Math.max(models.length, 1)];
+
+  return (
+    <div
+      ref={stageRef}
+      onPointerMove={(e) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        pointerRef.current = {
+          mx: (e.clientX - rect.left) / Math.max(rect.width, 1),
+          my: (e.clientY - rect.top) / Math.max(rect.height, 1),
+          px: e.clientX - rect.left,
+          py: e.clientY - rect.top,
+        };
+        if (dragRef.current) {
+          const nx = e.clientX - rect.left;
+          const ny = e.clientY - rect.top;
+          dragRef.current.vx = nx - dragRef.current.lastX;
+          dragRef.current.vy = ny - dragRef.current.lastY;
+          dragRef.current.lastX = nx;
+          dragRef.current.lastY = ny;
+          if (Math.hypot(nx - dragRef.current.startX, ny - dragRef.current.startY) > 6) {
+            dragRef.current.moved = true;
+          }
+        }
+      }}
+      onPointerUp={() => {
+        const d = dragRef.current;
+        if (!d) return;
+        dragRef.current = null;
+        if (!d.moved) {
+          onSelectModel(d.slug);
+          return;
+        }
+        const st = physicsRef.current.get(d.slug);
+        if (st) {
+          st.v.x = d.vx * 60;
+          st.v.y = d.vy * 60;
+        }
+        showToast(THROW_TOASTS[Math.floor(Math.random() * THROW_TOASTS.length)] ?? "Nice throw.");
+      }}
+      onWheel={(e) => {
+        if (layoutMode === "orbit") {
+          phaseVRef.current += e.deltaY * 0.00009;
+        }
+      }}
+      className="relative h-[calc(100vh-76px)] min-h-[560px] w-full overflow-hidden select-none"
+      style={{ perspective: "1900px", touchAction: "none" }}
+    >
+      {/* Center headline */}
+      <div
+        className={`pointer-events-none absolute inset-x-0 z-20 mx-auto max-w-2xl px-6 text-center transition-all duration-500 ${
+          layoutMode === "grid"
+            ? "top-4 -translate-y-0 scale-[0.58] sm:top-6 sm:scale-[0.62]"
+            : "top-1/2 -translate-y-1/2"
+        }`}
+      >
+        <h1 className="font-display text-[clamp(30px,4vw,56px)] font-medium leading-[1.02] tracking-[-0.045em]">
+          One Map for
+          <br />
+          Every{" "}
+          {miniModel && (
+            <button
+              type="button"
+              onClick={shuffleRing}
+              title="Click to shuffle model orbit"
+              className="pointer-events-auto relative mx-1 inline-flex h-[0.78em] w-[0.64em] -rotate-9 items-center justify-center rounded-[5px] border border-[var(--line)] align-middle shadow-sm transition-transform hover:scale-110"
+              style={{ backgroundColor: miniModel.cardBg, color: miniModel.cardInk }}
+            >
+              <CompanyLogo slug={miniModel.companySlug} size={18} />
+            </button>
+          )}{" "}
+          AI Model.
+        </h1>
+        <p className="mx-auto mt-2 max-w-sm text-xs text-[var(--mute)] sm:text-sm">
+          Compare {allModelsCount} models across pricing, context, and verified benchmarks.
+        </p>
+        <div className="pointer-events-auto mt-4 flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={toggleLayout}
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--ink)] px-4 text-xs font-medium text-[var(--paper)] transition-transform hover:scale-[1.02] sm:text-sm"
+          >
+            <span>{layoutMode === "orbit" ? "View Grid" : "Back to Orbit"}</span>
+            <span aria-hidden="true">→</span>
+          </button>
+          <button
+            type="button"
+            onClick={onSwitchToList}
+            className="inline-flex h-10 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/85 px-4 text-xs font-medium text-[var(--ink)] backdrop-blur-sm transition-colors hover:border-[var(--ink)] sm:text-sm"
+          >
+            Company Table
+          </button>
+        </div>
+      </div>
+
+      {/* 3D Model Slabs */}
+      {models.map((model, i) => (
+        <button
+          key={model.slug}
+          ref={(el) => {
+            cardRefs.current[i] = el;
+          }}
+          type="button"
+          onPointerEnter={() => setHoveredSlug(model.slug)}
+          onPointerLeave={() => setHoveredSlug((cur) => (cur === model.slug ? null : cur))}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+            const rect = stageRef.current?.getBoundingClientRect();
+            if (!rect) return;
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            dragRef.current = {
+              slug: model.slug,
+              startX: x,
+              startY: y,
+              lastX: x,
+              lastY: y,
+              vx: 0,
+              vy: 0,
+              moved: false,
+            };
+          }}
+          aria-label={`${model.name} by ${model.companyName}. Click to inspect.`}
+          className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-3.5 text-left shadow-xl transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)]"
+          style={{
+            backgroundColor: model.cardBg,
+            color: model.cardInk,
+            transformStyle: "preserve-3d",
+            boxShadow: `0 18px 34px rgba(58,44,28,0.22), inset 4px 0 0 ${model.cardSpine}`,
+          }}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <CompanyLogo slug={model.companySlug} size={20} />
+            <span className="font-mono text-[10px] opacity-75">
+              {formatTokens(model.contextTokens)}
+            </span>
+          </div>
+
+          <div className="my-auto py-2">
+            <p className="text-[10px] uppercase tracking-wider opacity-70">{model.companyName}</p>
+            <p className="font-display mt-0.5 text-base font-bold leading-tight tracking-tight sm:text-lg">
+              {model.name}
+            </p>
+          </div>
+
+          <div className="flex items-baseline justify-between border-t border-current/15 pt-2 font-mono text-[11px]">
+            <span>
+              {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
+            </span>
+            <span className="text-[10px] opacity-70">{model.openWeights ? "Open" : "API"}</span>
+          </div>
+        </button>
+      ))}
+
+      {/* Corner hints & Orbit/Grid switch */}
+      <p className="pointer-events-none absolute bottom-5 left-6 hidden text-xs text-[var(--mute)] md:block">
+        Drag to throw · Scroll to spin · Click to inspect
+      </p>
+
+      <div className="absolute right-6 bottom-5 z-30 flex items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/90 p-1 text-xs backdrop-blur-sm">
+        <button
+          type="button"
+          onClick={() => setLayoutMode("orbit")}
+          className={`rounded-full px-3 py-1 transition-colors ${
+            layoutMode === "orbit"
+              ? "bg-[var(--ink)] text-[var(--paper)]"
+              : "text-[var(--mute)] hover:text-[var(--ink)]"
+          }`}
+        >
+          Orbit
+        </button>
+        <button
+          type="button"
+          onClick={() => setLayoutMode("grid")}
+          className={`rounded-full px-3 py-1 transition-colors ${
+            layoutMode === "grid"
+              ? "bg-[var(--ink)] text-[var(--paper)]"
+              : "text-[var(--mute)] hover:text-[var(--ink)]"
+          }`}
+        >
+          Grid
+        </button>
+      </div>
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none absolute bottom-6 left-1/2 z-40 -translate-x-1/2 rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-medium text-[var(--paper)] shadow-lg"
+        >
+          {toast}
+        </div>
+      )}
+    </div>
+  );
+}

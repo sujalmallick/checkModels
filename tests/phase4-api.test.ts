@@ -1,0 +1,84 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { GET as getV1Models } from "@/app/api/v1/models/route";
+import { GET as getStaticModelsJson } from "@/app/data/models.json/route";
+import { PUBLIC_CACHE_CONTROL } from "@/lib/api/models-payload";
+import { resetMemoryRateLimiterForTests } from "@/lib/rate-limit";
+
+describe("Phase 4 public JSON API & caching", () => {
+  beforeEach(() => {
+    resetMemoryRateLimiterForTests();
+  });
+
+  it("returns 200 with Cache-Control, ETag, and 304 on matching If-None-Match", async () => {
+    const req1 = new Request("http://localhost:3000/api/v1/models", {
+      headers: { "x-forwarded-for": "203.0.113.10" },
+    });
+    const res1 = await getV1Models(req1);
+    expect(res1.status).toBe(200);
+    expect(res1.headers.get("cache-control")).toBe(PUBLIC_CACHE_CONTROL);
+
+    const etag = res1.headers.get("etag");
+    expect(etag).toBeTruthy();
+
+    const json = (await res1.json()) as {
+      version: string;
+      count: number;
+      models: Array<{ slug: string; pricing: { inputPerMtok: number | null } }>;
+    };
+    expect(json.version).toBe("v1");
+    expect(json.count).toBe(16);
+
+    const req2 = new Request("http://localhost:3000/api/v1/models", {
+      headers: {
+        "x-forwarded-for": "203.0.113.10",
+        "if-none-match": etag ?? "",
+      },
+    });
+    const res2 = await getV1Models(req2);
+    expect(res2.status).toBe(304);
+  });
+
+  it("supports /data/models.json and query filters while preserving null", async () => {
+    const resAll = await getStaticModelsJson(
+      new Request("http://localhost:3000/data/models.json", {
+        headers: { "x-forwarded-for": "203.0.113.11" },
+      }),
+    );
+    expect(resAll.status).toBe(200);
+    expect(resAll.headers.get("etag")).toBeTruthy();
+
+    const resFiltered = await getV1Models(
+      new Request("http://localhost:3000/api/v1/models?company=meta&open_weights=true", {
+        headers: { "x-forwarded-for": "203.0.113.12" },
+      }),
+    );
+    expect(resFiltered.status).toBe(200);
+    const body = (await resFiltered.json()) as {
+      count: number;
+      models: Array<{ slug: string; pricing: { inputPerMtok: number | null } }>;
+    };
+    expect(body.count).toBe(1);
+    expect(body.models[0]?.slug).toBe("llama-4-maverick");
+    expect(body.models[0]?.pricing.inputPerMtok).toBeNull();
+  });
+
+  it("allows 60 requests per minute per IP and returns 429 on the 61st request", async () => {
+    const ip = "198.51.100.77";
+    for (let i = 0; i < 60; i++) {
+      const res = await getV1Models(
+        new Request("http://localhost:3000/api/v1/models", {
+          headers: { "x-forwarded-for": ip },
+        }),
+      );
+      expect(res.status).toBe(200);
+    }
+
+    const res61 = await getV1Models(
+      new Request("http://localhost:3000/api/v1/models", {
+        headers: { "x-forwarded-for": ip },
+      }),
+    );
+    expect(res61.status).toBe(429);
+    expect(res61.headers.get("retry-after")).toBeTruthy();
+  });
+});

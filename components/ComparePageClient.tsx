@@ -1,0 +1,210 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import type { ModelItem } from "@/lib/data/types";
+import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import { CompanyLogo } from "@/components/CompanyLogo";
+
+interface ComparePageClientProps {
+  models: ModelItem[];
+}
+
+export function ComparePageClient({ models }: ComparePageClientProps) {
+  const searchParams = useSearchParams();
+  const [selectedSlugs, setSelectedSlugs] = useState<string[]>(() => {
+    const raw = searchParams.get("models") ?? searchParams.get("compare");
+    if (!raw) return models.slice(0, 2).map((m) => m.slug);
+    return raw
+      .split(",")
+      .filter((s) => models.some((m) => m.slug === s))
+      .slice(0, 3);
+  });
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (selectedSlugs.length > 0) params.set("models", selectedSlugs.join(","));
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState(null, "", nextUrl);
+  }, [selectedSlugs]);
+
+  const selectedModels = useMemo(
+    () =>
+      selectedSlugs
+        .map((slug) => models.find((m) => m.slug === slug))
+        .filter((m): m is ModelItem => Boolean(m)),
+    [models, selectedSlugs],
+  );
+
+  const toggleSlug = (slug: string) => {
+    setSelectedSlugs((prev) => {
+      if (prev.includes(slug)) return prev.filter((s) => s !== slug);
+      if (prev.length >= 3) return prev;
+      return [...prev, slug];
+    });
+  };
+
+  const handleCopyLink = () => {
+    void navigator.clipboard?.writeText(window.location.href);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-6">
+        <div>
+          <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+            Compare models ({selectedModels.length}/3)
+          </h1>
+          <p className="mt-1 text-sm text-[var(--mute)]">
+            Pick up to three models to compare side by side. Selection is saved in the URL.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={handleCopyLink}
+          className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-2 text-xs font-medium hover:border-[var(--ink)]"
+        >
+          {copied ? "Link copied ✓" : "Copy share link"}
+        </button>
+      </div>
+
+      {/* Model picker */}
+      <section aria-label="Select models to compare" className="space-y-2">
+        <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+          Choose up to 3 models
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {models.map((m) => {
+            const active = selectedSlugs.includes(m.slug);
+            const disabled = !active && selectedSlugs.length >= 3;
+            return (
+              <button
+                key={m.slug}
+                type="button"
+                disabled={disabled}
+                onClick={() => toggleSlug(m.slug)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-colors ${
+                  active
+                    ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                    : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)] disabled:opacity-40"
+                }`}
+              >
+                <CompanyLogo slug={m.companySlug} size={13} />
+                <span>{m.name}</span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Comparison table */}
+      {selectedModels.length === 0 ? (
+        <p className="py-12 text-center text-sm text-[var(--mute)]">
+          Select at least one model above to begin comparing.
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-[var(--line)]">
+                <th className="py-3 pr-4 text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+                  Attribute
+                </th>
+                {selectedModels.map((m) => (
+                  <th key={m.slug} className="min-w-[180px] py-3 pr-4">
+                    <Link
+                      href={`/m/${m.slug}`}
+                      className="inline-flex items-center gap-2 font-display text-base font-semibold hover:underline"
+                    >
+                      <CompanyLogo slug={m.companySlug} size={16} />
+                      <span>{m.name}</span>
+                    </Link>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--line)]">
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Company</td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4">
+                    {m.companyName}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">API ID</td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4 font-mono text-xs">
+                    {m.apiId ?? "—"}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Input / Output (1M)</td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4 font-mono">
+                    {formatPrice(m.inputPerMtok)} / {formatPrice(m.outputPerMtok)}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Blended (3:1)</td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4 font-mono">
+                    {formatPrice(computeBlendedPrice(m.inputPerMtok, m.outputPerMtok))}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Context window</td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4 font-mono">
+                    {formatTokens(m.contextTokens)}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Max output</td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4 font-mono">
+                    {formatTokens(m.maxOutputTokens)}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Access & license</td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4">
+                    {m.openWeights ? `Open weights (${m.license ?? "Unknown"})` : "API only"}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Parameters</td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4 font-mono">
+                    {m.parameterCountB !== null ? `${m.parameterCountB}B` : "Not published"}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Best for</td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4 text-xs text-[var(--mute)]">
+                    {m.bestFor}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+}

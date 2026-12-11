@@ -1,0 +1,111 @@
+"use client";
+
+import { useState } from "react";
+import type { ModelItem } from "@/lib/data/types";
+import { formatTokens } from "@/lib/pricing";
+import { CompanyLogo } from "@/components/CompanyLogo";
+import { PriceCell } from "@/components/PriceCell";
+import { BenchmarkList } from "@/components/BenchmarkList";
+
+interface ModelRowProps {
+  model: ModelItem;
+  showCompany?: boolean;
+  nerdStats: boolean;
+  isCompared: boolean;
+  canAddCompare: boolean;
+  onSelect: (slug: string) => void;
+  onToggleCompare: (slug: string) => void;
+}
+
+export function ModelRow({
+  model,
+  showCompany = false,
+  nerdStats,
+  isCompared,
+  canAddCompare,
+  onSelect,
+  onToggleCompare,
+}: ModelRowProps) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopyApiId = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (!model.apiId) return;
+    void navigator.clipboard?.writeText(model.apiId);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  };
+
+  return (
+    <article className="border-b border-[var(--line)] py-4 transition-colors hover:bg-[var(--surface)]/50">
+      <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto_auto] sm:items-center sm:gap-5">
+        {/* Model name + API ID */}
+        <div className="min-w-0">
+          <div className="flex items-center gap-2">
+            <CompanyLogo slug={model.companySlug} size={16} />
+            <button
+              type="button"
+              onClick={() => onSelect(model.slug)}
+              className="font-display truncate text-left text-base font-semibold tracking-tight hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+            >
+              {model.name}
+            </button>
+            {showCompany && <span className="text-xs text-[var(--mute)]">{model.companyName}</span>}
+          </div>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-6 text-xs text-[var(--mute)]">
+            {model.apiId ? (
+              <button
+                type="button"
+                onClick={handleCopyApiId}
+                title="Copy API ID"
+                className="font-mono hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              >
+                {copied ? "Copied!" : model.apiId}
+              </button>
+            ) : (
+              <span className="font-mono">—</span>
+            )}
+            {model.openWeights && (
+              <span>Open weights{model.license ? ` (${model.license})` : ""}</span>
+            )}
+          </div>
+        </div>
+
+        {/* Best for */}
+        <p className="text-sm text-[var(--ink)]/90 sm:pr-2">{model.bestFor}</p>
+
+        {/* Context */}
+        <div className="flex items-baseline justify-between sm:block sm:text-right">
+          <span className="text-xs text-[var(--mute)] sm:hidden">Context</span>
+          <span className="font-mono text-[13px] tabular-nums">
+            {formatTokens(model.contextTokens)}
+          </span>
+        </div>
+
+        {/* Price In / Out */}
+        <PriceCell inputPerMtok={model.inputPerMtok} outputPerMtok={model.outputPerMtok} />
+
+        {/* Compare toggle */}
+        <div className="flex items-center justify-end gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--mute)] hover:text-[var(--ink)]">
+            <input
+              type="checkbox"
+              checked={isCompared}
+              disabled={!isCompared && !canAddCompare}
+              onChange={() => onToggleCompare(model.slug)}
+              aria-label={`Compare ${model.name}`}
+              className="h-3.5 w-3.5 accent-[var(--ink)]"
+            />
+            <span>{isCompared ? "Comparing" : "Compare"}</span>
+          </label>
+        </div>
+      </div>
+
+      {nerdStats && (
+        <div className="mt-3 border-t border-dashed border-[var(--line)] pt-2.5 pl-6">
+          <BenchmarkList scores={model.scores} />
+        </div>
+      )}
+    </article>
+  );
+}

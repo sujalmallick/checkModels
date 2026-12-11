@@ -1,0 +1,142 @@
+"use client";
+
+import type { CompanyItem, CompanySlug, ModelItem, UsePickerPreset } from "@/lib/data/types";
+import { CompanyTabs } from "@/components/CompanyTabs";
+import { ModelRow } from "@/components/ModelRow";
+import { UsePicker } from "@/components/UsePicker";
+import { NerdToggle } from "@/components/NerdToggle";
+
+interface ListViewProps {
+  companies: CompanyItem[];
+  models: ModelItem[];
+  allModelsCount: number;
+  activeCompany: CompanySlug;
+  searchQuery: string;
+  nerdStats: boolean;
+  compareSlugs: string[];
+  presets: UsePickerPreset[];
+  onSelectCompany: (slug: CompanySlug) => void;
+  onSelectPreset: (query: string) => void;
+  onToggleNerd: () => void;
+  onSelectModel: (slug: string) => void;
+  onToggleCompare: (slug: string) => void;
+}
+
+export function ListView({
+  companies,
+  models,
+  activeCompany,
+  searchQuery,
+  nerdStats,
+  compareSlugs,
+  presets,
+  onSelectCompany,
+  onSelectPreset,
+  onToggleNerd,
+  onSelectModel,
+  onToggleCompare,
+}: ListViewProps) {
+  const isSearching = searchQuery.trim().length > 0;
+  const company = companies.find((c) => c.slug === activeCompany) ?? companies[0];
+  const visibleModels = isSearching
+    ? models
+    : models.filter((m) => m.companySlug === activeCompany);
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-4 pb-24 pt-6 sm:px-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
+        <UsePicker presets={presets} activeQuery={searchQuery} onSelect={onSelectPreset} />
+        <NerdToggle enabled={nerdStats} onToggle={onToggleNerd} />
+      </div>
+
+      {!isSearching && (
+        <CompanyTabs companies={companies} activeSlug={activeCompany} onSelect={onSelectCompany} />
+      )}
+
+      {!isSearching && company && (
+        <section aria-labelledby={`heading-${company.slug}`} className="py-6">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 id={`heading-${company.slug}`} className="font-display text-2xl font-semibold">
+              {company.name}
+            </h2>
+            <a
+              href={company.website}
+              target="_blank"
+              rel="noreferrer"
+              className="text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+            >
+              Official site
+            </a>
+          </div>
+          <p className="mt-1 text-sm text-[var(--mute)]">{company.blurb}</p>
+          <div className="mt-4 border-l-2 border-[var(--line)] pl-4">
+            <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+              Which one should I use?
+            </p>
+            <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[var(--ink)]/90">
+              {company.guide}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {isSearching && (
+        <p className="border-b border-[var(--line)] py-3 text-xs text-[var(--mute)]">
+          Showing {visibleModels.length} matching {visibleModels.length === 1 ? "model" : "models"}{" "}
+          across all companies
+        </p>
+      )}
+
+      {/* Column headers */}
+      <div className="hidden border-b border-[var(--line)] py-2 text-xs font-medium uppercase tracking-wider text-[var(--mute)] sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto_auto] sm:gap-5">
+        <span>Model & API ID</span>
+        <span>Best for</span>
+        <span className="text-right">Context</span>
+        <span className="min-w-[120px]">In / Out per 1M</span>
+        <span className="text-right">Compare</span>
+      </div>
+
+      {visibleModels.length === 0 ? (
+        <p className="py-12 text-center text-sm text-[var(--mute)]">
+          No models match your current filter.
+        </p>
+      ) : (
+        <div>
+          {visibleModels.map((model) => (
+            <ModelRow
+              key={model.slug}
+              model={model}
+              showCompany={isSearching}
+              nerdStats={nerdStats}
+              isCompared={compareSlugs.includes(model.slug)}
+              canAddCompare={compareSlugs.length < 3}
+              onSelect={onSelectModel}
+              onToggleCompare={onToggleCompare}
+            />
+          ))}
+        </div>
+      )}
+
+      {nerdStats && (
+        <aside className="mt-8 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 text-xs text-[var(--mute)]">
+          <p className="font-medium text-[var(--ink)]">Nerd stats & glossary</p>
+          <ul className="mt-2 space-y-1.5 leading-relaxed">
+            <li>
+              <strong className="text-[var(--ink)]">Blended price (3:1):</strong>{" "}
+              <code className="font-mono">(3 × input + output) / 4</code> per 1M tokens.
+            </li>
+            <li>
+              <strong className="text-[var(--ink)]">Lab-reported vs Independent:</strong> Lab scores
+              come from the model creator&apos;s release post; independent scores come from
+              third-party evaluations. They are never mixed.
+            </li>
+            <li>
+              <strong className="text-[var(--ink)]">Missing values (—):</strong> Unpublished prices,
+              parameter counts, or scores remain null and are never guessed.
+            </li>
+          </ul>
+        </aside>
+      )}
+    </div>
+  );
+}

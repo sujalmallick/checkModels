@@ -1,0 +1,100 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { COMPANIES } from "@/lib/data/models";
+import { getCompanies, getModelsByCompany } from "@/lib/data/repository";
+import { formatTokens } from "@/lib/pricing";
+import { buildCompanySeoMetadata } from "@/lib/seo";
+import { CompanyLogo } from "@/components/CompanyLogo";
+import { PriceCell } from "@/components/PriceCell";
+import { SubpageHeader } from "@/components/SubpageHeader";
+
+interface CompanyPageProps {
+  params: Promise<{ company: string }>;
+}
+
+export function generateStaticParams() {
+  return COMPANIES.map((c) => ({ company: c.slug }));
+}
+
+export async function generateMetadata({ params }: CompanyPageProps): Promise<Metadata> {
+  const { company: slug } = await params;
+  const allCompanies = await getCompanies();
+  const company = allCompanies.find((c) => c.slug === slug);
+  if (!company) return { title: "Company not found | checkModels" };
+  const companyModels = await getModelsByCompany(company.slug);
+  return buildCompanySeoMetadata(company, companyModels.length);
+}
+
+export default async function CompanyPage({ params }: CompanyPageProps) {
+  const { company: slug } = await params;
+  const [allCompanies, companyModels] = await Promise.all([
+    getCompanies(),
+    getModelsByCompany(slug),
+  ]);
+  const company = allCompanies.find((c) => c.slug === slug);
+  if (!company) notFound();
+
+  return (
+    <div className="min-h-screen">
+      <SubpageHeader />
+      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+        <header className="space-y-4 border-b border-[var(--line)] pb-8">
+          <div className="flex items-center gap-3">
+            <CompanyLogo slug={company.slug} size={28} />
+            <h1 className="font-display text-4xl font-semibold tracking-tight">{company.name}</h1>
+          </div>
+          <p className="text-base text-[var(--mute)]">{company.blurb}</p>
+
+          <div className="border-l-2 border-[var(--line)] pl-4">
+            <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+              Which one should I use?
+            </p>
+            <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[var(--ink)]/90">
+              {company.guide}
+            </p>
+          </div>
+        </header>
+
+        <section aria-labelledby="models-heading" className="pt-6">
+          <h2 id="models-heading" className="sr-only">
+            {company.name} models
+          </h2>
+          <div className="hidden border-b border-[var(--line)] py-2 text-xs font-medium uppercase tracking-wider text-[var(--mute)] sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto] sm:gap-5">
+            <span>Model & API ID</span>
+            <span>Best for</span>
+            <span className="text-right">Context</span>
+            <span className="min-w-[120px]">In / Out per 1M</span>
+          </div>
+
+          <div className="divide-y divide-[var(--line)]">
+            {companyModels.map((model) => (
+              <article
+                key={model.slug}
+                className="grid grid-cols-1 items-start gap-3 py-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto] sm:items-center sm:gap-5"
+              >
+                <div>
+                  <Link
+                    href={`/m/${model.slug}`}
+                    className="font-display text-base font-semibold hover:underline"
+                  >
+                    {model.name}
+                  </Link>
+                  <p className="mt-0.5 font-mono text-xs text-[var(--mute)]">
+                    {model.apiId ?? "—"}
+                    {model.openWeights ? " · Open weights" : ""}
+                  </p>
+                </div>
+                <p className="text-sm text-[var(--ink)]/90">{model.bestFor}</p>
+                <span className="font-mono text-[13px] tabular-nums sm:text-right">
+                  {formatTokens(model.contextTokens)}
+                </span>
+                <PriceCell inputPerMtok={model.inputPerMtok} outputPerMtok={model.outputPerMtok} />
+              </article>
+            ))}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}

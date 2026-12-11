@@ -1,0 +1,519 @@
+{
+  "_note": "Seed data for Model Map. null = not published or unknown. Never guess missing values. Prices are USD per 1M tokens. Data as of 21 Nov 2026 (Gemini 4 Carbon/Argon use Google 1 Dec price). Benchmarks are free text with source named in the string.",
+  "asOf": "2026-11-21",
+  "companies": [
+    {
+      "slug": "anthropic",
+      "name": "Anthropic",
+      "sortOrder": 0,
+      "blurb": "Claude family, smallest to most capable.",
+      "guide": [
+        "Most coding and knowledge work: start with Opus 5.5 (Anthropic’s own advice).",
+        "Simpler, well-scoped tasks where speed and cost matter: Sonnet 5.5, half the price.",
+        "Move up to Fable 5.2 only if Opus 5.5 at higher effort falls short. It costs 2x.",
+        "Huge volumes of small jobs (classify, route, extract): Haiku 5.5."
+      ],
+      "models": [
+        {
+          "name": "Claude Mythos 5.2",
+          "apiId": null,
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Fable 5.2 capabilities, verified organisations only",
+          "benchmarks": ["Cognition cyber test: 73.5, about 2.2x Opus (10 Nov)"]
+        },
+        {
+          "name": "Claude Fable 5.2",
+          "apiId": "claude-fable-5-2",
+          "contextLabel": "1M",
+          "priceInPerMTok": 8,
+          "priceOutPerMTok": 40,
+          "bestFor": "Hardest reasoning and long-running agent work",
+          "benchmarks": [
+            "Arena Agent Index: 1,448, #1 (18 Nov)",
+            "Epoch ECI: 173.5",
+            "Artificial Analysis Index: 65 at $26.54/task (max), 62 at $9.08 (high)",
+            "SemiAnalysis GDPx: 16.4%",
+            "ARC-AGI-3: 81.17% standard, 97.72% with provider adapter",
+            "Lab-reported: FrontierCode 2.0 49.1%, Remote Labor Index 41.3%"
+          ]
+        },
+        {
+          "name": "Claude Opus 5.5",
+          "apiId": "claude-opus-5-5",
+          "contextLabel": "1M",
+          "priceInPerMTok": 4,
+          "priceOutPerMTok": 20,
+          "bestFor": "Long-running agentic coding and knowledge work",
+          "benchmarks": [
+            "Arena Agent Index: #3 (Max)",
+            "SemiAnalysis GDPx: 12.0% at $51.41/task (2 Nov)",
+            "Lab-reported FrontierCode 2.0: 45.5%"
+          ]
+        },
+        {
+          "name": "Claude Sonnet 5.5",
+          "apiId": "claude-sonnet-5-5",
+          "contextLabel": "1M",
+          "priceInPerMTok": 2,
+          "priceOutPerMTok": 10,
+          "bestFor": "Fast everyday coding and knowledge work",
+          "benchmarks": [
+            "Lab-reported: nearly level with Opus 5.5 on GDPval-AA, about 400 points above Sonnet 5"
+          ]
+        },
+        {
+          "name": "Claude Haiku 5.5",
+          "apiId": "claude-haiku-5-5",
+          "contextLabel": "1M",
+          "priceInPerMTok": 0.1,
+          "priceOutPerMTok": 0.5,
+          "bestFor": "High-volume, low-latency jobs",
+          "benchmarks": ["Priced 90% below Haiku 4.5 for prompts up to 100K tokens (Anthropic)"]
+        }
+      ]
+    },
+    {
+      "slug": "openai",
+      "name": "OpenAI",
+      "sortOrder": 1,
+      "blurb": "GPT-6 family, plus voice models.",
+      "guide": [
+        "Hardest reasoning and coding: GPT-6.2 Astra.",
+        "Good quality at a much lower price: Sol.",
+        "Fast, good at images, computer use and natural writing: Terra.",
+        "Cheap, focused, high-volume work: Luna."
+      ],
+      "models": [
+        {
+          "name": "GPT-6.2 Astra",
+          "apiId": null,
+          "contextLabel": null,
+          "priceInPerMTok": 8,
+          "priceOutPerMTok": 40,
+          "bestFor": "Newest top model, 20% cheaper than GPT-6 Astra",
+          "benchmarks": [
+            "Epoch ECI: 174.17, #1 (17 Nov)",
+            "Artificial Analysis Index: 62 at $4.00/task",
+            "ARC-AGI-3: 70.31% standard, 100% with provider adapter",
+            "Lab-reported: MedChemBench 84.5%, GDPval v2 up 6.2 pts with 22% fewer output tokens"
+          ]
+        },
+        {
+          "name": "GPT-6 Astra",
+          "apiId": "gpt-6-astra",
+          "contextLabel": "1.05M",
+          "priceInPerMTok": 10,
+          "priceOutPerMTok": 50,
+          "bestFor": "Previous top model",
+          "benchmarks": [
+            "Epoch ECI: 169.2",
+            "Artificial Analysis Index: 57 at $6.24/task (max)",
+            "ARC-AGI-3: 62.71% standard, 99.95% with provider adapter"
+          ]
+        },
+        {
+          "name": "GPT-6.2 Sol",
+          "apiId": "gpt-6.2-sol",
+          "contextLabel": null,
+          "priceInPerMTok": 2,
+          "priceOutPerMTok": 10,
+          "bestFor": "Near-Astra quality at lower cost",
+          "benchmarks": ["GPT-6.1 Sol on Artificial Analysis Index: 55 at $1.27/task (max)"]
+        },
+        {
+          "name": "GPT-6.1 Terra",
+          "apiId": "gpt-6.1-terra",
+          "contextLabel": "1.05M",
+          "priceInPerMTok": 1,
+          "priceOutPerMTok": 5,
+          "bestFor": "Fast; visual reasoning, computer use, clear writing",
+          "benchmarks": []
+        },
+        {
+          "name": "GPT-6 Luna",
+          "apiId": "gpt-6-luna",
+          "contextLabel": "1.05M",
+          "priceInPerMTok": 0.1,
+          "priceOutPerMTok": 0.5,
+          "bestFor": "Cheapest; focused, high-volume tasks",
+          "benchmarks": []
+        },
+        {
+          "name": "GPT-Live 1",
+          "apiId": null,
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Natural voice conversations",
+          "benchmarks": []
+        }
+      ]
+    },
+    {
+      "slug": "google",
+      "name": "Google",
+      "sortOrder": 2,
+      "blurb": "Gemini 4 for top quality, Flash for speed, Gemma for open weights.",
+      "guide": [
+        "Hardest work: Gemini 4 Neon, or Carbon (twice the price since 1 Dec).",
+        "Everyday coding and agents for less: Hydrogen.",
+        "Speed and volume: Flash and Flash-Lite.",
+        "Self-hosting: Gemma 4. Images: Nano Banana. Video: Omni Flash."
+      ],
+      "models": [
+        {
+          "name": "Gemini 4 Neon",
+          "apiId": null,
+          "contextLabel": null,
+          "priceInPerMTok": 3,
+          "priceOutPerMTok": 15,
+          "bestFor": "Coding, multi-step reasoning, multimodal at low latency",
+          "benchmarks": [
+            "Arena Agent Index: #2, 1,336 at median $2.82/task (20 Nov)",
+            "Lab-reported: Artificial Analysis Index 61 (#3), Vals Index 70.9% (#2), AA Coding Agent Index 58.6 (#1)"
+          ]
+        },
+        {
+          "name": "Gemini 4 Carbon",
+          "apiId": "gemini-4-carbon",
+          "contextLabel": "1.05M",
+          "priceInPerMTok": 4,
+          "priceOutPerMTok": 20,
+          "bestFor": "Deep work in coding, finance, legal and science",
+          "benchmarks": [
+            "Epoch ECI: 169.78",
+            "Artificial Analysis Index: 60 at $7.76/task (high)",
+            "Arena Agent Index: 1,303 (High), #4",
+            "ARC-AGI-3: 65.12% standard, 99.09% with provider adapter",
+            "SemiAnalysis GDPx: 10.9% at $16.29/task",
+            "Lab-reported: #1 on CursorBench 4.0"
+          ]
+        },
+        {
+          "name": "Gemini 4 Argon",
+          "apiId": "gemini-4-argon",
+          "contextLabel": null,
+          "priceInPerMTok": 4,
+          "priceOutPerMTok": 20,
+          "bestFor": "Frontier reasoning model",
+          "benchmarks": ["Epoch ECI: 166.57"]
+        },
+        {
+          "name": "Gemini 4 Hydrogen",
+          "apiId": null,
+          "contextLabel": null,
+          "priceInPerMTok": 1.5,
+          "priceOutPerMTok": 7.5,
+          "bestFor": "Speed and efficiency for everyday coding and agents",
+          "benchmarks": ["Arena Agent Index: #5, about 2.3x Argon’s cost (13 Nov)"]
+        },
+        {
+          "name": "Gemini 3.8 Flash",
+          "apiId": "gemini-3.8-flash",
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Long-horizon coding and autonomous agents",
+          "benchmarks": []
+        },
+        {
+          "name": "Gemini 3.5 Flash-Lite",
+          "apiId": "gemini-3.5-flash-lite",
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Light agent workflows, fast and cheap",
+          "benchmarks": []
+        },
+        {
+          "name": "Gemini 3.1 Flash-Lite",
+          "apiId": "gemini-3.1-flash-lite",
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Most cost-efficient, high-volume traffic",
+          "benchmarks": []
+        },
+        {
+          "name": "Nano Banana 2.1",
+          "apiId": "gemini-nano-banana-2.1",
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Image generation and editing",
+          "benchmarks": []
+        },
+        {
+          "name": "Gemini Omni Flash",
+          "apiId": "gemini-omni-1.1-flash",
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Video generation and editing with audio",
+          "benchmarks": []
+        },
+        {
+          "name": "Gemma 4",
+          "apiId": null,
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Open model for text, code and reasoning you can self-host",
+          "benchmarks": []
+        }
+      ]
+    },
+    {
+      "slug": "xai",
+      "name": "xAI",
+      "sortOrder": 3,
+      "blurb": "One flagship so far.",
+      "guide": [
+        "Grok 4.7 is the only model listed. Use it for coding and agents if you already use xAI’s API."
+      ],
+      "models": [
+        {
+          "name": "Grok 4.7",
+          "apiId": "grok-4.7",
+          "contextLabel": "500K",
+          "priceInPerMTok": 2,
+          "priceOutPerMTok": 6,
+          "bestFor": "Coding, agents and knowledge work",
+          "benchmarks": ["xAI published no benchmark scores"]
+        }
+      ]
+    },
+    {
+      "slug": "meta",
+      "name": "Meta",
+      "sortOrder": 4,
+      "blurb": "Muse family.",
+      "guide": [
+        "Best quality: Muse Wonder.",
+        "Cheap sub-tasks inside an agent: Muse Ember.",
+        "Download and run it yourself: Muse Spark Open (large hosts need a separate deal)."
+      ],
+      "models": [
+        {
+          "name": "Muse Wonder",
+          "apiId": "muse-wonder-1.0",
+          "contextLabel": "1.05M",
+          "priceInPerMTok": 4,
+          "priceOutPerMTok": 20,
+          "bestFor": "Meta’s most capable model; text, image, video, audio, PDF in",
+          "benchmarks": []
+        },
+        {
+          "name": "Muse Ember",
+          "apiId": null,
+          "contextLabel": null,
+          "priceInPerMTok": 0.1,
+          "priceOutPerMTok": 0.5,
+          "bestFor": "Smallest model, built for agent sub-tasks",
+          "benchmarks": []
+        },
+        {
+          "name": "Muse Spark Open",
+          "apiId": null,
+          "contextLabel": "1M",
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Open weights, 816B parameters (42B active)",
+          "benchmarks": []
+        }
+      ]
+    },
+    {
+      "slug": "deepseek",
+      "name": "DeepSeek",
+      "sortOrder": 5,
+      "blurb": "Open weights (MIT) for V4 Pro.",
+      "guide": [
+        "V4 Pro for low-cost strong reasoning, V4.1 Flash for cheaper and faster. Prices shown are peak hours; off-peak is half."
+      ],
+      "models": [
+        {
+          "name": "DeepSeek V4 Pro",
+          "apiId": "deepseek-v4-pro",
+          "contextLabel": "1M",
+          "priceInPerMTok": 1.32,
+          "priceOutPerMTok": 3.96,
+          "bestFor": "Low-cost reasoning model, 384K max output",
+          "benchmarks": []
+        },
+        {
+          "name": "DeepSeek V4.1 Flash",
+          "apiId": null,
+          "contextLabel": null,
+          "priceInPerMTok": 0.3,
+          "priceOutPerMTok": 1.2,
+          "bestFor": "Cheaper, faster sibling",
+          "benchmarks": [
+            "Vals offensive-cyber task: 16.3 of 21 vs 15.7 for GPT-6 Sol Daybreak (20 Oct)",
+            "Baseten serving speed: about 2,060 tokens/s on 8 B300 GPUs, single request"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "mistral",
+      "name": "Mistral",
+      "sortOrder": 6,
+      "blurb": "Open weights.",
+      "guide": [
+        "Mistral Large 4 is the pick if you want a cheap, capable model you can also host yourself. Hosting it as a paid service needs a separate licence."
+      ],
+      "models": [
+        {
+          "name": "Mistral Large 4",
+          "apiId": "mistral-large-4",
+          "contextLabel": "1M",
+          "priceInPerMTok": 0.7,
+          "priceOutPerMTok": 2.1,
+          "bestFor": "General-purpose multimodal, 1.05T parameters (52B active)",
+          "benchmarks": ["Lab-reported: #1 on Cognition FrontierCode among open models"]
+        }
+      ]
+    },
+    {
+      "slug": "alibaba-qwen",
+      "name": "Alibaba Qwen",
+      "sortOrder": 7,
+      "blurb": "Qwen4-Max is hosted only.",
+      "guide": [
+        "Qwen4-Max is a low-priced hosted model. It wins some coding tests and loses others, so try it on your own tasks."
+      ],
+      "models": [
+        {
+          "name": "Qwen4-Max",
+          "apiId": "qwen4-max",
+          "contextLabel": "1M",
+          "priceInPerMTok": 1.5,
+          "priceOutPerMTok": 4.5,
+          "bestFor": "Hosted flagship; not open weights",
+          "benchmarks": [
+            "Lab-reported: DeepSWE v1.1 75.7 (Opus 5.5: 74.2)",
+            "Lab-reported: Terminal-Bench 4.0 48.5 (Opus 5.5: 59.6)"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "moonshot",
+      "name": "Moonshot",
+      "sortOrder": 8,
+      "blurb": "Kimi, open weights.",
+      "guide": [
+        "Kimi K3.1 Pro is a large open-weights model with API pricing about half of Opus 5.5’s."
+      ],
+      "models": [
+        {
+          "name": "Kimi K3.1 Pro",
+          "apiId": "kimi-k3.1-pro",
+          "contextLabel": "1.05M",
+          "priceInPerMTok": 2,
+          "priceOutPerMTok": 10,
+          "bestFor": "2.8T parameters (104B active)",
+          "benchmarks": ["Lab-reported: beats Opus 5.5 on 16 of 37 rows in Moonshot’s own table"]
+        }
+      ]
+    },
+    {
+      "slug": "z-ai",
+      "name": "Z.ai",
+      "sortOrder": 9,
+      "blurb": "GLM, open weights.",
+      "guide": ["GLM-5.3 is a cheap open-weights flagship with reasoning always on."],
+      "models": [
+        {
+          "name": "GLM-5.3",
+          "apiId": "glm-5.3",
+          "contextLabel": "1M",
+          "priceInPerMTok": 1.4,
+          "priceOutPerMTok": 4.4,
+          "bestFor": "Z.ai’s latest flagship",
+          "benchmarks": [
+            "Epoch: built working attacks on six Firefox releases at about $1,000 each (29 Oct)"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "minimax",
+      "name": "MiniMax",
+      "sortOrder": 10,
+      "blurb": "M3, open weights.",
+      "guide": ["MiniMax-M3 is the cheapest multimodal flagship here (text, image, video in)."],
+      "models": [
+        {
+          "name": "MiniMax-M3",
+          "apiId": "MiniMax-M3",
+          "contextLabel": "1M",
+          "priceInPerMTok": 0.3,
+          "priceOutPerMTok": 1.2,
+          "bestFor": "Cheap multimodal model; price is up to 512K input",
+          "benchmarks": []
+        }
+      ]
+    },
+    {
+      "slug": "microsoft",
+      "name": "Microsoft",
+      "sortOrder": 11,
+      "blurb": "In preview.",
+      "guide": [
+        "MAI Thinking 1 is a reasoning model in preview on Microsoft Foundry. Pricing isn’t published yet."
+      ],
+      "models": [
+        {
+          "name": "MAI Thinking 1",
+          "apiId": null,
+          "contextLabel": "256K",
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Reasoning model",
+          "benchmarks": []
+        }
+      ]
+    }
+  ],
+  "headToHead": {
+    "columns": ["Epoch ECI", "AA Index", "Arena agent", "ARC-AGI-3 std / adapter %"],
+    "rows": [
+      ["GPT-6.2 Astra", "174.17", "62", "—", "70.31 / 100"],
+      ["Claude Fable 5.2", "173.5", "65", "1,448", "81.17 / 97.72"],
+      ["Gemini 4 Carbon", "169.78", "60", "1,303", "65.12 / 99.09"],
+      ["GPT-6 Astra", "169.2", "57", "—", "62.71 / 99.95"],
+      ["Gemini 4 Argon", "166.57", "—", "—", "—"],
+      ["Gemini 4 Neon", "—", "61*", "1,336", "—"]
+    ]
+  },
+  "glossary": [
+    {
+      "term": "Arena Agent Index",
+      "meaning": "Ranking built from 2.9M user sessions on agent tasks."
+    },
+    {
+      "term": "Epoch ECI",
+      "meaning": "Epoch AI’s combined capability score across its own benchmarks."
+    },
+    {
+      "term": "Artificial Analysis Index",
+      "meaning": "Combines nine evaluations; “$/task” is what it cost them to run it."
+    },
+    {
+      "term": "ARC-AGI-3",
+      "meaning": "Tests learning new puzzles. Standard harness is apples-to-apples; the provider adapter keeps the model’s reasoning state, so scores jump."
+    },
+    {
+      "term": "GDPx",
+      "meaning": "SemiAnalysis agent benchmark: 206 tasks across 11 domains."
+    },
+    {
+      "term": "Lab-reported",
+      "meaning": "Chosen and run by the lab. Look for the rows it loses, not just the wins."
+    }
+  ]
+}
