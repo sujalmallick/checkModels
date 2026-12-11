@@ -267,12 +267,12 @@ export async function seedDatabase(db: DbClient, rawData: unknown): Promise<void
 }
 
 async function main() {
-  const seedPath = resolve(process.cwd(), "seed-models.json");
+  const seedPath = resolve(process.cwd(), "seed", "seed-models.json");
   let rawText: string;
   try {
     rawText = await readFile(seedPath, "utf8");
   } catch {
-    console.error(`Seed file not found at ${seedPath}. Add seed-models.json and retry.`);
+    console.error(`Seed file not found at ${seedPath}. Add seed/seed-models.json and retry.`);
     process.exit(1);
   }
 

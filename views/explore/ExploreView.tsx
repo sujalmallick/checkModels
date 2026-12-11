@@ -1,191 +1,284 @@
 "use client";
 
-import type { ModelItem } from "@/lib/data/types";
-import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
-import { CompanyLogo } from "@/components/CompanyLogo";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { getExploreFixturePoints, type ChartPoint } from "@/lib/data/explore-fixture";
+import type { CompanyItem } from "@/lib/data/types";
+import {
+  clearExploreFilters,
+  filterChartPoints,
+  parseFilterStateFromSearchParams,
+  serializeFilterStateToSearchParams,
+  type ExploreFilterState,
+} from "@/lib/filters";
+import {
+  getPlottablePoints,
+  LENS_CONFIGS,
+  selectRendererMode,
+  type ExploreLens,
+} from "./chart-math";
+import { ExploreChartSvg } from "./ExploreChartSvg";
+import { ExploreFilterBar } from "./ExploreFilterBar";
+import { ExploreShelf } from "./ExploreShelf";
+import { ExploreTable } from "./ExploreTable";
 
 interface ExploreViewProps {
-  models: ModelItem[];
-  onSelectModel: (slug: string) => void;
+  companies: CompanyItem[];
+  filterState?: ExploreFilterState;
+  onFilterStateChange?: (next: ExploreFilterState) => void;
+  initialPoints?: ChartPoint[];
+  isLoading?: boolean;
+  errorMessage?: string | null;
 }
 
-const COMPANY_COLORS: Record<string, string> = {
-  anthropic: "#D97757",
-  openai: "#10A37F",
-  google: "#3186FF",
-  deepseek: "#4D6BFE",
-  meta: "#0082FB",
-  mistral: "#FA500F",
-  xai: "#1F2228",
-  cohere: "#39594D",
-  qwen: "#6950EF",
-  perplexity: "#1FB8CD",
-};
+export function ExploreView({
+  companies,
+  filterState,
+  onFilterStateChange,
+  initialPoints,
+  isLoading = false,
+  errorMessage = null,
+}: ExploreViewProps) {
+  const allPoints = useMemo(() => initialPoints ?? getExploreFixturePoints(), [initialPoints]);
 
-export function ExploreView({ models, onSelectModel }: ExploreViewProps) {
-  const plotted = models
-    .map((m) => ({
-      model: m,
-      blended: computeBlendedPrice(m.inputPerMtok, m.outputPerMtok),
-      context: m.contextTokens,
-    }))
-    .filter(
-      (item): item is { model: ModelItem; blended: number; context: number } =>
-        item.blended !== null && item.blended > 0 && item.context !== null && item.context > 0,
-    );
+  const [internalFilterState, setInternalFilterState] = useState<ExploreFilterState>(() => {
+    if (filterState) return filterState;
+    if (typeof window !== "undefined") {
+      return parseFilterStateFromSearchParams(new URLSearchParams(window.location.search));
+    }
+    return clearExploreFilters();
+  });
 
-  const unplotted = models.filter(
-    (m) =>
-      computeBlendedPrice(m.inputPerMtok, m.outputPerMtok) === null || m.contextTokens === null,
+  const activeFilters = filterState ?? internalFilterState;
+
+  const updateFilters = useCallback(
+    (next: ExploreFilterState) => {
+      if (onFilterStateChange) {
+        onFilterStateChange(next);
+      } else {
+        setInternalFilterState(next);
+        if (typeof window !== "undefined") {
+          const params = serializeFilterStateToSearchParams(
+            next,
+            new URLSearchParams(window.location.search),
+          );
+          const qs = params.toString();
+          const url = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+          window.history.replaceState(null, "", url);
+        }
+      }
+    },
+    [onFilterStateChange],
   );
 
-  const minLogX = Math.log10(0.1);
-  const maxLogX = Math.log10(40);
-  const minLogY = Math.log10(64_000);
-  const maxLogY = Math.log10(1_500_000);
+  const [lens, setLens] = useState<ExploreLens>("value");
+  const [showFrontier, setShowFrontier] = useState(true);
+  const [fadeNonFrontier, setFadeNonFrontier] = useState(false);
+  const [viewAsTable, setViewAsTable] = useState(false);
+  const [pinnedSlugs, setPinnedSlugs] = useState<string[]>([]);
 
-  const width = 800;
-  const height = 420;
-  const pad = { top: 28, right: 110, bottom: 48, left: 64 };
+  const filteredPoints = useMemo(
+    () => filterChartPoints(allPoints, activeFilters),
+    [allPoints, activeFilters],
+  );
 
-  const xPos = (price: number) => {
-    const clamped = Math.min(Math.max(Math.log10(price), minLogX), maxLogX);
-    const ratio = (clamped - minLogX) / (maxLogX - minLogX);
-    return pad.left + ratio * (width - pad.left - pad.right);
-  };
+  const hasBenchmarkCost = useMemo(
+    () => filteredPoints.some((p) => p.benchmarkCostUsd !== null),
+    [filteredPoints],
+  );
 
-  const yPos = (ctx: number) => {
-    const clamped = Math.min(Math.max(Math.log10(ctx), minLogY), maxLogY);
-    const ratio = (clamped - minLogY) / (maxLogY - minLogY);
-    return height - pad.bottom - ratio * (height - pad.top - pad.bottom);
-  };
+  const availableLenses = useMemo(() => {
+    const base: ExploreLens[] = ["value", "speed", "memory"];
+    if (hasBenchmarkCost) base.push("benchmark_cost");
+    return base;
+  }, [hasBenchmarkCost]);
+
+  const { plotted, noScore } = useMemo(
+    () => getPlottablePoints(filteredPoints, lens),
+    [filteredPoints, lens],
+  );
+
+  const searchHighlightSlugs = useMemo(() => {
+    if (!activeFilters.search.trim()) return new Set<string>();
+    return new Set(plotted.map((p) => p.slug));
+  }, [activeFilters.search, plotted]);
+
+  const pinnedPoints = useMemo(
+    () => allPoints.filter((p) => pinnedSlugs.includes(p.slug)),
+    [allPoints, pinnedSlugs],
+  );
+
+  const togglePin = useCallback((slug: string) => {
+    setPinnedSlugs((prev) => {
+      if (prev.includes(slug)) return prev.filter((s) => s !== slug);
+      if (prev.length >= 3) return prev;
+      return [...prev, slug];
+    });
+  }, []);
+
+  // Global Esc unpins when shelf has items
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && pinnedSlugs.length > 0) {
+        setPinnedSlugs([]);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [pinnedSlugs.length]);
+
+  const rendererMode = selectRendererMode(plotted.length);
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pb-24 pt-6 sm:px-6">
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+    <section className="mx-auto max-w-6xl space-y-5 px-4 py-8 sm:px-6">
+      {/* Header & Controls */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="font-display text-2xl font-semibold">Explore: Price vs. Context</h2>
-          <p className="text-xs text-[var(--mute)]">
-            Blended 3:1 price per 1M tokens (log scale) vs. context window. Click any model to open
-            details.
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ink)]">
+            Explore Models
+          </h1>
+          <p className="mt-1 text-sm text-[var(--mute)]">
+            Compare Intelligence Index against blended price, speed, and context. Click any dot to
+            pin up to 3 models.
           </p>
         </div>
-      </div>
 
-      <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
-        <svg
-          viewBox={`0 0 ${width} ${height}`}
-          className="h-auto w-full min-w-[560px]"
-          role="img"
-          aria-label="Scatter plot of blended price vs context window"
-        >
-          {/* Grid lines */}
-          {[0.2, 1, 5, 20].map((tick) => {
-            const x = xPos(tick);
-            return (
-              <g key={`x-${tick}`}>
-                <line
-                  x1={x}
-                  y1={pad.top}
-                  x2={x}
-                  y2={height - pad.bottom}
-                  stroke="var(--line)"
-                  strokeDasharray="3 3"
-                />
-                <text
-                  x={x}
-                  y={height - pad.bottom + 20}
-                  textAnchor="middle"
-                  fill="var(--mute)"
-                  fontSize="11"
-                >
-                  ${tick}
-                </text>
-              </g>
-            );
-          })}
-
-          {[128_000, 200_000, 1_000_000].map((tick) => {
-            const y = yPos(tick);
-            return (
-              <g key={`y-${tick}`}>
-                <line
-                  x1={pad.left}
-                  y1={y}
-                  x2={width - pad.right}
-                  y2={y}
-                  stroke="var(--line)"
-                  strokeDasharray="3 3"
-                />
-                <text x={pad.left - 10} y={y + 4} textAnchor="end" fill="var(--mute)" fontSize="11">
-                  {formatTokens(tick)}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* Axis labels */}
-          <text x={width / 2} y={height - 8} textAnchor="middle" fill="var(--mute)" fontSize="11">
-            Blended Price / 1M tokens (log scale)
-          </text>
-
-          {/* Points */}
-          {plotted.map(({ model, blended, context }) => {
-            const cx = xPos(blended);
-            const cy = yPos(context);
-            const color = COMPANY_COLORS[model.companySlug] ?? "#141414";
-
-            return (
-              <g
-                key={model.slug}
-                className="cursor-pointer"
-                onClick={() => onSelectModel(model.slug)}
-                tabIndex={0}
-                role="button"
-                aria-label={`${model.name}: ${formatPrice(blended)} blended, ${formatTokens(context)} context`}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    onSelectModel(model.slug);
-                  }
-                }}
-              >
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={8}
-                  fill={color}
-                  fillOpacity={0.85}
-                  stroke="var(--surface)"
-                  strokeWidth={2}
-                />
-                <text x={cx + 11} y={cy + 4} fill="var(--ink)" fontSize="11" fontWeight="500">
-                  {model.name}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
-      </div>
-
-      {unplotted.length > 0 && (
-        <div className="mt-4 text-xs text-[var(--mute)]">
-          <span className="font-medium text-[var(--ink)]">Not plotted (price unpublished): </span>
-          {unplotted.map((m, i) => (
-            <span key={m.slug}>
-              {i > 0 && " · "}
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {/* Lens selector */}
+          <div
+            role="group"
+            aria-label="Chart lens"
+            className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5"
+          >
+            {availableLenses.map((id) => (
               <button
+                key={id}
                 type="button"
-                onClick={() => onSelectModel(m.slug)}
-                className="inline-flex items-center gap-1 underline underline-offset-2 hover:text-[var(--ink)]"
+                aria-pressed={lens === id}
+                onClick={() => setLens(id)}
+                className={`rounded-full px-3 py-1.5 transition-colors ${
+                  lens === id
+                    ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
+                    : "text-[var(--mute)] hover:text-[var(--ink)]"
+                }`}
               >
-                <CompanyLogo slug={m.companySlug} size={12} />
-                {m.name}
+                {LENS_CONFIGS[id].label}
               </button>
-            </span>
-          ))}
+            ))}
+          </div>
+
+          {lens === "value" && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[var(--ink)]">
+              <input
+                type="checkbox"
+                checked={fadeNonFrontier}
+                onChange={(e) => {
+                  setShowFrontier(true);
+                  setFadeNonFrontier(e.target.checked);
+                }}
+                className="h-3.5 w-3.5 accent-[var(--ink)]"
+              />
+              <span>Focus frontier</span>
+            </label>
+          )}
+
+          <button
+            type="button"
+            aria-pressed={viewAsTable}
+            onClick={() => setViewAsTable((prev) => !prev)}
+            className={`rounded-full border px-3 py-1.5 font-medium transition-colors ${
+              viewAsTable
+                ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"
+            }`}
+          >
+            {viewAsTable ? "View as chart" : "View as table"}
+          </button>
         </div>
+      </div>
+
+      {/* Filter Bar (Explore only) */}
+      <ExploreFilterBar
+        companies={companies}
+        state={activeFilters}
+        shownCount={filteredPoints.length}
+        totalCount={allPoints.length}
+        onChange={updateFilters}
+        onClear={() => updateFilters(clearExploreFilters())}
+      />
+
+      {/* Loading / Error / Empty / Chart or Table */}
+      {isLoading ? (
+        <div
+          role="status"
+          className="flex h-[460px] items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-sm text-[var(--mute)]"
+        >
+          Loading model chart data&hellip;
+        </div>
+      ) : errorMessage ? (
+        <div
+          role="alert"
+          className="flex h-[240px] flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--ink)]"
+        >
+          <p className="font-medium">Could not load Explore data</p>
+          <p className="text-xs text-[var(--mute)]">{errorMessage}</p>
+        </div>
+      ) : filteredPoints.length === 0 ? (
+        <div className="flex h-[240px] flex-col items-center justify-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center">
+          <p className="text-sm font-medium text-[var(--ink)]">
+            No models match the current filters.
+          </p>
+          <button
+            type="button"
+            onClick={() => updateFilters(clearExploreFilters())}
+            className="text-xs text-[var(--ink)] underline underline-offset-4"
+          >
+            Clear all filters
+          </button>
+        </div>
+      ) : viewAsTable ? (
+        <ExploreTable points={filteredPoints} pinnedSlugs={pinnedSlugs} onTogglePin={togglePin} />
+      ) : (
+        <>
+          {rendererMode === "canvas" ? (
+            <ExploreChartSvg
+              points={plotted}
+              lens={lens}
+              pinnedSlugs={pinnedSlugs}
+              searchHighlightSlugs={searchHighlightSlugs}
+              showFrontier={showFrontier}
+              fadeNonFrontier={fadeNonFrontier}
+              onTogglePin={togglePin}
+              onUnpinAll={() => setPinnedSlugs([])}
+            />
+          ) : (
+            <ExploreChartSvg
+              points={plotted}
+              lens={lens}
+              pinnedSlugs={pinnedSlugs}
+              searchHighlightSlugs={searchHighlightSlugs}
+              showFrontier={showFrontier}
+              fadeNonFrontier={fadeNonFrontier}
+              onTogglePin={togglePin}
+              onUnpinAll={() => setPinnedSlugs([])}
+            />
+          )}
+        </>
       )}
-    </div>
+
+      {/* Pinned compare shelf */}
+      <ExploreShelf
+        pinned={pinnedPoints}
+        onUnpin={togglePin}
+        onClearAll={() => setPinnedSlugs([])}
+      />
+
+      {/* No score strip (plain text) */}
+      {noScore.length > 0 && (
+        <p data-testid="explore-no-score-strip" className="text-xs text-[var(--mute)]">
+          No Intelligence Index score:{" "}
+          {noScore.map((m) => `${m.name} (${m.companyName})`).join(" · ")}
+        </p>
+      )}
+    </section>
   );
 }

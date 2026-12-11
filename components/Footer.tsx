@@ -153,7 +153,17 @@ export function Footer({
         </div>
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-5 text-xs text-[var(--mute)]">
-          <span>checkModels · Read-first architecture · No status pills · Zero tracking</span>
+          <span>
+            checkModels · Read-first architecture · No status pills · Zero tracking ·{" "}
+            <a
+              href="https://artificialanalysis.ai/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
+            >
+              Source: Artificial Analysis (artificialanalysis.ai)
+            </a>
+          </span>
           <span className="font-mono">/ search · C compare · Esc close</span>
         </div>
       </div>

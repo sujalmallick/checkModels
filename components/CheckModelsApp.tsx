@@ -1,8 +1,15 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { CompanyItem, CompanySlug, ModelItem, UsePickerPreset } from "@/lib/data/types";
+import {
+  applySearchQueryToFilterState,
+  parseFilterStateFromSearchParams,
+  serializeFilterStateToSearchParams,
+  type ExploreFilterState,
+} from "@/lib/filters";
 import { parseQuery } from "@/lib/query";
 import { MiniSearchProvider } from "@/lib/search";
 import { Logo } from "@/components/Logo";
@@ -12,7 +19,17 @@ import { ModelDetailDrawer } from "@/components/ModelDetailDrawer";
 import { CompareModal } from "@/components/CompareModal";
 import { OrbitView } from "@/views/orbit/OrbitView";
 import { ListView } from "@/views/list/ListView";
-import { ExploreView } from "@/views/explore/ExploreView";
+
+const ExploreView = dynamic(
+  () => import("@/views/explore/ExploreView").then((m) => m.ExploreView),
+  {
+    loading: () => (
+      <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-[var(--mute)] sm:px-6">
+        Loading Explore chart&hellip;
+      </div>
+    ),
+  },
+);
 
 type ViewMode = "orbit" | "list" | "explore";
 
@@ -54,19 +71,36 @@ export function CheckModelsApp({
   });
   const [compareOpen, setCompareOpen] = useState(false);
   const [nerdStats, setNerdStats] = useState(false);
+  const [exploreFilters, setExploreFilters] = useState<ExploreFilterState>(() =>
+    parseFilterStateFromSearchParams(searchParams),
+  );
+
+  const handleSearchChange = useCallback((nextQuery: string) => {
+    setSearchQuery(nextQuery);
+    setExploreFilters((prev) => applySearchQueryToFilterState(prev, nextQuery));
+  }, []);
+
+  const handleExploreFiltersChange = useCallback((next: ExploreFilterState) => {
+    setExploreFilters(next);
+    setSearchQuery(next.search);
+  }, []);
 
   // Sync URL state
   useEffect(() => {
-    const params = new URLSearchParams();
+    let params = new URLSearchParams();
     if (view !== "orbit") params.set("view", view);
     if (view === "list" && activeCompany !== "anthropic") params.set("company", activeCompany);
-    if (searchQuery.trim()) params.set("q", searchQuery.trim());
+    if (view === "explore") {
+      params = serializeFilterStateToSearchParams(exploreFilters, params);
+    } else if (searchQuery.trim()) {
+      params.set("q", searchQuery.trim());
+    }
     if (selectedSlug) params.set("model", selectedSlug);
     if (compareSlugs.length > 0) params.set("compare", compareSlugs.join(","));
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
-  }, [view, activeCompany, searchQuery, selectedSlug, compareSlugs]);
+  }, [view, activeCompany, searchQuery, selectedSlug, compareSlugs, exploreFilters]);
 
   // Keyboard shortcut 'C' to open compare modal
   useEffect(() => {
@@ -180,7 +214,7 @@ export function CheckModelsApp({
           <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1 sm:max-w-[360px]">
             <SearchBox
               value={searchQuery}
-              onChange={setSearchQuery}
+              onChange={handleSearchChange}
               parsedQuery={parsedQuery}
               suggestions={filteredModels}
               onSelectModel={(slug) => setSelectedSlug(slug)}
@@ -254,7 +288,11 @@ export function CheckModelsApp({
         )}
 
         {view === "explore" && (
-          <ExploreView models={filteredModels} onSelectModel={(slug) => setSelectedSlug(slug)} />
+          <ExploreView
+            companies={companies}
+            filterState={exploreFilters}
+            onFilterStateChange={handleExploreFiltersChange}
+          />
         )}
       </main>
 
