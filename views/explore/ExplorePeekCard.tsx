@@ -37,7 +37,7 @@ export function ExplorePeekCard({ cardRef, point, isPinned, isTouchHint }: Explo
           pointerEvents: "none",
           transform: "translate3d(-9999px, -9999px, 0)",
         }}
-        className="absolute left-0 top-0 z-20 w-[290px] rounded-xl border border-[var(--line)] bg-[var(--paper)]/95 p-3.5 text-xs shadow-[0_14px_34px_rgba(20,20,20,0.14)] backdrop-blur-md transition-opacity duration-100"
+        className="absolute left-0 top-0 z-20 w-[min(290px,calc(100vw-24px))] rounded-xl border border-[var(--line)] bg-[var(--paper)]/95 p-3.5 text-xs shadow-[0_14px_34px_rgba(20,20,20,0.14)] backdrop-blur-md transition-opacity duration-100"
       >
         {point && (
           <div className="space-y-2.5">

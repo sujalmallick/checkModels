@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { and, eq } from "drizzle-orm";
+import { COMPANIES, MODELS } from "@/lib/data/models";
 import { createDbClient, type DbClient } from "@/lib/db";
 import {
   benchmarks,
@@ -266,17 +267,104 @@ export async function seedDatabase(db: DbClient, rawData: unknown): Promise<void
   }
 }
 
-async function main() {
-  const seedPath = resolve(process.cwd(), "seed", "seed-models.json");
-  let rawText: string;
-  try {
-    rawText = await readFile(seedPath, "utf8");
-  } catch {
-    console.error(`Seed file not found at ${seedPath}. Add seed/seed-models.json and retry.`);
-    process.exit(1);
+function buildDatasetFromStaticCatalog(): SeedDataset {
+  const benchmarkMap = new Map<string, SeedDataset["benchmarks"][number]>();
+  for (const m of MODELS) {
+    for (const s of m.scores) {
+      if (!benchmarkMap.has(s.benchmarkSlug)) {
+        benchmarkMap.set(s.benchmarkSlug, {
+          slug: s.benchmarkSlug,
+          name: s.benchmarkName,
+          publisher: s.publisher,
+          kind: s.kind,
+          url: null,
+          description: s.glossaryNote || null,
+        });
+      }
+    }
   }
 
-  const rawJson: unknown = JSON.parse(rawText);
+  return seedDatasetSchema.parse({
+    companies: COMPANIES.map((c) => ({
+      slug: c.slug,
+      name: c.name,
+      website: c.website,
+      blurb: c.blurb || null,
+      sortOrder: c.sortOrder,
+    })),
+    benchmarks: Array.from(benchmarkMap.values()),
+    useCases: [],
+    models: MODELS.map((m) => ({
+      companySlug: m.companySlug,
+      slug: m.slug,
+      name: m.name,
+      family: m.family || null,
+      apiId: m.apiId,
+      tier: m.tier || null,
+      modalitiesIn: m.modalitiesIn,
+      modalitiesOut: m.modalitiesOut,
+      contextTokens: m.contextTokens,
+      maxOutputTokens: m.maxOutputTokens,
+      openWeights: m.openWeights,
+      license: m.license,
+      releasedAt: m.releasedAt || null,
+      status: "active",
+      bestFor: m.bestFor || null,
+      description: m.description || null,
+      prices:
+        m.inputPerMtok !== null || m.outputPerMtok !== null
+          ? [
+              {
+                inputPerMtok: m.inputPerMtok,
+                outputPerMtok: m.outputPerMtok,
+                cachedInputPerMtok: m.cachedInputPerMtok,
+                batchDiscountPct: null,
+                notes: null,
+                conflictNote: null,
+                isPreferred: true,
+                effectiveFrom: m.priceCheckedAt,
+                effectiveTo: null,
+                source: {
+                  url: m.priceSourceUrl,
+                  publisher: m.companyName,
+                  title: `${m.name} pricing`,
+                  fetchedAt: m.priceCheckedAt,
+                },
+              },
+            ]
+          : [],
+      scores: m.scores.map((s) => ({
+        benchmarkSlug: s.benchmarkSlug,
+        valueText: s.valueText || null,
+        valueNum: s.valueNum,
+        unit: s.unit,
+        harness: null,
+        conflictNote: null,
+        isPreferred: true,
+        measuredAt: s.measuredAt,
+        source: {
+          url: s.sourceUrl,
+          publisher: s.publisher,
+          title: `${m.name} — ${s.benchmarkName}`,
+          fetchedAt: s.measuredAt,
+        },
+      })),
+      useCases: [],
+    })),
+  });
+}
+
+async function main() {
+  const seedPath = resolve(process.cwd(), "seed", "seed-models.json");
+  let rawJson: unknown;
+  try {
+    const rawText = await readFile(seedPath, "utf8");
+    rawJson = JSON.parse(rawText);
+  } catch {
+    console.log("seed/seed-models.json not found; seeding from lib/data/models.ts catalog.");
+    rawJson = buildDatasetFromStaticCatalog();
+  }
+
   const { db, client } = createDbClient();
   try {
     await seedDatabase(db, rawJson);
