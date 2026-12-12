@@ -28,6 +28,7 @@ interface ExploreViewProps {
   initialPoints?: ChartPoint[];
   isLoading?: boolean;
   errorMessage?: string | null;
+  onBackToOrbit?: () => void;
 }
 
 export function ExploreView({
@@ -37,6 +38,7 @@ export function ExploreView({
   initialPoints,
   isLoading = false,
   errorMessage = null,
+  onBackToOrbit,
 }: ExploreViewProps) {
   const allPoints = useMemo(() => initialPoints ?? getExploreFixturePoints(), [initialPoints]);
 
@@ -129,10 +131,19 @@ export function ExploreView({
   const rendererMode = selectRendererMode(plotted.length);
 
   return (
-    <section className="mx-auto max-w-6xl space-y-5 px-4 py-8 sm:px-6">
+    <section className="mx-auto max-w-6xl space-y-5 px-3 py-6 sm:px-6 sm:py-8">
       {/* Header & Controls */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
+          {onBackToOrbit && (
+            <button
+              type="button"
+              onClick={onBackToOrbit}
+              className="mb-2 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+            >
+              &larr; Back to Orbit
+            </button>
+          )}
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ink)]">
             Explore Models
           </h1>

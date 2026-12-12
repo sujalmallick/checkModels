@@ -10,6 +10,7 @@ interface OrbitViewProps {
   allModelsCount: number;
   onSelectModel: (slug: string) => void;
   onSwitchToList: () => void;
+  onSwitchToExplore: () => void;
 }
 
 interface SpringState {
@@ -93,6 +94,7 @@ export function OrbitView({
   allModelsCount,
   onSelectModel,
   onSwitchToList,
+  onSwitchToExplore,
 }: OrbitViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -175,8 +177,7 @@ export function OrbitView({
     showToast("Models shuffled");
   };
 
-  const toggleLayout = () => {
-    const next = layoutMode === "orbit" ? "grid" : "orbit";
+  const switchLayout = (next: "orbit" | "grid") => {
     setLayoutMode(next);
     physicsRef.current.forEach((st) => {
       st.v.rz += (Math.random() - 0.5) * 120;
@@ -393,7 +394,7 @@ export function OrbitView({
           phaseVRef.current += e.deltaY * 0.00009;
         }
       }}
-      className="relative h-[calc(100vh-76px)] min-h-[560px] w-full overflow-hidden select-none"
+      className="relative h-[calc(100vh-76px)] min-h-[520px] w-full overflow-hidden select-none sm:min-h-[560px]"
       style={{ perspective: "1900px", touchAction: "none" }}
     >
       {/* Center headline */}
@@ -424,13 +425,13 @@ export function OrbitView({
         <p className="mx-auto mt-2 max-w-sm text-xs text-[var(--mute)] sm:text-sm">
           Compare {allModelsCount} models across pricing, context, and verified benchmarks.
         </p>
-        <div className="pointer-events-auto mt-4 flex flex-wrap items-center justify-center gap-3">
+        <div className="pointer-events-auto mt-4 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
           <button
             type="button"
-            onClick={toggleLayout}
+            onClick={onSwitchToExplore}
             className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--ink)] px-4 text-xs font-medium text-[var(--paper)] transition-transform hover:scale-[1.02] sm:text-sm"
           >
-            <span>{layoutMode === "orbit" ? "View Grid" : "Back to Orbit"}</span>
+            <span>Explore</span>
             <span aria-hidden="true">→</span>
           </button>
           <button
@@ -471,7 +472,7 @@ export function OrbitView({
             };
           }}
           aria-label={`${model.name} by ${model.companyName}. Click to inspect.`}
-          className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-3.5 text-left shadow-xl transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)]"
+          className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-2.5 text-left shadow-xl transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)] sm:p-3.5"
           style={{
             backgroundColor: model.cardBg,
             color: model.cardInk,
@@ -507,10 +508,10 @@ export function OrbitView({
         Drag to throw · Scroll to spin · Click to inspect
       </p>
 
-      <div className="absolute right-6 bottom-5 z-30 flex items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/90 p-1 text-xs backdrop-blur-sm">
+      <div className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/90 p-1 text-xs backdrop-blur-sm md:bottom-5 md:left-auto md:right-6 md:translate-x-0">
         <button
           type="button"
-          onClick={() => setLayoutMode("orbit")}
+          onClick={() => switchLayout("orbit")}
           className={`rounded-full px-3 py-1 transition-colors ${
             layoutMode === "orbit"
               ? "bg-[var(--ink)] text-[var(--paper)]"
@@ -521,7 +522,7 @@ export function OrbitView({
         </button>
         <button
           type="button"
-          onClick={() => setLayoutMode("grid")}
+          onClick={() => switchLayout("grid")}
           className={`rounded-full px-3 py-1 transition-colors ${
             layoutMode === "grid"
               ? "bg-[var(--ink)] text-[var(--paper)]"
@@ -529,6 +530,13 @@ export function OrbitView({
           }`}
         >
           Grid
+        </button>
+        <button
+          type="button"
+          onClick={onSwitchToList}
+          className="rounded-full px-3 py-1 text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+        >
+          List
         </button>
       </div>
 

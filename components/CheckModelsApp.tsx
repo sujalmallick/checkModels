@@ -10,6 +10,7 @@ import {
   serializeFilterStateToSearchParams,
   type ExploreFilterState,
 } from "@/lib/filters";
+import { formatStarCount, GITHUB_REPO_URL } from "@/lib/github/stars";
 import { parseQuery } from "@/lib/query";
 import { MiniSearchProvider } from "@/lib/search";
 import { Logo } from "@/components/Logo";
@@ -38,13 +39,14 @@ interface CheckModelsAppProps {
   models: ModelItem[];
   presets: UsePickerPreset[];
   lastUpdatedLabel: string;
+  githubStars?: number | null;
 }
 
 export function CheckModelsApp({
   companies,
   models,
   presets,
-  lastUpdatedLabel,
+  githubStars = null,
 }: CheckModelsAppProps) {
   const searchParams = useSearchParams();
 
@@ -71,6 +73,7 @@ export function CheckModelsApp({
   });
   const [compareOpen, setCompareOpen] = useState(false);
   const [nerdStats, setNerdStats] = useState(false);
+  const [githubToast, setGithubToast] = useState<string | null>(null);
   const [exploreFilters, setExploreFilters] = useState<ExploreFilterState>(() =>
     parseFilterStateFromSearchParams(searchParams),
   );
@@ -84,6 +87,12 @@ export function CheckModelsApp({
     setExploreFilters(next);
     setSearchQuery(next.search);
   }, []);
+
+  useEffect(() => {
+    if (!githubToast) return;
+    const timer = window.setTimeout(() => setGithubToast(null), 2800);
+    return () => window.clearTimeout(timer);
+  }, [githubToast]);
 
   // Sync URL state
   useEffect(() => {
@@ -193,7 +202,7 @@ export function CheckModelsApp({
     <div className="flex min-h-screen flex-col">
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--paper)]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:gap-3 sm:px-6 sm:py-3">
           {/* Left: checkModels Logo & subtle count */}
           <div className="flex items-center gap-4">
             <button
@@ -221,32 +230,12 @@ export function CheckModelsApp({
             />
           </div>
 
-          {/* Right: View switcher + Compare Tray */}
+          {/* Right: Compare Tray + GitHub Stars */}
           <div className="flex items-center gap-2">
-            <nav
-              aria-label="View mode"
-              className="inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5 text-xs"
-            >
-              {(["orbit", "list", "explore"] as const).map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setView(mode)}
-                  className={`rounded-full px-3 py-1.5 capitalize transition-colors ${
-                    view === mode
-                      ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
-                      : "text-[var(--mute)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {mode}
-                </button>
-              ))}
-            </nav>
-
             <button
               type="button"
               onClick={() => setCompareOpen(true)}
-              className={`rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors sm:px-3.5 ${
                 compareSlugs.length > 0
                   ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
                   : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"
@@ -254,6 +243,32 @@ export function CheckModelsApp({
             >
               Compare ({compareSlugs.length}/3)
             </button>
+
+            <span aria-hidden="true" className="h-4 w-px bg-[var(--line)]" />
+
+            <a
+              href={GITHUB_REPO_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setGithubToast("Opening GitHub — star checkModels if it helps!")}
+              aria-label={`View checkModels on GitHub (${githubStars ?? 0} stars)`}
+              data-testid="header-github-link"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+            >
+              <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-current">
+                <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+              </svg>
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                className="h-3 w-3 fill-current text-[var(--mute)]"
+              >
+                <path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z" />
+              </svg>
+              <span className="font-mono tabular-nums" data-testid="header-github-stars">
+                {formatStarCount(githubStars ?? 0)}
+              </span>
+            </a>
           </div>
         </div>
       </header>
@@ -266,6 +281,7 @@ export function CheckModelsApp({
             allModelsCount={models.length}
             onSelectModel={(slug) => setSelectedSlug(slug)}
             onSwitchToList={() => setView("list")}
+            onSwitchToExplore={() => setView("explore")}
           />
         )}
 
@@ -284,6 +300,7 @@ export function CheckModelsApp({
             onToggleNerd={() => setNerdStats((prev) => !prev)}
             onSelectModel={(slug) => setSelectedSlug(slug)}
             onToggleCompare={toggleCompare}
+            onBackToOrbit={() => setView("orbit")}
           />
         )}
 
@@ -292,17 +309,12 @@ export function CheckModelsApp({
             companies={companies}
             filterState={exploreFilters}
             onFilterStateChange={handleExploreFiltersChange}
+            onBackToOrbit={() => setView("orbit")}
           />
         )}
       </main>
 
-      <Footer
-        companies={companies}
-        modelsCount={models.length}
-        lastUpdatedLabel={lastUpdatedLabel}
-        onSelectView={setView}
-        onSelectCompany={setActiveCompany}
-      />
+      <Footer onSelectView={setView} />
 
       {/* Detail Drawer */}
       <ModelDetailDrawer
@@ -320,6 +332,18 @@ export function CheckModelsApp({
         onClose={() => setCompareOpen(false)}
         onRemove={(slug) => setCompareSlugs((prev) => prev.filter((s) => s !== slug))}
       />
+
+      {/* GitHub Star Toast */}
+      {githubToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="github-star-toast"
+          className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-medium text-[var(--paper)] shadow-lg"
+        >
+          {githubToast}
+        </div>
+      )}
     </div>
   );
 }

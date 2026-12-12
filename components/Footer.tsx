@@ -1,30 +1,32 @@
 "use client";
 
 import Link from "next/link";
-import type { CompanyItem, CompanySlug } from "@/lib/data/types";
 import { Logo } from "@/components/Logo";
+import { GITHUB_REPO_URL } from "@/lib/github/stars";
 
 interface FooterProps {
-  companies: CompanyItem[];
-  modelsCount: number;
-  lastUpdatedLabel: string;
   onSelectView: (view: "orbit" | "list" | "explore") => void;
-  onSelectCompany: (slug: CompanySlug) => void;
 }
 
-export function Footer({
-  companies,
-  modelsCount,
-  lastUpdatedLabel,
-  onSelectView,
-  onSelectCompany,
-}: FooterProps) {
+const EXPLORE_VIEWS = [
+  { id: "orbit", label: "3D Orbit" },
+  { id: "list", label: "Company Table" },
+  { id: "explore", label: "Price vs. Context" },
+] as const;
+
+const RESOURCE_LINKS = [
+  { href: "/benchmarks", label: "Benchmarks" },
+  { href: "/compare", label: "Compare" },
+  { href: "/changelog", label: "Changelog" },
+] as const;
+
+export function Footer({ onSelectView }: FooterProps) {
   return (
     <footer className="border-t border-[var(--line)] bg-[var(--paper)]">
-      <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
-        <div className="grid grid-cols-1 gap-8 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1.4fr)]">
-          {/* Brand & Promise */}
-          <div className="space-y-3">
+      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        <div className="flex flex-col justify-between gap-8 md:flex-row md:items-start">
+          {/* Brand & Source Attribution */}
+          <div className="max-w-sm space-y-2.5">
             <button
               type="button"
               onClick={() => {
@@ -35,136 +37,100 @@ export function Footer({
             >
               <Logo />
             </button>
-            <p className="max-w-sm text-sm text-[var(--mute)]">
+            <p className="text-sm text-[var(--mute)]">
               Fast, minimal AI model directory. Every price and benchmark cites a primary source and
               date—unpublished values stay <span className="font-mono">—</span>.
             </p>
             <p className="text-xs text-[var(--mute)]">
-              {modelsCount} models · {companies.length} labs · {lastUpdatedLabel}
+              Made by Sujal Mallick (
+              <a
+                href="https://github.com/sujalmallick"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
+              >
+                @sujalmallick
+              </a>
+              ) ·{" "}
+              <a
+                href="https://artificialanalysis.ai/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
+              >
+                Source: Artificial Analysis (artificialanalysis.ai)
+              </a>
             </p>
           </div>
 
-          {/* Views & Shortcuts */}
-          <div className="space-y-2.5 text-sm">
-            <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">Views</p>
-            <ul className="space-y-1.5">
-              {(
-                [
-                  { id: "orbit", label: "3D Model Orbit" },
-                  { id: "list", label: "Company Table" },
-                  { id: "explore", label: "Price vs. Context" },
-                ] as const
-              ).map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectView(item.id);
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
+          {/* Compact Modular Link Groups */}
+          <div className="grid grid-cols-2 gap-10 text-sm sm:gap-14">
+            <div className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+                Views
+              </p>
+              <ul className="space-y-1.5">
+                {EXPLORE_VIEWS.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSelectView(item.id);
+                        window.scrollTo({ top: 0, behavior: "smooth" });
+                      }}
+                      className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
+                    >
+                      {item.label}
+                    </button>
+                  </li>
+                ))}
+                <li>
+                  <Link
+                    href="/use/coding-agents"
                     className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
                   >
-                    {item.label}
-                  </button>
+                    Use cases
+                  </Link>
                 </li>
-              ))}
-              <li>
-                <Link
-                  href="/benchmarks"
-                  className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                >
-                  Benchmarks guide
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/use/coding-agents"
-                  className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                >
-                  Coding agents
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/use/run-it-yourself"
-                  className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                >
-                  Open-weights models
-                </Link>
-              </li>
-              <li>
-                <a
-                  href="/api/v1/models"
-                  className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                >
-                  Public JSON API
-                </a>
-              </li>
-              <li>
-                <Link
-                  href="/compare"
-                  className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                >
-                  Compare models
-                </Link>
-              </li>
-              <li>
-                <Link
-                  href="/changelog"
-                  className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                >
-                  Changelog
-                </Link>
-              </li>
-              <li>
-                <a
-                  href="/rss.xml"
-                  className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                >
-                  RSS feed
-                </a>
-              </li>
-            </ul>
-          </div>
+              </ul>
+            </div>
 
-          {/* Labs quick jump */}
-          <div className="space-y-2.5 text-sm">
-            <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
-              Labs indexed
-            </p>
-            <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
-              {companies.map((c) => (
-                <li key={c.slug}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onSelectCompany(c.slug);
-                      onSelectView("list");
-                      window.scrollTo({ top: 0, behavior: "smooth" });
-                    }}
+            <div className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+                Resources
+              </p>
+              <ul className="space-y-1.5">
+                {RESOURCE_LINKS.map((item) => (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+                <li>
+                  <a
+                    href="/api/v1/models"
                     className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
                   >
-                    {c.name}
-                  </button>
+                    JSON API
+                  </a>
                 </li>
-              ))}
-            </ul>
+                <li>
+                  <a
+                    href={GITHUB_REPO_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
+                  >
+                    GitHub
+                  </a>
+                </li>
+              </ul>
+            </div>
           </div>
-        </div>
-
-        <div className="mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-5 text-xs text-[var(--mute)]">
-          <span>
-            checkModels · Read-first architecture · No status pills · Zero tracking ·{" "}
-            <a
-              href="https://artificialanalysis.ai/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
-            >
-              Source: Artificial Analysis (artificialanalysis.ai)
-            </a>
-          </span>
-          <span className="font-mono">/ search · C compare · Esc close</span>
         </div>
       </div>
     </footer>

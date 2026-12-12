@@ -20,6 +20,7 @@ interface ListViewProps {
   onToggleNerd: () => void;
   onSelectModel: (slug: string) => void;
   onToggleCompare: (slug: string) => void;
+  onBackToOrbit?: () => void;
 }
 
 export function ListView({
@@ -35,6 +36,7 @@ export function ListView({
   onToggleNerd,
   onSelectModel,
   onToggleCompare,
+  onBackToOrbit,
 }: ListViewProps) {
   const isSearching = searchQuery.trim().length > 0;
   const company = companies.find((c) => c.slug === activeCompany) ?? companies[0];
@@ -43,7 +45,18 @@ export function ListView({
     : models.filter((m) => m.companySlug === activeCompany);
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pb-24 pt-6 sm:px-6">
+    <div className="mx-auto w-full max-w-5xl px-3 pb-24 pt-5 sm:px-6 sm:pt-6">
+      {onBackToOrbit && (
+        <div className="pb-3">
+          <button
+            type="button"
+            onClick={onBackToOrbit}
+            className="text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+          >
+            &larr; Back to Orbit
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
         <UsePicker presets={presets} activeQuery={searchQuery} onSelect={onSelectPreset} />
         <NerdToggle enabled={nerdStats} onToggle={onToggleNerd} />
