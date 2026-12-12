@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { COMPANIES, LAST_UPDATED_LABEL, MODELS } from "@/lib/data/models";
+import type { CompanyItem, ModelItem } from "@/lib/data/types";
 import { computeBlendedPrice } from "@/lib/pricing";
 
 export const PUBLIC_CACHE_CONTROL = "public, s-maxage=3600, stale-while-revalidate=86400";
@@ -7,8 +8,11 @@ export const PUBLIC_CACHE_CONTROL = "public, s-maxage=3600, stale-while-revalida
 export function buildPublicModelsPayload(filters?: {
   company?: string | null;
   openWeightsOnly?: boolean;
+  models?: ModelItem[];
+  companies?: CompanyItem[];
 }) {
-  let filtered = MODELS;
+  let filtered = filters?.models ?? MODELS;
+  const companyList = filters?.companies ?? COMPANIES;
   if (filters?.company) {
     const c = filters.company.trim().toLowerCase();
     filtered = filtered.filter((m) => m.companySlug === c);
@@ -21,7 +25,7 @@ export function buildPublicModelsPayload(filters?: {
     version: "v1",
     updatedLabel: LAST_UPDATED_LABEL,
     count: filtered.length,
-    companies: COMPANIES.map((c) => ({
+    companies: companyList.map((c) => ({
       slug: c.slug,
       name: c.name,
       website: c.website,

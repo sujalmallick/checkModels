@@ -196,7 +196,26 @@ export function CheckModelsApp({
     [models, compareSlugs],
   );
 
-  const orbitModels = useMemo(() => filteredModels.slice(0, 12), [filteredModels]);
+  const orbitModels = useMemo(() => {
+    const byCompany = new Map<string, ModelItem[]>();
+    for (const m of filteredModels) {
+      const list = byCompany.get(m.companySlug) ?? [];
+      list.push(m);
+      byCompany.set(m.companySlug, list);
+    }
+    const picked: ModelItem[] = [];
+    const queues = Array.from(byCompany.values());
+    let round = 0;
+    while (picked.length < 14 && queues.some((q) => round < q.length)) {
+      for (const q of queues) {
+        if (round < q.length && picked.length < 14) {
+          picked.push(q[round]!);
+        }
+      }
+      round += 1;
+    }
+    return picked;
+  }, [filteredModels]);
 
   return (
     <div className="flex min-h-screen flex-col">

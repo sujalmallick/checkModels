@@ -1,0 +1,67 @@
+import { describe, expect, it } from "vitest";
+import { GET as cronSyncGet } from "@/app/api/cron/sync/route";
+import { parseArtificialAnalysisPayload, parseOpenRouterPayload } from "@/lib/sync/live-sync";
+
+describe("live-sync payload validation", () => {
+  it("parses valid OpenRouter models with extra fields and skips malformed rows", () => {
+    const payload = {
+      data: [
+        {
+          id: "anthropic/claude-sonnet-4",
+          name: "Anthropic: Claude Sonnet 4",
+          context_length: 200000,
+          pricing: { prompt: "0.000003", completion: "0.000015" },
+          future_field_ignored: { nested: true },
+        },
+        {
+          // malformed: missing name
+          id: "openai/bad-row",
+        },
+      ],
+    };
+    const parsed = parseOpenRouterPayload(payload);
+    expect(parsed).toHaveLength(1);
+    expect(parsed[0]?.id).toBe("anthropic/claude-sonnet-4");
+  });
+
+  it("throws when OpenRouter payload is missing data array", () => {
+    expect(() => parseOpenRouterPayload({ error: "bad" })).toThrow(/missing data array/i);
+  });
+
+  it("parses Artificial Analysis models, sanitizes version, and skips bad rows", () => {
+    const payload = {
+      intelligence_index_version: "v3.1\u0007",
+      data: [
+        {
+          id: "aa-1",
+          name: "Claude Sonnet 4",
+          slug: "claude-4-sonnet",
+          evaluations: {
+            artificial_analysis_intelligence_index: 67,
+            artificial_analysis_coding_index: 71,
+          },
+          extra_metric: 42,
+        },
+        { id: 123, name: null },
+      ],
+    };
+    const parsed = parseArtificialAnalysisPayload(payload);
+    expect(parsed.version).toBe("v3.1");
+    expect(parsed.models).toHaveLength(1);
+    expect(parsed.models[0]?.slug).toBe("claude-4-sonnet");
+  });
+
+  it("rejects unauthorized requests to /api/cron/sync with 401", async () => {
+    const prev = process.env.CRON_SECRET;
+    process.env.CRON_SECRET = "test-cron-secret-value";
+    try {
+      const req = new Request("http://localhost:3000/api/cron/sync", {
+        headers: { authorization: "Bearer wrong-secret" },
+      });
+      const res = await cronSyncGet(req);
+      expect(res.status).toBe(401);
+    } finally {
+      process.env.CRON_SECRET = prev;
+    }
+  });
+});
