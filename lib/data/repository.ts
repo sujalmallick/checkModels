@@ -1,10 +1,11 @@
 import { unstable_cache } from "next/cache";
-import { asc, eq, isNull } from "drizzle-orm";
+import { asc, desc, eq, isNull } from "drizzle-orm";
 import { COMPANIES, MODELS } from "@/lib/data/models";
 import type { CompanyItem, CompanySlug, ModelItem } from "@/lib/data/types";
 import { createDbClient } from "@/lib/db";
 import { companies, models, prices, scores, benchmarks, sources } from "@/lib/db/schema";
 import { MODELS_PUBLIC_TAG, companyTag, modelTag } from "@/lib/cache/tags";
+import { maybeTriggerBackgroundSync } from "@/lib/sync/live-sync";
 
 const FALLBACK_COMPANY_META = new Map(COMPANIES.map((c) => [c.slug, c]));
 const FALLBACK_MODEL_META = new Map(MODELS.map((m) => [m.slug, m]));
@@ -41,6 +42,12 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
         sortOrder: row.sortOrder,
       };
     });
+  } catch (err) {
+    console.warn(
+      "fetchCompaniesFromDb failed; using static fallback:",
+      err instanceof Error ? err.message : err,
+    );
+    return COMPANIES;
   } finally {
     await client.end();
   }
@@ -51,9 +58,11 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
     return MODELS;
   }
 
+  maybeTriggerBackgroundSync();
+
   const { db, client } = createDbClient();
   try {
-    const modelRows = await db.select().from(models);
+    const modelRows = await db.select().from(models).orderBy(desc(models.releasedAt));
     if (modelRows.length === 0) {
       return MODELS;
     }
@@ -118,6 +127,8 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
       const compMeta = FALLBACK_COMPANY_META.get(compSlug);
       const modelMeta = FALLBACK_MODEL_META.get(row.slug);
       const price = priceByModelId.get(row.id);
+      const modelScores = scoresByModelId.get(row.id) ?? [];
+      const aaIndexScore = modelScores.find((s) => s.benchmarkSlug === "aa-intelligence-index");
 
       return {
         slug: row.slug,
@@ -140,9 +151,11 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         inputPerMtok: price?.inputPerMtok ? Number(price.inputPerMtok) : null,
         outputPerMtok: price?.outputPerMtok ? Number(price.outputPerMtok) : null,
         cachedInputPerMtok: price?.cachedInputPerMtok ? Number(price.cachedInputPerMtok) : null,
-        intelligenceIndex: modelMeta?.intelligenceIndex ?? null,
-        intelligenceIndexName: modelMeta?.intelligenceIndexName ?? null,
-        intelligenceIndexDate: modelMeta?.intelligenceIndexDate ?? null,
+        intelligenceIndex: modelMeta?.intelligenceIndex ?? aaIndexScore?.valueNum ?? null,
+        intelligenceIndexName:
+          modelMeta?.intelligenceIndexName ?? (aaIndexScore ? aaIndexScore.benchmarkName : null),
+        intelligenceIndexDate:
+          modelMeta?.intelligenceIndexDate ?? (aaIndexScore ? aaIndexScore.measuredAt : null),
         priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "https://checkmodels.dev",
         priceCheckedAt: price
           ? price.effectiveFrom.toISOString().slice(0, 10)
@@ -152,50 +165,62 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         cardSpine: modelMeta?.cardSpine ?? compMeta?.accentColor ?? "#141414",
         cardInk: modelMeta?.cardInk ?? compMeta?.surfaceInk ?? "#141414",
         baseTiltDeg: modelMeta?.baseTiltDeg ?? 0,
-        scores: scoresByModelId.get(row.id) ?? [],
+        scores: modelScores,
       };
     });
+  } catch (err) {
+    console.warn(
+      "fetchModelsFromDb failed; using static fallback:",
+      err instanceof Error ? err.message : err,
+    );
+    return MODELS;
   } finally {
     await client.end();
   }
 }
 
-export const getCompanies = unstable_cache(fetchCompaniesFromDb, ["repository:companies"], {
-  tags: [MODELS_PUBLIC_TAG],
-  revalidate: 3600,
-});
+async function withPublicCache<T>(
+  fn: () => Promise<T>,
+  keys: string[],
+  tags: string[],
+): Promise<T> {
+  try {
+    const cached = unstable_cache(fn, keys, { tags, revalidate: 3600 });
+    return await cached();
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("incrementalCache missing")) {
+      return fn();
+    }
+    throw err;
+  }
+}
 
-export const getModels = unstable_cache(fetchModelsFromDb, ["repository:models"], {
-  tags: [MODELS_PUBLIC_TAG],
-  revalidate: 3600,
-});
+export function getCompanies(): Promise<CompanyItem[]> {
+  return withPublicCache(fetchCompaniesFromDb, ["repository:companies"], [MODELS_PUBLIC_TAG]);
+}
 
-export async function getModel(slug: string): Promise<ModelItem | null> {
-  const cachedBySlug = unstable_cache(
+export function getModels(): Promise<ModelItem[]> {
+  return withPublicCache(fetchModelsFromDb, ["repository:models"], [MODELS_PUBLIC_TAG]);
+}
+
+export function getModel(slug: string): Promise<ModelItem | null> {
+  return withPublicCache(
     async () => {
       const all = await fetchModelsFromDb();
       return all.find((m) => m.slug === slug) ?? null;
     },
     [`repository:model:${slug}`],
-    {
-      tags: [MODELS_PUBLIC_TAG, modelTag(slug)],
-      revalidate: 3600,
-    },
+    [MODELS_PUBLIC_TAG, modelTag(slug)],
   );
-  return cachedBySlug();
 }
 
-export async function getModelsByCompany(companySlug: string): Promise<ModelItem[]> {
-  const cachedByCompany = unstable_cache(
+export function getModelsByCompany(companySlug: string): Promise<ModelItem[]> {
+  return withPublicCache(
     async () => {
       const all = await fetchModelsFromDb();
       return all.filter((m) => m.companySlug === companySlug);
     },
     [`repository:company:${companySlug}`],
-    {
-      tags: [MODELS_PUBLIC_TAG, companyTag(companySlug)],
-      revalidate: 3600,
-    },
+    [MODELS_PUBLIC_TAG, companyTag(companySlug)],
   );
-  return cachedByCompany();
 }

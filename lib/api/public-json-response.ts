@@ -5,6 +5,7 @@ import {
   buildPublicModelsPayload,
   computeEtag,
 } from "@/lib/api/models-payload";
+import { getCompanies, getModels } from "@/lib/data/repository";
 import { getClientIp, getPublicApiRateLimiter } from "@/lib/rate-limit";
 import { trackSecuritySpike } from "@/lib/logging";
 
@@ -56,9 +57,12 @@ export async function handlePublicModelsRequest(
     });
   }
 
+  const [models, companies] = await Promise.all([getModels(), getCompanies()]);
   const payload = buildPublicModelsPayload({
     company: rawQuery?.company ?? null,
     openWeightsOnly: rawQuery?.open_weights === "true",
+    models,
+    companies,
   });
   const body = JSON.stringify(payload);
   if (Buffer.byteLength(body, "utf8") > MAX_PUBLIC_JSON_BYTES) {
