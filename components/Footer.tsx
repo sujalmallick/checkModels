@@ -5,7 +5,7 @@ import { Logo } from "@/components/Logo";
 import { GITHUB_REPO_URL } from "@/lib/github/stars";
 
 interface FooterProps {
-  onSelectView: (view: "orbit" | "list" | "explore") => void;
+  onSelectView?: (view: "orbit" | "list" | "explore") => void;
 }
 
 const EXPLORE_VIEWS = [
@@ -27,16 +27,25 @@ export function Footer({ onSelectView }: FooterProps) {
         <div className="flex flex-col justify-between gap-8 md:flex-row md:items-start">
           {/* Brand & Source Attribution */}
           <div className="max-w-sm space-y-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                onSelectView("orbit");
-                window.scrollTo({ top: 0, behavior: "smooth" });
-              }}
-              className="text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ink)]"
-            >
-              <Logo />
-            </button>
+            {onSelectView ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectView("orbit");
+                  window.scrollTo({ top: 0, behavior: "smooth" });
+                }}
+                className="text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ink)]"
+              >
+                <Logo />
+              </button>
+            ) : (
+              <Link
+                href="/"
+                className="inline-block text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ink)]"
+              >
+                <Logo />
+              </Link>
+            )}
             <p className="text-sm text-[var(--mute)]">
               Fast, minimal AI model directory. Every price and benchmark cites a primary source and
               date—unpublished values stay <span className="font-mono">—</span>.
@@ -72,16 +81,25 @@ export function Footer({ onSelectView }: FooterProps) {
               <ul className="space-y-1.5">
                 {EXPLORE_VIEWS.map((item) => (
                   <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onSelectView(item.id);
-                        window.scrollTo({ top: 0, behavior: "smooth" });
-                      }}
-                      className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                    >
-                      {item.label}
-                    </button>
+                    {onSelectView ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onSelectView(item.id);
+                          window.scrollTo({ top: 0, behavior: "smooth" });
+                        }}
+                        className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
+                      >
+                        {item.label}
+                      </button>
+                    ) : (
+                      <Link
+                        href={item.id === "orbit" ? "/" : `/?view=${item.id}`}
+                        className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
+                      >
+                        {item.label}
+                      </Link>
+                    )}
                   </li>
                 ))}
                 <li>

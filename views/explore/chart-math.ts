@@ -179,9 +179,9 @@ export function createChartScales(
         (t) => t >= domainMin * 0.9 && t <= domainMax * 1.05,
       );
     } else {
-      xTicks = [0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50].filter(
-        (t) => t >= domainMin * 0.85 && t <= domainMax * 1.1,
-      );
+      const priceTicks =
+        width < 460 ? [0.1, 0.5, 1, 2, 5, 10, 25, 50] : [0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50];
+      xTicks = priceTicks.filter((t) => t >= domainMin * 0.85 && t <= domainMax * 1.1);
     }
     if (xTicks.length < 2) {
       xTicks = xScale.ticks(5);

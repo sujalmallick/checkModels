@@ -262,9 +262,11 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
       <text
         transform={`translate(18, ${(PAD.top + innerBottom) / 2}) rotate(-90)`}
         textAnchor="middle"
-        className="fill-[var(--mute)] text-[11px]"
+        className="fill-[var(--mute)] text-[10px] sm:text-[11px]"
       >
-        {indexName} {activeVersion ?? ""} · {measuredDate}
+        {width < 460
+          ? `Intelligence Index ${activeVersion ?? ""} · ${measuredDate}`
+          : `${indexName} ${activeVersion ?? ""} · ${measuredDate}`}
       </text>
 
       {/* Clipped data layer */}

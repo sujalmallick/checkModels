@@ -1,22 +1,26 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { MODELS } from "@/lib/data/models";
-import { getModel } from "@/lib/data/repository";
+import { getModel, getModels } from "@/lib/data/repository";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { buildModelJsonLd, buildModelSeoMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { CopyApiIdButton } from "@/components/CopyApiIdButton";
 import { BenchmarkList } from "@/components/BenchmarkList";
+import { ModelBenchmarkGraph } from "@/components/BenchmarkBars";
+import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
+
+export const revalidate = 300;
 
 interface ModelPageProps {
   params: Promise<{ model: string }>;
 }
 
-export function generateStaticParams() {
-  return MODELS.map((m) => ({ model: m.slug }));
+export async function generateStaticParams() {
+  const all = await getModels();
+  return all.map((m) => ({ model: m.slug }));
 }
 
 export async function generateMetadata({ params }: ModelPageProps): Promise<Metadata> {
@@ -37,7 +41,7 @@ export async function generateMetadata({ params }: ModelPageProps): Promise<Meta
 
 export default async function ModelDetailPage({ params }: ModelPageProps) {
   const { model: slug } = await params;
-  const model = await getModel(slug);
+  const [model, allModels] = await Promise.all([getModel(slug), getModels()]);
   if (!model) notFound();
 
   const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
@@ -56,17 +60,17 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
           dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
         />
 
-        <nav aria-label="Breadcrumb" className="mb-6 text-xs text-[var(--mute)]">
-          <Link href="/" className="hover:text-[var(--ink)]">
-            Home
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--mute)]">
+          <Link
+            href={`/?view=list&company=${model.companySlug}`}
+            className="inline-flex items-center gap-1.5 font-medium text-[var(--ink)] hover:underline underline-offset-4"
+          >
+            &larr; Back to {model.companyName} in Company Table
           </Link>
-          <span className="mx-2">/</span>
           <Link href={`/c/${model.companySlug}`} className="hover:text-[var(--ink)]">
-            {model.companyName}
+            All {model.companyName} models &rarr;
           </Link>
-          <span className="mx-2">/</span>
-          <span className="text-[var(--ink)]">{model.name}</span>
-        </nav>
+        </div>
 
         <header className="space-y-4 border-b border-[var(--line)] pb-8">
           <div className="flex items-center gap-2.5 text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
@@ -94,10 +98,10 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               Provider docs ↗
             </a>
             <Link
-              href={`/?compare=${model.slug}`}
+              href={`/compare?models=${model.slug}`}
               className="rounded-full border border-[var(--line)] px-3.5 py-1.5 text-xs hover:border-[var(--ink)]"
             >
-              Compare in app
+              Compare model &rarr;
             </Link>
           </div>
         </header>
@@ -140,9 +144,9 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               <dt className="text-xs text-[var(--mute)]">Released</dt>
               <dd className="mt-1 font-mono">{model.releasedAt}</dd>
             </div>
-            <div>
+            <div className="col-span-2 sm:col-span-1">
               <dt className="text-xs text-[var(--mute)]">Best for</dt>
-              <dd className="mt-1">{model.bestFor}</dd>
+              <dd className="mt-1 break-words">{model.bestFor}</dd>
             </div>
           </dl>
 
@@ -173,23 +177,31 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
           </div>
 
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full border-collapse text-left text-sm">
+            <table className="w-full min-w-[460px] border-collapse text-left text-xs sm:text-sm">
               <thead>
-                <tr className="border-b border-[var(--line)] text-xs uppercase tracking-wider text-[var(--mute)]">
-                  <th className="py-2 pr-4">Checked / Effective</th>
-                  <th className="py-2 pr-4">Input</th>
-                  <th className="py-2 pr-4">Output</th>
-                  <th className="py-2 pr-4">Cached Input</th>
-                  <th className="py-2 pr-4">Blended (3:1)</th>
+                <tr className="border-b border-[var(--line)] text-[11px] uppercase tracking-wider text-[var(--mute)] sm:text-xs">
+                  <th className="whitespace-nowrap py-2 pr-4">Checked / Effective</th>
+                  <th className="whitespace-nowrap py-2 pr-4">Input</th>
+                  <th className="whitespace-nowrap py-2 pr-4">Output</th>
+                  <th className="whitespace-nowrap py-2 pr-4">Cached Input</th>
+                  <th className="whitespace-nowrap py-2 pr-4">Blended (3:1)</th>
                 </tr>
               </thead>
               <tbody>
                 <tr className="border-b border-[var(--line)]">
-                  <td className="py-3 pr-4 font-mono text-xs">{model.priceCheckedAt}</td>
-                  <td className="py-3 pr-4 font-mono">{formatPrice(model.inputPerMtok)}</td>
-                  <td className="py-3 pr-4 font-mono">{formatPrice(model.outputPerMtok)}</td>
-                  <td className="py-3 pr-4 font-mono">{formatPrice(model.cachedInputPerMtok)}</td>
-                  <td className="py-3 pr-4 font-mono">{formatPrice(blended)}</td>
+                  <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs">
+                    {model.priceCheckedAt}
+                  </td>
+                  <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                    {formatPrice(model.inputPerMtok)}
+                  </td>
+                  <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                    {formatPrice(model.outputPerMtok)}
+                  </td>
+                  <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                    {formatPrice(model.cachedInputPerMtok)}
+                  </td>
+                  <td className="whitespace-nowrap py-3 pr-4 font-mono">{formatPrice(blended)}</td>
                 </tr>
               </tbody>
             </table>
@@ -209,11 +221,13 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               How benchmarks work
             </Link>
           </div>
-          <div className="mt-4">
+          <div className="mt-4 space-y-6">
+            <ModelBenchmarkGraph model={model} allModels={allModels} />
             <BenchmarkList scores={model.scores} />
           </div>
         </section>
       </main>
+      <Footer />
     </div>
   );
 }

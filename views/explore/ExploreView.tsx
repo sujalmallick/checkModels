@@ -1,8 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getExploreFixturePoints, type ChartPoint } from "@/lib/data/explore-fixture";
-import type { CompanyItem } from "@/lib/data/types";
+import {
+  AA_FIXTURE_DATE,
+  AA_INDEX_NAME,
+  AA_INDEX_VERSION,
+  computeBlendedPricePerMtok,
+  getExploreFixturePoints,
+  type ChartPoint,
+} from "@/lib/data/explore-fixture";
+import type { CompanyItem, ModelItem } from "@/lib/data/types";
 import {
   clearExploreFilters,
   filterChartPoints,
@@ -23,24 +30,57 @@ import { ExploreTable } from "./ExploreTable";
 
 interface ExploreViewProps {
   companies: CompanyItem[];
+  models?: ModelItem[];
   filterState?: ExploreFilterState;
   onFilterStateChange?: (next: ExploreFilterState) => void;
   initialPoints?: ChartPoint[];
   isLoading?: boolean;
   errorMessage?: string | null;
-  onBackToOrbit?: () => void;
 }
 
 export function ExploreView({
   companies,
+  models,
   filterState,
   onFilterStateChange,
   initialPoints,
   isLoading = false,
   errorMessage = null,
-  onBackToOrbit,
 }: ExploreViewProps) {
-  const allPoints = useMemo(() => initialPoints ?? getExploreFixturePoints(), [initialPoints]);
+  const allPoints = useMemo(() => {
+    if (initialPoints) return initialPoints;
+    const fixture = getExploreFixturePoints();
+    if (!models || models.length === 0) return fixture;
+
+    const fixtureBySlug = new Map(fixture.map((f) => [f.slug, f]));
+    return models.map((m): ChartPoint => {
+      const fx = fixtureBySlug.get(m.slug);
+      return {
+        slug: m.slug,
+        externalSlug: fx?.externalSlug ?? m.slug,
+        name: m.name,
+        companySlug: m.companySlug,
+        companyName: m.companyName,
+        inputPerMtok: m.inputPerMtok,
+        outputPerMtok: m.outputPerMtok,
+        blendedPerMtok: computeBlendedPricePerMtok(m.inputPerMtok, m.outputPerMtok),
+        intelligenceIndex: m.intelligenceIndex ?? fx?.intelligenceIndex ?? null,
+        intelligenceIndexName:
+          m.intelligenceIndexName ?? fx?.intelligenceIndexName ?? AA_INDEX_NAME,
+        intelligenceIndexVersion: fx?.intelligenceIndexVersion ?? AA_INDEX_VERSION,
+        highestEffortVariant: fx?.highestEffortVariant ?? "standard",
+        speedTokensPerSec: fx?.speedTokensPerSec ?? null,
+        contextTokens: m.contextTokens,
+        benchmarkCostUsd: fx?.benchmarkCostUsd ?? null,
+        openWeights: m.openWeights,
+        modalitiesIn: m.modalitiesIn,
+        releasedAt: m.releasedAt,
+        measuredAt: m.intelligenceIndexDate ?? fx?.measuredAt ?? AA_FIXTURE_DATE,
+        bestFor: m.bestFor || m.description || m.companyName,
+        sourceUrl: m.priceSourceUrl || "https://artificialanalysis.ai/",
+      };
+    });
+  }, [initialPoints, models]);
 
   const [internalFilterState, setInternalFilterState] = useState<ExploreFilterState>(() => {
     if (filterState) return filterState;
@@ -77,6 +117,7 @@ export function ExploreView({
   const [fadeNonFrontier, setFadeNonFrontier] = useState(false);
   const [viewAsTable, setViewAsTable] = useState(false);
   const [pinnedSlugs, setPinnedSlugs] = useState<string[]>([]);
+  const [showAllNoScore, setShowAllNoScore] = useState(false);
 
   const filteredPoints = useMemo(
     () => filterChartPoints(allPoints, activeFilters),
@@ -135,15 +176,6 @@ export function ExploreView({
       {/* Header & Controls */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          {onBackToOrbit && (
-            <button
-              type="button"
-              onClick={onBackToOrbit}
-              className="mb-2 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
-            >
-              &larr; Back to Orbit
-            </button>
-          )}
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ink)]">
             Explore Models
           </h1>
@@ -283,12 +315,43 @@ export function ExploreView({
         onClearAll={() => setPinnedSlugs([])}
       />
 
-      {/* No score strip (plain text) */}
+      {/* No score strip (compact plain text with toggle) */}
       {noScore.length > 0 && (
-        <p data-testid="explore-no-score-strip" className="text-xs text-[var(--mute)]">
-          No Intelligence Index score:{" "}
-          {noScore.map((m) => `${m.name} (${m.companyName})`).join(" · ")}
-        </p>
+        <div
+          data-testid="explore-no-score-strip"
+          className="rounded-xl border border-[var(--line)] bg-[var(--surface)]/60 px-3.5 py-2.5 text-xs text-[var(--mute)]"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>
+              <strong className="font-medium text-[var(--ink)]">
+                {noScore.length} {noScore.length === 1 ? "model" : "models"}
+              </strong>{" "}
+              without an Intelligence Index score
+              {!showAllNoScore && noScore.length <= 4
+                ? `: ${noScore.map((m) => `${m.name} (${m.companyName})`).join(" · ")}`
+                : !showAllNoScore
+                  ? ` (e.g. ${noScore
+                      .slice(0, 3)
+                      .map((m) => m.name)
+                      .join(", ")})`
+                  : ""}
+            </span>
+            {noScore.length > 4 && (
+              <button
+                type="button"
+                onClick={() => setShowAllNoScore((prev) => !prev)}
+                className="shrink-0 font-medium text-[var(--ink)] underline underline-offset-4 hover:opacity-75"
+              >
+                {showAllNoScore ? "Hide list" : `Show all (${noScore.length})`}
+              </button>
+            )}
+          </div>
+          {showAllNoScore && noScore.length > 4 && (
+            <p className="mt-2 border-t border-[var(--line)] pt-2 leading-relaxed">
+              {noScore.map((m) => `${m.name} (${m.companyName})`).join(" · ")}
+            </p>
+          )}
+        </div>
       )}
     </section>
   );
