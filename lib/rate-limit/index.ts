@@ -12,7 +12,9 @@ export interface RateLimiter {
 }
 
 const DEFAULT_LIMIT = 60;
+const SENSITIVE_LIMIT = 20;
 const DEFAULT_WINDOW_MS = 60_000;
+const MAX_MEMORY_BUCKETS = 5000;
 
 export class MemoryRateLimiter implements RateLimiter {
   private readonly buckets = new Map<string, { count: number; resetAt: number }>();
@@ -22,8 +24,29 @@ export class MemoryRateLimiter implements RateLimiter {
     private readonly windowMs = DEFAULT_WINDOW_MS,
   ) {}
 
+  private pruneExpired(now: number) {
+    for (const [k, v] of this.buckets.entries()) {
+      if (now >= v.resetAt) {
+        this.buckets.delete(k);
+      }
+    }
+    while (this.buckets.size >= MAX_MEMORY_BUCKETS) {
+      const oldestKey = this.buckets.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.buckets.delete(oldestKey);
+    }
+  }
+
+  get bucketCount(): number {
+    return this.buckets.size;
+  }
+
   async check(key: string): Promise<RateLimitResult> {
     const now = Date.now();
+    if (this.buckets.size >= 1000) {
+      this.pruneExpired(now);
+    }
+
     const existing = this.buckets.get(key);
 
     if (!existing || now >= existing.resetAt) {
@@ -52,10 +75,11 @@ export class UpstashRateLimiter implements RateLimiter {
     private readonly restToken: string,
     private readonly limit = DEFAULT_LIMIT,
     private readonly windowSeconds = 60,
+    private readonly prefix = "ratelimit",
   ) {}
 
   async check(key: string): Promise<RateLimitResult> {
-    const bucketKey = `ratelimit:${key}:${Math.floor(Date.now() / (this.windowSeconds * 1000))}`;
+    const bucketKey = `${this.prefix}:${key}:${Math.floor(Date.now() / (this.windowSeconds * 1000))}`;
     const res = await fetch(`${this.restUrl}/pipeline`, {
       method: "POST",
       headers: {
@@ -67,6 +91,7 @@ export class UpstashRateLimiter implements RateLimiter {
         ["EXPIRE", bucketKey, String(this.windowSeconds), "NX"],
       ]),
       cache: "no-store",
+      signal: AbortSignal.timeout(3000),
     });
 
     if (!res.ok) {
@@ -85,36 +110,62 @@ export class UpstashRateLimiter implements RateLimiter {
 }
 
 let sharedLimiter: RateLimiter | null = null;
+let sharedSensitiveLimiter: RateLimiter | null = null;
 
-export function getPublicApiRateLimiter(): RateLimiter {
-  if (sharedLimiter) return sharedLimiter;
+function createLimiter(limit: number, prefix: string): RateLimiter {
   const url = process.env.UPSTASH_REDIS_REST_URL;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN;
   if (url && token && !url.includes("replace-with")) {
-    sharedLimiter = new UpstashRateLimiter(url, token);
-  } else {
-    if (process.env.NODE_ENV === "production") {
-      logError("upstash_rate_limiter_missing_in_production", {
-        message:
-          "CRITICAL: UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN is missing in production; falling back to per-instance memory limiter.",
-      });
-    }
-    sharedLimiter = new MemoryRateLimiter();
+    return new UpstashRateLimiter(url, token, limit, 60, prefix);
+  }
+  if (process.env.NODE_ENV === "production") {
+    logError("upstash_rate_limiter_missing_in_production", {
+      message:
+        "CRITICAL: UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN is missing in production; falling back to per-instance memory limiter.",
+    });
+  }
+  return new MemoryRateLimiter(limit, DEFAULT_WINDOW_MS);
+}
+
+export function getPublicApiRateLimiter(): RateLimiter {
+  if (!sharedLimiter) {
+    sharedLimiter = createLimiter(DEFAULT_LIMIT, "ratelimit:public");
   }
   return sharedLimiter;
 }
 
-export function resetMemoryRateLimiterForTests() {
-  sharedLimiter = null;
+export function getSensitiveApiRateLimiter(): RateLimiter {
+  if (!sharedSensitiveLimiter) {
+    sharedSensitiveLimiter = createLimiter(SENSITIVE_LIMIT, "ratelimit:sensitive");
+  }
+  return sharedSensitiveLimiter;
 }
 
+export function resetMemoryRateLimiterForTests() {
+  sharedLimiter = null;
+  sharedSensitiveLimiter = null;
+}
+
+/**
+ * Extracts client IP safely, preferring edge-verified headers over
+ * client-spoofable leftmost x-forwarded-for values.
+ */
 export function getClientIp(request: Request): string {
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
-  }
+  const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (vercelIp) return vercelIp;
+
   const realIp = request.headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;
+
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const parts = forwarded
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rightmost = parts[parts.length - 1];
+    if (rightmost) return rightmost;
+  }
+
   return "127.0.0.1";
 }

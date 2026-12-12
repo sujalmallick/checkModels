@@ -1,5 +1,6 @@
 import {
   boolean,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -164,3 +165,74 @@ export const stagingChanges = pgTable("staging_changes", {
   state: stagingStateEnum("state").notNull().default("pending"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const publishSnapshots = pgTable("publish_snapshots", {
+  id: serial("id").primaryKey(),
+  stagingChangeId: integer("staging_change_id").references(() => stagingChanges.id, {
+    onDelete: "set null",
+  }),
+  modelId: integer("model_id")
+    .notNull()
+    .references(() => models.id, { onDelete: "cascade" }),
+  previousPriceId: integer("previous_price_id"),
+  previousEffectiveTo: timestamp("previous_effective_to", { withTimezone: true }),
+  newPriceId: integer("new_price_id"),
+  changelogId: integer("changelog_id"),
+  snapshotData: jsonb("snapshot_data").$type<Record<string, unknown>>().notNull(),
+  createdBy: text("created_by").notNull(),
+  rolledBackAt: timestamp("rolled_back_at", { withTimezone: true }),
+  rolledBackBy: text("rolled_back_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: serial("id").primaryKey(),
+    actorGithubId: text("actor_github_id").notNull(),
+    action: text("action").notNull(),
+    targetType: text("target_type").notNull(),
+    targetId: text("target_id").notNull(),
+    details: jsonb("details").$type<Record<string, unknown>>().notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("audit_log_created_at_idx").on(table.createdAt)],
+);
+
+export const modelExternalIds = pgTable(
+  "model_external_ids",
+  {
+    id: serial("id").primaryKey(),
+    modelId: integer("model_id")
+      .notNull()
+      .references(() => models.id, { onDelete: "cascade" }),
+    source: text("source").notNull(),
+    externalSlug: text("external_slug").notNull(),
+    approvedBy: text("approved_by"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("model_external_ids_source_slug_idx").on(table.source, table.externalSlug),
+    uniqueIndex("model_external_ids_model_source_idx").on(table.modelId, table.source),
+  ],
+);
+
+export const modelMetrics = pgTable(
+  "model_metrics",
+  {
+    id: serial("id").primaryKey(),
+    modelId: integer("model_id")
+      .notNull()
+      .references(() => models.id, { onDelete: "cascade" }),
+    metric: text("metric").notNull(),
+    value: doublePrecision("value"),
+    unit: text("unit").notNull(),
+    version: text("version").notNull(),
+    variant: text("variant"),
+    sourceId: integer("source_id")
+      .notNull()
+      .references(() => sources.id, { onDelete: "restrict" }),
+    measuredAt: timestamp("measured_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [index("model_metrics_model_metric_idx").on(table.modelId, table.metric)],
+);

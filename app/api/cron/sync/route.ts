@@ -1,5 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
+import { trackSecuritySpike } from "@/lib/logging";
+import { getClientIp, getSensitiveApiRateLimiter } from "@/lib/rate-limit";
 import { syncLiveModels } from "@/lib/sync/live-sync";
 
 function isAuthorized(request: Request): boolean {
@@ -14,7 +16,18 @@ function isAuthorized(request: Request): boolean {
 }
 
 export async function GET(request: Request) {
+  const ip = getClientIp(request);
+  const limitStatus = await getSensitiveApiRateLimiter().check(`cron:${ip}`);
+  if (!limitStatus.allowed) {
+    trackSecuritySpike("rate_limit_429");
+    return NextResponse.json(
+      { error: "Rate limit exceeded" },
+      { status: 429, headers: { "Retry-After": String(limitStatus.resetSeconds) } },
+    );
+  }
+
   if (!isAuthorized(request)) {
+    trackSecuritySpike("auth_401");
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

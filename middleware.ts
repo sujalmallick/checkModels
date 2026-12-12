@@ -38,6 +38,16 @@ export function middleware(request: NextRequest) {
 
     if (!sessionToken) {
       trackSecuritySpike("auth_401");
+      const acceptsHtml = (request.headers.get("accept") ?? "").includes("text/html");
+      // Allow browser page navigations to /admin to render the server-gated GitHub sign-in screen
+      if (pathname === "/admin" && acceptsHtml) {
+        const res = NextResponse.next();
+        for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
+        res.headers.set("Cache-Control", "no-store");
+        res.headers.set("X-Robots-Tag", "noindex, nofollow");
+        return res;
+      }
+
       const res = NextResponse.json(
         { error: { code: "unauthorized", message: "Authentication required." } },
         { status: 401 },
