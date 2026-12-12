@@ -24,7 +24,10 @@ export function scrubObject(value: unknown): unknown {
 
 const spikeBuckets = new Map<string, { count: number; resetAt: number }>();
 
-export function trackSecuritySpike(kind: "auth_401" | "rate_limit_429", threshold = 20): boolean {
+export function trackSecuritySpike(
+  kind: "auth_401" | "auth_403" | "csrf_403" | "rate_limit_429",
+  threshold = 20,
+): boolean {
   const now = Date.now();
   const bucket = spikeBuckets.get(kind);
   if (!bucket || now >= bucket.resetAt) {
