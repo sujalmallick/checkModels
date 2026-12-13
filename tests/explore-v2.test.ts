@@ -176,4 +176,21 @@ describe("Explore V2 shared filter state & parseQuery", () => {
     expect(openOnly.length).toBeGreaterThan(0);
     expect(openOnly.every((p) => p.openWeights && p.intelligenceIndex !== null)).toBe(true);
   });
+
+  it("plots Memory lens (blended price vs contextTokens) even when intelligenceIndex is null", () => {
+    const noScores: ChartPoint[] = getExploreFixturePoints()
+      .slice(0, 6)
+      .map((p) => ({ ...p, intelligenceIndex: null }));
+
+    const valueRes = getPlottablePoints(noScores, "value");
+    expect(valueRes.plotted.length).toBe(0);
+
+    const memoryRes = getPlottablePoints(noScores, "memory");
+    expect(memoryRes.plotted.length).toBeGreaterThan(0);
+
+    const pad = { top: 28, right: 32, bottom: 58, left: 68 };
+    const memScales = createChartScales(memoryRes.plotted, "memory", 800, 460, pad);
+    expect(memScales.xTicks.length).toBeGreaterThanOrEqual(2);
+    expect(memScales.yTicks.length).toBeGreaterThanOrEqual(2);
+  });
 });

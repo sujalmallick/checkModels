@@ -249,7 +249,7 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
                 textAnchor="end"
                 className="fill-[var(--mute)] font-mono text-[10px]"
               >
-                {tick}
+                {config.formatTickY(tick)}
               </text>
             </g>
           );
@@ -274,9 +274,11 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
         textAnchor="middle"
         className="fill-[var(--mute)] text-[10px] sm:text-[11px]"
       >
-        {width < 460
-          ? `Intelligence Index ${activeVersion ?? ""} · ${measuredDate}`
-          : `${indexName} ${activeVersion ?? ""} · ${measuredDate}`}
+        {config.yLabel
+          ? `${config.yLabel} (${config.yUnit})`
+          : width < 460
+            ? `Intelligence Index ${activeVersion ?? ""} · ${measuredDate}`
+            : `${indexName} ${activeVersion ?? ""} · ${measuredDate}`}
       </text>
 
       {/* Clipped data layer */}
@@ -428,7 +430,7 @@ export function ExploreChartSvg({
     const result: PlottedPoint[] = [];
     for (const p of points) {
       const xVal = config.getX(p);
-      const yVal = p.intelligenceIndex;
+      const yVal = config.getY(p);
       if (xVal === null || yVal === null) continue;
       result.push({
         point: p,

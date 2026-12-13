@@ -108,7 +108,9 @@ export function ExploreView({
     [onFilterStateChange],
   );
 
-  const [lens, setLens] = useState<ExploreLens>("value");
+  const [lens, setLens] = useState<ExploreLens>(() =>
+    getPlottablePoints(allPoints, "value").plotted.length < 5 ? "memory" : "value",
+  );
   const [showFrontier, setShowFrontier] = useState(true);
   const [fadeNonFrontier, setFadeNonFrontier] = useState(false);
   const [viewAsTable, setViewAsTable] = useState(false);
@@ -290,6 +292,12 @@ export function ExploreView({
         </div>
       ) : viewAsTable ? (
         <ExploreTable points={filteredPoints} pinnedSlugs={pinnedSlugs} onTogglePin={togglePin} />
+      ) : lens === "value" && plotted.length < 5 ? (
+        <div className="flex h-[240px] flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center">
+          <p className="text-sm text-[var(--mute)]">
+            Intelligence scores are pending a data-source agreement.
+          </p>
+        </div>
       ) : (
         <>
           {rendererMode === "canvas" ? (
