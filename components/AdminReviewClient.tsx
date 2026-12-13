@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AdminAnalyticsBar } from "@/components/admin/AdminAnalyticsBar";
 import { Logo } from "@/components/Logo";
+import type { AdminAnalytics } from "@/lib/db/staging-review";
 
 type StagingState = "pending" | "approved" | "rejected" | "all";
 type EntityFilter = "all" | "model" | "price" | "score";
@@ -34,9 +36,13 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
   const [entityFilter, setEntityFilter] = useState<EntityFilter>("all");
   const [rows, setRows] = useState<StagedRow[]>([]);
   const [recentAudit, setRecentAudit] = useState<AuditEntry[]>([]);
+  const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
+  const [confirmBatch, setConfirmBatch] = useState<"approve" | "reject" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [kindById, setKindById] = useState<Record<number, string>>({});
   const [tierById, setTierById] = useState<Record<number, string>>({});
@@ -55,6 +61,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
       const json = (await res.json()) as {
         rows?: StagedRow[];
         recentAudit?: AuditEntry[];
+        analytics?: AdminAnalytics;
         error?: string;
       };
       if (!res.ok) {
@@ -62,6 +69,9 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
       }
       setRows(json.rows ?? []);
       setRecentAudit(json.recentAudit ?? []);
+      setAnalytics(json.analytics ?? null);
+      setSelectedIds([]);
+      setConfirmBatch(null);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not load staged changes.");
     } finally {
@@ -88,6 +98,81 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
     if (entityFilter === "all") return rows;
     return rows.filter((r) => r.entity === entityFilter);
   }, [rows, entityFilter]);
+
+  const pendingVisibleRows = useMemo(
+    () => filteredRows.filter((r) => r.state === "pending"),
+    [filteredRows],
+  );
+
+  const allPendingSelected =
+    pendingVisibleRows.length > 0 &&
+    pendingVisibleRows.every((r) => selectedIds.includes(r.id));
+
+  const targetBatchIds = useMemo(() => {
+    if (selectedIds.length > 0) return selectedIds;
+    return pendingVisibleRows.map((r) => r.id);
+  }, [selectedIds, pendingVisibleRows]);
+
+  const batchIncludesAa = useMemo(
+    () =>
+      targetBatchIds.some((id) => {
+        const r = pendingVisibleRows.find((item) => item.id === id);
+        if (!r) return false;
+        const p = r.payload ?? {};
+        const pub = String(p.sourcePublisher ?? "").toLowerCase();
+        return pub.includes("artificial analysis") || Boolean(p.aaScores);
+      }),
+    [targetBatchIds, pendingVisibleRows],
+  );
+
+  const toggleSelect = (id: number) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const toggleSelectAll = () => {
+    if (allPendingSelected) {
+      setSelectedIds([]);
+    } else {
+      setSelectedIds(pendingVisibleRows.map((r) => r.id));
+    }
+  };
+
+  const handleBatchConfirm = async (action: "approve" | "reject") => {
+    if (targetBatchIds.length === 0) return;
+    setBatchBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/staging/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ids: targetBatchIds }),
+      });
+      const json = (await res.json()) as {
+        succeeded?: number[];
+        failed?: Array<{ id: number; error: string }>;
+        error?: string;
+      };
+      if (!res.ok) {
+        throw new Error(json.error ?? `Batch ${action} failed (${res.status})`);
+      }
+      const okCount = json.succeeded?.length ?? 0;
+      const failCount = json.failed?.length ?? 0;
+      setToast(
+        `${action === "approve" ? "Approved" : "Rejected"} ${okCount} item${okCount === 1 ? "" : "s"}${failCount > 0 ? ` (${failCount} failed)` : ""}.`,
+      );
+      if (failCount > 0) {
+        setError(`Failed IDs: ${json.failed!.map((f) => `#${f.id}`).join(", ")}`);
+      }
+      await loadData(stateFilter);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not complete batch action.");
+    } finally {
+      setBatchBusy(false);
+      setConfirmBatch(null);
+    }
+  };
 
   const handleAction = async (row: StagedRow, action: "approve" | "reject") => {
     setBusyId(row.id);
@@ -210,6 +295,87 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
           </div>
         </div>
 
+        <AdminAnalyticsBar analytics={analytics} />
+
+        {pendingVisibleRows.length > 0 && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-xs">
+            <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--ink)]">
+              <input
+                type="checkbox"
+                checked={allPendingSelected}
+                onChange={toggleSelectAll}
+                className="h-3.5 w-3.5 accent-[var(--ink)]"
+              />
+              <span>
+                {selectedIds.length > 0
+                  ? `${selectedIds.length} selected`
+                  : `Select all (${pendingVisibleRows.length})`}
+              </span>
+            </label>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={batchBusy}
+                onClick={() => setConfirmBatch("approve")}
+                className="rounded-md bg-[var(--ink)] px-3 py-1.5 font-medium text-[var(--paper)] transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {selectedIds.length > 0
+                  ? `Approve selected (${selectedIds.length})`
+                  : `Approve all (${pendingVisibleRows.length})`}
+              </button>
+              <button
+                type="button"
+                disabled={batchBusy}
+                onClick={() => setConfirmBatch("reject")}
+                className="rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] disabled:opacity-50"
+              >
+                {selectedIds.length > 0
+                  ? `Reject selected (${selectedIds.length})`
+                  : `Reject all (${pendingVisibleRows.length})`}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {confirmBatch && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs"
+          >
+            <div className="space-y-1 text-amber-100">
+              <p className="font-medium">
+                {confirmBatch === "approve" ? "Approve" : "Reject"} {targetBatchIds.length} staged
+                item{targetBatchIds.length === 1 ? "" : "s"}?
+              </p>
+              {confirmBatch === "approve" && batchIncludesAa && (
+                <p className="text-amber-200">
+                  Warning: selection includes Artificial Analysis rows. Confirm license terms
+                  before publishing.
+                </p>
+              )}
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={batchBusy}
+                onClick={() => void handleBatchConfirm(confirmBatch)}
+                className="rounded-md bg-amber-200 px-3 py-1.5 font-medium text-[#121211] transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                {batchBusy ? "Working…" : `Confirm ${confirmBatch}`}
+              </button>
+              <button
+                type="button"
+                disabled={batchBusy}
+                onClick={() => setConfirmBatch(null)}
+                className="rounded-md border border-amber-500/40 px-3 py-1.5 text-amber-100 hover:bg-amber-500/10"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+
         {error && (
           <div
             role="alert"
@@ -247,6 +413,15 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <div className="flex flex-wrap items-center gap-2 text-xs">
+                        {row.state === "pending" && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Select #${row.id} ${name}`}
+                            checked={selectedIds.includes(row.id)}
+                            onChange={() => toggleSelect(row.id)}
+                            className="h-3.5 w-3.5 accent-[var(--ink)]"
+                          />
+                        )}
                         <span className="font-mono text-[var(--mute)]">#{row.id}</span>
                         <span className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-0.5 capitalize text-[var(--ink)]">
                           {row.entity}

@@ -49,33 +49,131 @@ function getReadOrWriteUrl(): string {
   return url;
 }
 
+export interface AdminAnalytics {
+  today: {
+    came: number;
+    approved: number;
+    rejected: number;
+    pendingTotal: number;
+  };
+  byEntity: {
+    model: number;
+    price: number;
+    score: number;
+  };
+  dailySeries: Array<{
+    date: string;
+    label: string;
+    staged: number;
+    approved: number;
+    rejected: number;
+  }>;
+}
+
+function toDayKey(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
 export async function listStagedChanges(stateFilter: StagingState | "all" = "pending") {
   const db = drizzleHttp(neon(getReadOrWriteUrl()), { schema });
-  const rows =
+  const [rows, recentAudit, allStagedMeta, recentAuditMeta] = await Promise.all([
     stateFilter === "all"
-      ? await db.select().from(stagingChanges).orderBy(desc(stagingChanges.id)).limit(100)
-      : await db
+      ? db.select().from(stagingChanges).orderBy(desc(stagingChanges.id)).limit(100)
+      : db
           .select()
           .from(stagingChanges)
           .where(eq(stagingChanges.state, stateFilter))
           .orderBy(desc(stagingChanges.id))
-          .limit(100);
+          .limit(100),
+    db
+      .select({
+        id: auditLog.id,
+        actorGithubId: auditLog.actorGithubId,
+        action: auditLog.action,
+        targetType: auditLog.targetType,
+        targetId: auditLog.targetId,
+        details: auditLog.details,
+        createdAt: auditLog.createdAt,
+      })
+      .from(auditLog)
+      .orderBy(desc(auditLog.id))
+      .limit(20),
+    db
+      .select({
+        entity: stagingChanges.entity,
+        state: stagingChanges.state,
+        createdAt: stagingChanges.createdAt,
+      })
+      .from(stagingChanges)
+      .limit(1000),
+    db
+      .select({
+        action: auditLog.action,
+        createdAt: auditLog.createdAt,
+      })
+      .from(auditLog)
+      .orderBy(desc(auditLog.id))
+      .limit(1000),
+  ]);
 
-  const recentAudit = await db
-    .select({
-      id: auditLog.id,
-      actorGithubId: auditLog.actorGithubId,
-      action: auditLog.action,
-      targetType: auditLog.targetType,
-      targetId: auditLog.targetId,
-      details: auditLog.details,
-      createdAt: auditLog.createdAt,
-    })
-    .from(auditLog)
-    .orderBy(desc(auditLog.id))
-    .limit(20);
+  const now = new Date();
+  const todayKey = toDayKey(now);
+  const days: Array<{ date: string; label: string; staged: number; approved: number; rejected: number }> = [];
+  const dayMap = new Map<string, (typeof days)[number]>();
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now);
+    d.setUTCHours(0, 0, 0, 0);
+    d.setUTCDate(d.getUTCDate() - i);
+    const key = toDayKey(d);
+    const label = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const entry = { date: key, label, staged: 0, approved: 0, rejected: 0 };
+    days.push(entry);
+    dayMap.set(key, entry);
+  }
 
-  return { rows, recentAudit };
+  let cameToday = 0;
+  let pendingTotal = 0;
+  const byEntity = { model: 0, price: 0, score: 0 };
+
+  for (const s of allStagedMeta) {
+    const key = toDayKey(new Date(s.createdAt));
+    if (key === todayKey) cameToday += 1;
+    const bucket = dayMap.get(key);
+    if (bucket) bucket.staged += 1;
+    if (s.state === "pending") {
+      pendingTotal += 1;
+      if (s.entity === "model" || s.entity === "price" || s.entity === "score") {
+        byEntity[s.entity] += 1;
+      }
+    }
+  }
+
+  let approvedToday = 0;
+  let rejectedToday = 0;
+  for (const a of recentAuditMeta) {
+    const key = toDayKey(new Date(a.createdAt));
+    const bucket = dayMap.get(key);
+    if (a.action === "approve") {
+      if (key === todayKey) approvedToday += 1;
+      if (bucket) bucket.approved += 1;
+    } else if (a.action === "reject") {
+      if (key === todayKey) rejectedToday += 1;
+      if (bucket) bucket.rejected += 1;
+    }
+  }
+
+  const analytics: AdminAnalytics = {
+    today: {
+      came: cameToday,
+      approved: approvedToday,
+      rejected: rejectedToday,
+      pendingTotal,
+    },
+    byEntity,
+    dailySeries: days,
+  };
+
+  return { rows, recentAudit, analytics };
 }
 
 export async function approveStagedChange(params: {

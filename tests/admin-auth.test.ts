@@ -10,6 +10,10 @@ import {
   AdminReviewActionSchema,
   POST as postStagingAction,
 } from "@/app/api/admin/staging/[id]/route";
+import {
+  AdminBatchActionSchema,
+  POST as postStagingBatch,
+} from "@/app/api/admin/staging/batch/route";
 
 const TEST_SECRET = "a".repeat(48);
 const ADMIN_ID = "12345678";
@@ -114,6 +118,30 @@ describe("Admin auth & security hardening", () => {
     ).toBe(false);
     expect(
       AdminReviewActionSchema.safeParse({ action: "approve", extra: "bad" }).success,
+    ).toBe(false);
+  });
+
+  it("blocks logged-out batch requests with 401 and strictly validates batch payloads", async () => {
+    const res = await postStagingBatch(
+      new Request("http://localhost:3000/api/admin/staging/batch", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "approve", ids: [1, 2] }),
+      }),
+    );
+    expect(res.status).toBe(401);
+
+    expect(
+      AdminBatchActionSchema.safeParse({ action: "approve", ids: [1, 2] }).success,
+    ).toBe(true);
+    expect(
+      AdminBatchActionSchema.safeParse({ action: "reject", ids: [] }).success,
+    ).toBe(false);
+    expect(
+      AdminBatchActionSchema.safeParse({ action: "delete", ids: [1] }).success,
+    ).toBe(false);
+    expect(
+      AdminBatchActionSchema.safeParse({ action: "approve", ids: [1], extra: true }).success,
     ).toBe(false);
   });
 });
