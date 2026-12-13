@@ -20,8 +20,8 @@ export default async function HomePage() {
     <div className="sr-only">
       <h1>checkModels — AI Model Directory</h1>
       <p>
-        Compare {models.length} AI models across {companies.length} labs by pricing, context
-        window, and benchmarks.
+        Compare {models.length} AI models across {companies.length} labs by pricing, context window,
+        and benchmarks.
       </p>
       <ul>
         {companies.map((c) => (
@@ -66,7 +66,7 @@ export default async function HomePage() {
           </div>
         </div>
       </noscript>
-      <Suspense fallback={<div className="min-h-screen bg-[var(--paper)]">{noJsDirectory}</div>}>
+      <Suspense fallback={<main className="min-h-screen bg-[var(--paper)]">{noJsDirectory}</main>}>
         <CheckModelsApp
           companies={companies}
           models={models}
