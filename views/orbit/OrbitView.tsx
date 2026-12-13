@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
+import { computeOrbitLayout } from "@/lib/orbit-layout";
 import { formatPrice, formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
 
@@ -92,6 +93,8 @@ function getReducedMotionServerSnapshot() {
 export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: OrbitViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const stageSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
+  const [isCompactLandscape, setIsCompactLandscape] = useState(false);
   const [layoutMode, setLayoutMode] = useState<"orbit" | "grid">("orbit");
   const [miniIndex, setMiniIndex] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
@@ -196,11 +199,35 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
   };
 
   useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const updateSize = (w: number, h: number) => {
+      stageSizeRef.current = { width: w, height: h };
+      setIsCompactLandscape(w >= h && h < 500);
+    };
+
+    updateSize(stage.clientWidth, stage.clientHeight);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (!entry) return;
+      updateSize(entry.contentRect.width, entry.contentRect.height);
+    });
+    observer.observe(stage);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
     let raf = 0;
     let last = performance.now();
     const startTime = last;
+    let isHidden = typeof document !== "undefined" && document.visibilityState === "hidden";
 
     const step = (now: number) => {
+      if (isHidden) {
+        raf = 0;
+        return;
+      }
       const rawDt = (now - last) / 1000;
       last = now;
       const dt = Math.min(rawDt, 0.033);
@@ -212,24 +239,33 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
         return;
       }
 
-      const W = stage.clientWidth;
-      const H = stage.clientHeight;
+      const measured = stageSizeRef.current;
+      const W = measured.width > 0 ? measured.width : stage.clientWidth;
+      const H = measured.height > 0 ? measured.height : stage.clientHeight;
       if (W <= 0 || H <= 0) {
         raf = requestAnimationFrame(step);
         return;
       }
-      const mobile = W < 760;
-      const BW = mobile ? Math.min(W * 0.25, 112) : Math.min(Math.max(W * 0.128, 130), 210);
-      const BH = BW * 1.32;
+
+      const metrics = computeOrbitLayout(W, H);
+      const {
+        cardWidth: BW,
+        cardHeight: BH,
+        ringCx,
+        ringCy,
+        ringRx,
+        ringRy,
+        isMobile: mobile,
+        gridCols: cols,
+        gridScale,
+      } = metrics;
 
       if (!reducedMotion) {
         phaseRef.current += (0.035 + phaseVRef.current) * dt;
         phaseVRef.current *= 0.93;
       }
 
-      const ringRx = mobile ? W * 0.39 : W * 0.43;
-      const ringRy = mobile ? H * 0.39 : H * 0.44;
-      const { pts, total } = sampleSuperellipse(ringRx, ringRy, W / 2, H * (mobile ? 0.48 : 0.51));
+      const { pts, total } = sampleSuperellipse(ringRx, ringRy, ringCx, ringCy);
 
       const activeModels = modelsRef.current;
       const n = Math.max(activeModels.length, 1);
@@ -259,19 +295,18 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
           ts = 0.15;
           to = 0;
         } else if (layoutModeRef.current === "grid") {
-          const cols = mobile ? 3 : 6;
           const rows = Math.ceil(n / cols);
           const col = i % cols;
           const row = Math.floor(i / cols);
           if (mobile) {
-            const topSafe = 148;
+            const topSafe = metrics.heroCompact ? 110 : 148;
             const bottomSafe = 68;
-            const availH = Math.max(220, H - topSafe - bottomSafe);
+            const availH = Math.max(120, H - topSafe - bottomSafe);
             const cellW = (W - 28) / cols;
             const cellH = availH / rows;
             tx = 14 + col * cellW + cellW / 2 + (mx - 0.5) * -6;
             ty = topSafe + row * cellH + cellH / 2 + (my - 0.5) * -4;
-            ts = Math.min(0.72, (cellW * 0.88) / BW, (cellH * 0.88) / BH);
+            ts = gridScale;
           } else {
             const cellW = Math.min((W - 48) / cols, BW * 1.15);
             const cellH = BH * 0.88;
@@ -300,18 +335,11 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
           const dy = ty - py;
           const dist = Math.hypot(dx, dy);
           if (dist > 1 && dist < BW * 1.25 && !isHovered) {
-            const push = (1 - dist / (BW * 1.25)) * BW * 0.32;
-            tx += (dx / dist) * push;
-            ty += (dy / dist) * push;
-          }
-
-          if (mobile) {
-            const hx = tx - W / 2;
-            const hy = ty - H * 0.48;
-            if (Math.abs(hx) < W * 0.34 && Math.abs(hy) < 110) {
-              const pushY = hy >= 0 ? 110 - hy : -110 - hy;
-              ty += pushY * 0.65;
-            }
+            const push = (1 - dist / (BW * 1.25)) * BW * 0.22;
+            const maxPushX = Math.max(0, W / 2 - BW * 0.6 - Math.abs(tx - W / 2));
+            const maxPushY = Math.max(0, H / 2 - BH * 0.6 - Math.abs(ty - H / 2));
+            tx += Math.max(-maxPushX, Math.min(maxPushX, (dx / dist) * push));
+            ty += Math.max(-maxPushY, Math.min(maxPushY, (dy / dist) * push));
           }
         }
 
@@ -375,8 +403,20 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
       raf = requestAnimationFrame(step);
     };
 
+    const onVisibilityChange = () => {
+      isHidden = document.visibilityState === "hidden";
+      if (!isHidden && raf === 0) {
+        last = performance.now();
+        raf = requestAnimationFrame(step);
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
     raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, [reducedMotion]);
 
   const miniModel = models[miniIndex % Math.max(models.length, 1)];
@@ -424,18 +464,24 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
           phaseVRef.current += e.deltaY * 0.00009;
         }
       }}
-      className="relative h-[calc(100dvh-104px)] min-h-[480px] w-full overflow-hidden select-none sm:h-[calc(100vh-76px)] sm:min-h-[560px]"
-      style={{ perspective: "1900px", touchAction: "none" }}
+      className="relative h-[calc(100dvh-104px)] min-h-[240px] w-full overflow-hidden pb-[env(safe-area-inset-bottom)] select-none sm:h-[calc(100dvh-76px)]"
+      style={{ perspective: "1900px", touchAction: "pan-y" }}
     >
-      {/* Center headline */}
+      {/* Center headline layered above cards (z-30) with dark scrim for >=4.5:1 contrast */}
       <div
-        className={`pointer-events-none absolute inset-x-0 z-20 mx-auto max-w-[280px] px-4 text-center transition-all duration-500 sm:max-w-2xl sm:px-6 ${
+        className={`pointer-events-none absolute inset-x-0 z-30 mx-auto max-w-[288px] rounded-3xl px-4 text-center transition-all duration-500 sm:max-w-2xl sm:px-6 ${
           layoutMode === "grid"
-            ? "top-3 origin-top translate-y-0 scale-[0.58] sm:top-5 sm:scale-[0.62]"
-            : "top-[48%] -translate-y-1/2 sm:top-1/2"
+            ? "top-2 origin-top translate-y-0 scale-[0.58] py-2 sm:top-5 sm:scale-[0.62]"
+            : isCompactLandscape
+              ? "top-[44%] -translate-y-1/2 bg-[radial-gradient(closest-side,rgba(18,18,17,0.92)_68%,rgba(18,18,17,0.65)_88%,transparent)] py-2"
+              : "top-[47%] -translate-y-1/2 bg-[radial-gradient(closest-side,rgba(18,18,17,0.92)_68%,rgba(18,18,17,0.65)_88%,transparent)] py-4 sm:top-1/2 sm:bg-transparent sm:py-0"
         }`}
       >
-        <h1 className="font-display text-[28px] font-medium leading-[1.02] tracking-[-0.045em] sm:text-[clamp(30px,4vw,56px)]">
+        <h1
+          className={`font-display font-medium leading-[1.02] tracking-[-0.045em] ${
+            isCompactLandscape ? "text-[22px]" : "text-[26px] sm:text-[clamp(30px,4vw,56px)]"
+          }`}
+        >
           One Map for
           <br />
           Every{" "}
@@ -455,18 +501,22 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
         <p className="mx-auto mt-2 max-w-sm text-xs text-[var(--mute)] sm:text-sm">
           Compare models across pricing, context, and verified benchmarks.
         </p>
-        <div className="pointer-events-auto mt-4 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+        <div
+          className={`pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 ${
+            isCompactLandscape ? "mt-2.5" : "mt-4"
+          }`}
+        >
           <button
             type="button"
             onClick={onSwitchToList}
-            className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--ink)] px-4 text-xs font-medium text-[var(--paper)] transition-transform hover:scale-[1.02] sm:text-sm"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--ink)] px-5 text-xs font-medium text-[var(--paper)] transition-transform hover:scale-[1.02] sm:text-sm"
           >
             <span>Explore</span>
             <span aria-hidden="true">→</span>
           </button>
           <Link
             href="/compare"
-            className="inline-flex h-10 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/85 px-4 text-xs font-medium text-[var(--ink)] backdrop-blur-sm transition-colors hover:border-[var(--ink)] sm:text-sm"
+            className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/90 px-5 text-xs font-medium text-[var(--ink)] backdrop-blur-sm transition-colors hover:border-[var(--ink)] sm:text-sm"
           >
             Compare
           </Link>
@@ -500,7 +550,6 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
               moved: false,
             };
           }}
-          aria-label={`${model.name} by ${model.companyName}. Click to inspect.`}
           data-testid="orbit-card"
           data-model-slug={model.slug}
           className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-2 text-left shadow-xl transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)] sm:p-3.5"
@@ -519,19 +568,23 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
           </div>
 
           <div className="my-auto py-1 sm:py-2">
-            <p className="truncate text-[9px] uppercase tracking-wider opacity-70 sm:text-[10px]">
+            <p className="truncate text-[10px] uppercase tracking-wider opacity-75">
               {model.companyName}
             </p>
-            <p className="font-display mt-0.5 line-clamp-2 text-[12px] font-bold leading-tight tracking-tight sm:text-lg">
+            <p className="font-display mt-0.5 line-clamp-2 text-[13px] font-bold leading-tight tracking-tight sm:text-lg">
               {model.name}
             </p>
           </div>
 
-          <div className="flex items-baseline justify-between gap-1 border-t border-current/15 pt-1 font-mono text-[9px] sm:pt-2 sm:text-[11px]">
-            <span className="truncate">
-              {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
-            </span>
-            <span className="shrink-0 text-[9px] opacity-70 sm:text-[10px]">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-1 border-t border-current/15 pt-1 font-mono text-[12px] leading-tight tracking-tight sm:pt-2 sm:text-[12px]">
+            {model.inputPerMtok === null && model.outputPerMtok === null ? (
+              <span className="whitespace-normal">Price not published</span>
+            ) : (
+              <span className="whitespace-normal">
+                {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
+              </span>
+            )}
+            <span className="shrink-0 text-[11px] opacity-75">
               {model.openWeights ? "Open" : "API"}
             </span>
           </div>
