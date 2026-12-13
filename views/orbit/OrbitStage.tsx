@@ -2,13 +2,28 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ModelItem } from "@/lib/data/types";
+import { CompanyLogo } from "@/components/CompanyLogo";
 
 const OrbitView = dynamic(
   () => import("@/views/orbit/OrbitView").then((m) => m.OrbitView),
   { ssr: false },
 );
+
+function subscribeReducedMotion(cb: () => void) {
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+function getReducedMotionSnapshot() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function getReducedMotionServerSnapshot() {
+  return false;
+}
 
 interface OrbitStageProps {
   models: ModelItem[];
@@ -30,6 +45,21 @@ export function OrbitStage({
   mobilePrototype,
 }: OrbitStageProps) {
   const [orbitReady, setOrbitReady] = useState(false);
+  const [miniIndex, setMiniIndex] = useState(0);
+  const [shuffleSignal, setShuffleSignal] = useState(0);
+  const reducedMotion = useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotionSnapshot,
+    getReducedMotionServerSnapshot,
+  );
+
+  useEffect(() => {
+    if (models.length === 0 || reducedMotion) return;
+    const id = setInterval(() => {
+      setMiniIndex((prev) => (prev + 1) % models.length);
+    }, 2600);
+    return () => clearInterval(id);
+  }, [models.length, reducedMotion]);
 
   useEffect(() => {
     if (typeof window !== "undefined" && "requestIdleCallback" in window) {
@@ -39,6 +69,8 @@ export function OrbitStage({
     const timer = setTimeout(() => setOrbitReady(true), 400);
     return () => clearTimeout(timer);
   }, []);
+
+  const miniModel = models[miniIndex % Math.max(models.length, 1)];
 
   return (
     <div className="relative h-[calc(100dvh-104px)] min-h-[240px] w-full overflow-hidden pb-[env(safe-area-inset-bottom)] select-none sm:h-[calc(100dvh-76px)]">
@@ -53,7 +85,20 @@ export function OrbitStage({
         <h1 className="font-display text-[26px] font-medium leading-[1.02] tracking-[-0.045em] sm:text-[clamp(30px,4vw,56px)]">
           One Map for
           <br />
-          Every AI Model.
+          Every{" "}
+          {miniModel && (
+            <button
+              type="button"
+              onClick={() => setShuffleSignal((prev) => prev + 1)}
+              title="Click to shuffle model orbit"
+              aria-label={`Shuffle model orbit (${miniModel.companyName})`}
+              className="pointer-events-auto relative mx-1 inline-flex h-[0.78em] w-[0.64em] -rotate-9 items-center justify-center rounded-[5px] border border-[var(--line)] align-middle shadow-sm transition-transform hover:scale-110"
+              style={{ backgroundColor: miniModel.cardBg, color: miniModel.cardInk }}
+            >
+              <CompanyLogo slug={miniModel.companySlug} size={18} />
+            </button>
+          )}{" "}
+          AI Model.
         </h1>
         <p className="mx-auto mt-2 max-w-sm text-xs text-[var(--mute)] sm:text-sm">
           Compare models across pricing, context, and verified benchmarks.
@@ -84,6 +129,7 @@ export function OrbitStage({
           onShuffle={onShuffle}
           mobilePrototype={mobilePrototype}
           showHero={false}
+          shuffleSignal={shuffleSignal}
         />
       )}
     </div>

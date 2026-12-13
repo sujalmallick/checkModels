@@ -14,6 +14,7 @@ interface OrbitViewProps {
   onShuffle?: () => void;
   mobilePrototype?: "a" | "b";
   showHero?: boolean;
+  shuffleSignal?: number;
 }
 
 interface SpringState {
@@ -99,6 +100,7 @@ export function OrbitView({
   onShuffle,
   mobilePrototype,
   showHero = true,
+  shuffleSignal = 0,
 }: OrbitViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
@@ -204,6 +206,7 @@ export function OrbitView({
     });
   }, [models, reducedMotion]);
 
+  const shuffleRingRef = useRef<() => void>(() => {});
   const shuffleRing = () => {
     onShuffle?.();
     shuffleUntilRef.current = performance.now() + 1200;
@@ -217,6 +220,13 @@ export function OrbitView({
     }
     showToast("Models shuffled");
   };
+  shuffleRingRef.current = shuffleRing;
+
+  useEffect(() => {
+    if (shuffleSignal > 0) {
+      shuffleRingRef.current();
+    }
+  }, [shuffleSignal]);
 
   const switchLayout = (next: "orbit" | "grid") => {
     setLayoutMode(next);
