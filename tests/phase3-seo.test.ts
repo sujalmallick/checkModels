@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { COMPANIES, MODELS } from "@/lib/data/models";
 import {
   USE_CASE_PAGES,
+  buildBreadcrumbJsonLd,
   buildCompanySeoMetadata,
   buildModelJsonLd,
   buildModelSeoMetadata,
+  buildWebSiteJsonLd,
 } from "@/lib/seo";
 
 describe("Phase 3 SEO & structured data", () => {
@@ -60,5 +62,16 @@ describe("Phase 3 SEO & structured data", () => {
       const matches = MODELS.filter(page.filter);
       expect(matches.length).toBeGreaterThan(0);
     }
+  });
+
+  it("builds valid WebSite and BreadcrumbList JSON-LD", () => {
+    const site = buildWebSiteJsonLd();
+    expect(site["@type"]).toBe("WebSite");
+    const crumbs = buildBreadcrumbJsonLd([
+      { name: "Home", path: "/" },
+      { name: "Benchmarks", path: "/benchmarks" },
+    ]);
+    expect(crumbs["@type"]).toBe("BreadcrumbList");
+    expect(crumbs.itemListElement).toHaveLength(2);
   });
 });

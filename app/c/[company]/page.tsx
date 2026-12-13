@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCompanies, getModelsByCompany } from "@/lib/data/repository";
 import { formatTokens } from "@/lib/pricing";
-import { buildCompanySeoMetadata } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildCompanySeoMetadata } from "@/lib/seo";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { PriceCell } from "@/components/PriceCell";
 import { SubpageHeader } from "@/components/SubpageHeader";
@@ -23,7 +23,10 @@ export async function generateMetadata({ params }: CompanyPageProps): Promise<Me
   const company = allCompanies.find((c) => c.slug === slug);
   if (!company) return { title: "Company not found | checkModels" };
   const companyModels = await getModelsByCompany(company.slug);
-  return buildCompanySeoMetadata(company, companyModels.length);
+  return {
+    ...buildCompanySeoMetadata(company, companyModels.length),
+    alternates: { canonical: `/c/${company.slug}` },
+  };
 }
 
 export default async function CompanyPage({ params }: CompanyPageProps) {
@@ -34,9 +37,17 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
   ]);
   const company = allCompanies.find((c) => c.slug === slug);
   if (!company) notFound();
+  const breadcrumbLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: company.name, path: `/c/${company.slug}` },
+  ]);
 
   return (
     <div className="min-h-screen">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+      />
       <SubpageHeader />
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
         <header className="space-y-4 border-b border-[var(--line)] pb-8">

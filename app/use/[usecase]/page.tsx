@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getModels } from "@/lib/data/repository";
 import { formatTokens } from "@/lib/pricing";
-import { USE_CASE_PAGES } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, USE_CASE_PAGES } from "@/lib/seo";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { PriceCell } from "@/components/PriceCell";
 import { SubpageHeader } from "@/components/SubpageHeader";
@@ -23,6 +23,7 @@ export async function generateMetadata({ params }: UseCasePageProps): Promise<Me
   return {
     title: `${entry.title} | checkModels`,
     description: entry.summary,
+    alternates: { canonical: `/use/${entry.slug}` },
   };
 }
 
@@ -33,9 +34,17 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
 
   const allModels = await getModels();
   const matchingModels = allModels.filter(entry.filter);
+  const breadcrumbLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: entry.title, path: `/use/${entry.slug}` },
+  ]);
 
   return (
     <div className="min-h-screen">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+      />
       <SubpageHeader />
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
         <header className="space-y-3 border-b border-[var(--line)] pb-8">

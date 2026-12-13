@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getModels } from "@/lib/data/repository";
+import { buildBreadcrumbJsonLd } from "@/lib/seo";
 import { ComparePageClient } from "@/components/ComparePageClient";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
@@ -9,10 +10,17 @@ export const metadata: Metadata = {
   title: "Compare AI Models Side by Side | checkModels",
   description:
     "Compare up to three AI models side by side across pricing, 3:1 blended cost, context window, modalities, and open-weights access.",
+  alternates: {
+    canonical: "/compare",
+  },
 };
 
 export default async function ComparePage() {
   const models = await getModels();
+  const breadcrumbLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "Compare", path: "/compare" },
+  ]);
   const noJsFallback = (
     <div className="sr-only">
       <h1>Compare AI Models Side by Side</h1>
@@ -30,6 +38,10 @@ export default async function ComparePage() {
 
   return (
     <div className="min-h-screen">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+      />
       <SubpageHeader />
       <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
         <noscript>

@@ -4,6 +4,7 @@ import { CheckModelsApp } from "@/components/CheckModelsApp";
 import { USE_PICKER_PRESETS } from "@/lib/data/models";
 import { getCompanies, getLastUpdatedLabel, getModels } from "@/lib/data/repository";
 import { getGitHubStars } from "@/lib/github/stars";
+import { buildWebSiteJsonLd } from "@/lib/seo";
 
 export const revalidate = 300;
 
@@ -43,6 +44,10 @@ export default async function HomePage() {
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(buildWebSiteJsonLd()) }}
+      />
       <noscript>
         <div className="mx-auto max-w-3xl px-6 py-8">
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 text-sm text-[var(--ink)]">

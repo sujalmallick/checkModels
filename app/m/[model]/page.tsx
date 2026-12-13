@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getModel, getModels } from "@/lib/data/repository";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
-import { buildModelJsonLd, buildModelSeoMetadata } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildModelJsonLd, buildModelSeoMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { CopyApiIdButton } from "@/components/CopyApiIdButton";
@@ -32,6 +32,7 @@ export async function generateMetadata({ params }: ModelPageProps): Promise<Meta
   return {
     title,
     description,
+    alternates: { canonical: `/m/${model.slug}` },
     openGraph: {
       title,
       description,
@@ -51,6 +52,11 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
       ? Math.round(model.parameterCountB * 0.5 + 2)
       : null;
   const jsonLd = buildModelJsonLd(model);
+  const breadcrumbLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: model.companyName, path: `/c/${model.companySlug}` },
+    { name: model.name, path: `/m/${model.slug}` },
+  ]);
 
   return (
     <div className="min-h-screen">
@@ -59,6 +65,10 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
+        />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(breadcrumbLd) }}
         />
 
         <div className="mb-6 text-xs text-[var(--mute)]">
