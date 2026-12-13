@@ -6,6 +6,7 @@ import { useSearchParams } from "next/navigation";
 import type { ModelItem } from "@/lib/data/types";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { TermHint } from "@/components/TermHint";
 
 interface ComparePageClientProps {
   models: ModelItem[];
@@ -174,7 +175,10 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                 ))}
               </tr>
               <tr>
-                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Input / Output (1M)</td>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                  Input / Output (1M tokens)
+                  <TermHint termId="input-vs-output-price" />
+                </td>
                 {selectedModels.map((m) => (
                   <td key={m.slug} className="py-3 pr-4 font-mono">
                     {formatPrice(m.inputPerMtok)} / {formatPrice(m.outputPerMtok)}
@@ -182,7 +186,10 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                 ))}
               </tr>
               <tr>
-                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Blended (3:1)</td>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                  Blended (3:1)
+                  <TermHint termId="blended-price" />
+                </td>
                 {selectedModels.map((m) => (
                   <td key={m.slug} className="py-3 pr-4 font-mono">
                     {formatPrice(computeBlendedPrice(m.inputPerMtok, m.outputPerMtok))}
@@ -190,7 +197,10 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                 ))}
               </tr>
               <tr>
-                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Context window</td>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                  Context window
+                  <TermHint termId="context-window" />
+                </td>
                 {selectedModels.map((m) => (
                   <td key={m.slug} className="py-3 pr-4 font-mono">
                     {formatTokens(m.contextTokens)}

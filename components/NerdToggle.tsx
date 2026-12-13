@@ -20,7 +20,7 @@ export function NerdToggle({ enabled, onToggle }: NerdToggleProps) {
         }`}
         aria-hidden="true"
       />
-      <span>Nerd stats {enabled ? "on" : "off"}</span>
+      <span>Benchmark details {enabled ? "on" : "off"}</span>
     </button>
   );
 }

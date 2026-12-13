@@ -11,6 +11,7 @@ import { BenchmarkList } from "@/components/BenchmarkList";
 import { ModelBenchmarkGraph } from "@/components/BenchmarkBars";
 import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
+import { TermHint } from "@/components/TermHint";
 
 export const revalidate = 300;
 
@@ -110,11 +111,17 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
           </h2>
           <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-4">
             <div>
-              <dt className="text-xs text-[var(--mute)]">Context window</dt>
+              <dt className="text-xs text-[var(--mute)]">
+                Context window
+                <TermHint termId="context-window" />
+              </dt>
               <dd className="mt-1 font-mono text-base">{formatTokens(model.contextTokens)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-[var(--mute)]">Max output</dt>
+              <dt className="text-xs text-[var(--mute)]">
+                Max output
+                <TermHint termId="tokens" label="Tokens" />
+              </dt>
               <dd className="mt-1 font-mono text-base">{formatTokens(model.maxOutputTokens)}</dd>
             </div>
             <div>
@@ -132,7 +139,10 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-[var(--mute)]">Access & license</dt>
+              <dt className="text-xs text-[var(--mute)]">
+                Access &amp; license
+                <TermHint termId="open-weights" />
+              </dt>
               <dd className="mt-1">
                 {model.openWeights ? `Open weights (${model.license ?? "Unknown"})` : "API only"}
               </dd>
@@ -178,10 +188,16 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               <thead>
                 <tr className="border-b border-[var(--line)] text-[11px] uppercase tracking-wider text-[var(--mute)] sm:text-xs">
                   <th className="whitespace-nowrap py-2 pr-4">Checked / Effective</th>
-                  <th className="whitespace-nowrap py-2 pr-4">Input</th>
+                  <th className="whitespace-nowrap py-2 pr-4">
+                    Input
+                    <TermHint termId="input-vs-output-price" />
+                  </th>
                   <th className="whitespace-nowrap py-2 pr-4">Output</th>
                   <th className="whitespace-nowrap py-2 pr-4">Cached Input</th>
-                  <th className="whitespace-nowrap py-2 pr-4">Blended (3:1)</th>
+                  <th className="whitespace-nowrap py-2 pr-4">
+                    Blended (3:1)
+                    <TermHint termId="blended-price" />
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -210,12 +226,13 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 id="benchmarks-heading" className="font-display text-xl font-semibold">
               Benchmarks
+              <TermHint termId="benchmark" />
             </h2>
             <Link
               href="/benchmarks"
               className="text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
             >
-              How benchmarks work
+              Lab-reported vs independent scores &rarr;
             </Link>
           </div>
           <div className="mt-4 space-y-6">

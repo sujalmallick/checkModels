@@ -26,6 +26,7 @@ import { ExploreChartSvg } from "./ExploreChartSvg";
 import { ExploreFilterBar } from "./ExploreFilterBar";
 import { ExploreShelf } from "./ExploreShelf";
 import { ExploreTable } from "./ExploreTable";
+import { TermHint } from "@/components/TermHint";
 
 interface ExploreViewProps {
   companies: CompanyItem[];
@@ -183,11 +184,13 @@ export function ExploreView({
             </button>
           )}
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ink)]">
-            Explore Models
+            Model Analytics
           </h1>
           <p className="mt-1 text-sm text-[var(--mute)]">
-            Compare Intelligence Index against blended price, speed, and context. Click any dot to
-            pin up to 3 models.
+            Compare overall capability (Intelligence Index
+            <TermHint termId="intelligence-index" />) against blended price
+            <TermHint termId="blended-price" />, output speed, and context window
+            <TermHint termId="context-window" />. Click any dot to pin up to 3 models.
           </p>
         </div>
 
@@ -226,7 +229,10 @@ export function ExploreView({
                 }}
                 className="h-3.5 w-3.5 accent-[var(--ink)]"
               />
-              <span>Focus frontier</span>
+              <span className="inline-flex items-center">
+                Focus value frontier
+                <TermHint termId="value-frontier" />
+              </span>
             </label>
           )}
 

@@ -18,6 +18,7 @@ const RESOURCE_LINKS = [
   { href: "/benchmarks", label: "Benchmarks" },
   { href: "/compare", label: "Compare" },
   { href: "/changelog", label: "Changelog" },
+  { href: "/glossary", label: "Glossary" },
 ] as const;
 
 export function Footer({ onSelectView }: FooterProps) {

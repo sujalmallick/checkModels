@@ -5,6 +5,7 @@ import { CompanyTabs } from "@/components/CompanyTabs";
 import { ModelRow } from "@/components/ModelRow";
 import { UsePicker } from "@/components/UsePicker";
 import { NerdToggle } from "@/components/NerdToggle";
+import { TermHint } from "@/components/TermHint";
 
 interface ListViewProps {
   companies: CompanyItem[];
@@ -128,10 +129,16 @@ export function ListView({
 
       {/* Column headers */}
       <div className="hidden border-b border-[var(--line)] py-2 text-xs font-medium uppercase tracking-wider text-[var(--mute)] sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto_auto] sm:gap-5">
-        <span>Model & API ID</span>
+        <span>Model &amp; API ID</span>
         <span>Best for</span>
-        <span className="text-right">Context</span>
-        <span className="min-w-[120px]">In / Out per 1M</span>
+        <span className="text-right">
+          Context window
+          <TermHint termId="context-window" />
+        </span>
+        <span className="min-w-[140px]">
+          Input / Output (1M tokens)
+          <TermHint termId="input-vs-output-price" />
+        </span>
         <span className="text-right">Compare</span>
       </div>
 
@@ -158,11 +165,15 @@ export function ListView({
 
       {nerdStats && (
         <aside className="mt-8 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 text-xs text-[var(--mute)]">
-          <p className="font-medium text-[var(--ink)]">Nerd stats & glossary</p>
+          <p className="font-medium text-[var(--ink)]">Pricing &amp; benchmark notes</p>
           <ul className="mt-2 space-y-1.5 leading-relaxed">
             <li>
+              <strong className="text-[var(--ink)]">Tokens:</strong> About 0.75 of a word each
+              (1,000 tokens is roughly 750 words).
+            </li>
+            <li>
               <strong className="text-[var(--ink)]">Blended price (3:1):</strong>{" "}
-              <code className="font-mono">(3 × input + output) / 4</code> per 1M tokens.
+              <code className="font-mono">(3 × input + output) / 4</code> per 1 million tokens.
             </li>
             <li>
               <strong className="text-[var(--ink)]">Lab-reported vs Independent:</strong> Lab scores
