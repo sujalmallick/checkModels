@@ -19,6 +19,7 @@ interface StagedRow {
   payload: Record<string, unknown>;
   createdAt: string;
   live?: LiveModelSnapshot | null;
+  isNoChange?: boolean;
 }
 
 interface AuditEntry {
@@ -36,6 +37,7 @@ const KIND_OPTIONS = ["chat", "reasoning", "safety", "image", "voice", "search"]
 export function AdminReviewClient({ userLogin }: { userLogin: string }) {
   const [stateFilter, setStateFilter] = useState<StagingState>("pending");
   const [entityFilter, setEntityFilter] = useState<EntityFilter>("all");
+  const [hideUnchanged, setHideUnchanged] = useState(true);
   const [rows, setRows] = useState<StagedRow[]>([]);
   const [recentAudit, setRecentAudit] = useState<AuditEntry[]>([]);
   const [analytics, setAnalytics] = useState<AdminAnalytics | null>(null);
@@ -97,9 +99,20 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
   }, [toast]);
 
   const filteredRows = useMemo(() => {
-    if (entityFilter === "all") return rows;
-    return rows.filter((r) => r.entity === entityFilter);
-  }, [rows, entityFilter]);
+    return rows.filter((r) => {
+      if (entityFilter !== "all" && r.entity !== entityFilter) return false;
+      if (hideUnchanged && r.isNoChange) return false;
+      return true;
+    });
+  }, [rows, entityFilter, hideUnchanged]);
+
+  const hiddenUnchangedCount = useMemo(
+    () =>
+      rows.filter(
+        (r) => (entityFilter === "all" || r.entity === entityFilter) && Boolean(r.isNoChange),
+      ).length,
+    [rows, entityFilter],
+  );
 
   const pendingVisibleRows = useMemo(
     () => filteredRows.filter((r) => r.state === "pending"),
@@ -294,6 +307,19 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
                 </button>
               ))}
             </div>
+
+            {hiddenUnchangedCount > 0 && (
+              <button
+                type="button"
+                aria-pressed={hideUnchanged}
+                onClick={() => setHideUnchanged((prev) => !prev)}
+                className="px-2 py-1.5 text-[var(--mute)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
+              >
+                {hideUnchanged
+                  ? `Show ${hiddenUnchangedCount} unchanged`
+                  : `Hide ${hiddenUnchangedCount} unchanged`}
+              </button>
+            )}
           </div>
         </div>
 
@@ -414,7 +440,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--mute)]">
                         {row.state === "pending" && (
                           <input
                             type="checkbox"
@@ -424,26 +450,32 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
                             className="h-3.5 w-3.5 accent-[var(--ink)]"
                           />
                         )}
-                        <span className="font-mono text-[var(--mute)]">#{row.id}</span>
-                        <span className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-0.5 capitalize text-[var(--ink)]">
-                          {row.entity}
+                        <span className="font-mono">#{row.id}</span>
+                        <span aria-hidden="true">&middot;</span>
+                        <span className="capitalize">{row.entity}</span>
+                        <span aria-hidden="true">&middot;</span>
+                        <span className="capitalize">{row.state}</span>
+                        <span aria-hidden="true">&middot;</span>
+                        <span className={row.live ? "text-emerald-300" : "text-sky-300"}>
+                          {row.live
+                            ? row.live.status === "legacy"
+                              ? "On site (legacy)"
+                              : "Live on site"
+                            : "New (not on site yet)"}
                         </span>
-                        <span className="rounded-full border border-[var(--line)] px-2.5 py-0.5 capitalize text-[var(--mute)]">
-                          {row.state}
-                        </span>
-                        {row.live ? (
-                          <span className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-emerald-200">
-                            {row.live.status === "legacy" ? "On site (legacy)" : "Live on site"}
-                          </span>
-                        ) : (
-                          <span className="rounded-md border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-sky-200">
-                            New &middot; Not on site yet
-                          </span>
+                        {row.isNoChange && (
+                          <>
+                            <span aria-hidden="true">&middot;</span>
+                            <span className="text-amber-300">No change</span>
+                          </>
                         )}
                         {isAa && (
-                          <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-amber-200">
-                            Confirm AA license terms before publishing
-                          </span>
+                          <>
+                            <span aria-hidden="true">&middot;</span>
+                            <span className="text-amber-200">
+                              Confirm AA license terms before publishing
+                            </span>
+                          </>
                         )}
                       </div>
                       <h2 className="font-display mt-2 text-lg font-semibold tracking-tight">
@@ -477,7 +509,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
                               rel="noreferrer"
                               className="text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
                             >
-                              View on site &nearr;
+                              View on site ↗
                             </Link>
                           </>
                         )}

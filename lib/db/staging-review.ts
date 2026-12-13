@@ -172,7 +172,14 @@ export async function listStagedChanges(stateFilter: StagingState | "all" = "pen
       (row.entityId ? liveById.get(row.entityId) : undefined) ??
       (slug ? liveBySlug.get(slug) : undefined) ??
       null;
-    return { ...row, live };
+
+    const samePrice =
+      row.entity === "price" &&
+      live !== null &&
+      Number(live.inputPerMtok ?? -1) === Number(payload.inputPerMtok ?? -1) &&
+      Number(live.outputPerMtok ?? -1) === Number(payload.outputPerMtok ?? -1);
+
+    return { ...row, live, isNoChange: samePrice };
   });
 
   const now = new Date();
