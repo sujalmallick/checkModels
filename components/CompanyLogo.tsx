@@ -42,28 +42,40 @@ export function CompanyLogo({ slug, size = 20, className = "" }: CompanyLogoProp
       );
 
     case "google": {
-      const maskId = `${uid}-gemini-mask`;
+      const clipId = `${uid}-gclip`;
+      const redId = `${uid}-gred`;
+      const yellowId = `${uid}-gyellow`;
+      const greenId = `${uid}-ggreen`;
+      const blueId = `${uid}-gblue`;
       return (
-        <svg {...common} viewBox="0 0 296 298" fill="none">
-          <mask
-            id={maskId}
-            width="296"
-            height="298"
-            x="0"
-            y="0"
-            maskUnits="userSpaceOnUse"
-            style={{ maskType: "alpha" }}
-          >
-            <path
-              fill="#3186FF"
-              d="M141.201 4.886c2.282-6.17 11.042-6.071 13.184.148l5.985 17.37a184.004 184.004 0 0 0 111.257 113.049l19.304 6.997c6.143 2.227 6.156 10.91.02 13.155l-19.35 7.082a184.001 184.001 0 0 0-109.495 109.385l-7.573 20.629c-2.241 6.105-10.869 6.121-13.133.025l-7.908-21.296a184 184 0 0 0-109.02-108.658l-19.698-7.239c-6.102-2.243-6.118-10.867-.025-13.132l20.083-7.467A183.998 183.998 0 0 0 133.291 26.28l7.91-21.394Z"
-            />
-          </mask>
-          <g mask={`url(#${maskId})`}>
-            <ellipse cx="163" cy="149" fill="#3689FF" rx="196" ry="159" />
-            <ellipse cx="33.5" cy="142.5" fill="#F6C013" rx="68.5" ry="72.5" />
-            <path fill="#FA4340" d="M194 10.5C172 82.5 65.5 134.333 22.5 135L144-66l50 76.5Z" />
-            <path fill="#14BB69" d="M194.5 279.5C172.5 207.5 66 155.667 23 155l121.5 201 50-76.5Z" />
+        <svg {...common} viewBox="0 0 65 65" fill="none">
+          <defs>
+            <clipPath id={clipId}>
+              <path d="M32.447 0c.68 0 1.273.465 1.439 1.125a38.904 38.904 0 001.999 5.905c2.152 5 5.105 9.376 8.854 13.125 3.751 3.75 8.126 6.703 13.125 8.855a38.98 38.98 0 005.906 1.999c.66.166 1.124.758 1.124 1.438 0 .68-.464 1.273-1.125 1.439a38.902 38.902 0 00-5.905 1.999c-5 2.152-9.375 5.105-13.125 8.854-3.749 3.751-6.702 8.126-8.854 13.125a38.973 38.973 0 00-2 5.906 1.485 1.485 0 01-1.438 1.124c-.68 0-1.272-.464-1.438-1.125a38.913 38.913 0 00-2-5.905c-2.151-5-5.103-9.375-8.854-13.125-3.75-3.749-8.125-6.702-13.125-8.854a38.973 38.973 0 00-5.905-2A1.485 1.485 0 010 32.448c0-.68.465-1.272 1.125-1.438a38.903 38.903 0 005.905-2c5-2.151 9.376-5.104 13.125-8.854 3.75-3.749 6.703-8.125 8.855-13.125a38.972 38.972 0 001.999-5.905A1.485 1.485 0 0132.447 0z" />
+            </clipPath>
+            <radialGradient id={blueId} cx="75%" cy="50%" r="65%">
+              <stop offset="0%" stopColor="#5CA2FF" />
+              <stop offset="100%" stopColor="#3186FF" />
+            </radialGradient>
+            <radialGradient id={redId} cx="42%" cy="10%" r="55%">
+              <stop offset="0%" stopColor="#FC413D" />
+              <stop offset="100%" stopColor="#FC413D" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id={yellowId} cx="10%" cy="46%" r="54%">
+              <stop offset="0%" stopColor="#FFE432" />
+              <stop offset="45%" stopColor="#FBBC04" />
+              <stop offset="100%" stopColor="#FBBC04" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id={greenId} cx="38%" cy="88%" r="56%">
+              <stop offset="0%" stopColor="#00B95C" />
+              <stop offset="100%" stopColor="#00B95C" stopOpacity="0" />
+            </radialGradient>
+          </defs>
+          <g clipPath={`url(#${clipId})`}>
+            <rect width="65" height="65" fill={`url(#${blueId})`} />
+            <rect width="65" height="65" fill={`url(#${redId})`} />
+            <rect width="65" height="65" fill={`url(#${yellowId})`} />
+            <rect width="65" height="65" fill={`url(#${greenId})`} />
           </g>
         </svg>
       );
