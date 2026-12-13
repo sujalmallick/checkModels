@@ -33,33 +33,17 @@ export function computeOrbitLayout(width: number, height: number): OrbitLayoutMe
   const isCompactLandscape = !isPortrait && safeH < 500;
   const heroCompact = isCompactLandscape || safeH < 560;
 
-  let cardWidth: number;
-  let cardHeight: number;
+  const narrow = safeW < 760;
+  const cardWidth = narrow
+    ? Math.min(safeW * 0.25, 112)
+    : Math.min(Math.max(safeW * 0.128, 130), 210);
+  const cardHeight = cardWidth * 1.32;
 
-  if (isCompactLandscape) {
-    cardWidth = clamp(safeH * 0.24, 96, 132);
-    cardHeight = cardWidth * 1.24;
-  } else if (isPortrait && safeW < 760) {
-    cardWidth = clamp(Math.min(safeW * 0.28, safeH * 0.19), 108, 144);
-    cardHeight = cardWidth * 1.3;
-  } else {
-    cardWidth = clamp(Math.min(safeW * 0.128, safeH * 0.23), 130, 210);
-    cardHeight = cardWidth * 1.32;
-  }
-
-  const cosT = Math.cos(MAX_TILT_RAD);
-  const sinT = Math.sin(MAX_TILT_RAD);
-  const rotHalfW = (cardWidth * cosT + cardHeight * sinT) / 2;
-  const rotHalfH = (cardHeight * cosT + cardWidth * sinT) / 2;
-
-  const padTop = 6;
   const padBottom = isCompactLandscape ? 46 : 56;
-  const availH = Math.max(80, safeH - padTop - padBottom);
-
   const ringCx = safeW / 2;
-  const ringCy = padTop + availH / 2;
-  const ringRx = Math.max(16, safeW / 2 - rotHalfW - 1);
-  const ringRy = Math.max(16, availH / 2 - rotHalfH - 1);
+  const ringCy = safeH * (narrow ? 0.48 : 0.51);
+  const ringRx = narrow ? safeW * 0.39 : safeW * 0.43;
+  const ringRy = narrow ? safeH * 0.39 : safeH * 0.44;
 
   const gridCols = safeW < 760 ? 3 : 6;
   const gridRows = Math.ceil(12 / gridCols);

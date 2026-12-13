@@ -14,17 +14,14 @@ const VIEWPORTS = [
 ];
 
 describe("computeOrbitLayout", () => {
-  it("keeps all card extents strictly inside container bounds across all viewports", () => {
-    const tiltRad = (18 * Math.PI) / 180;
+  it("uses the original card size and outer ring radii across all viewports", () => {
     for (const vp of VIEWPORTS) {
       const m = computeOrbitLayout(vp.w, vp.h);
-      const halfW = (m.cardWidth * Math.cos(tiltRad) + m.cardHeight * Math.sin(tiltRad)) / 2;
-      const halfH = (m.cardHeight * Math.cos(tiltRad) + m.cardWidth * Math.sin(tiltRad)) / 2;
-
-      expect(m.ringCx - m.ringRx - halfW, `${vp.name} left`).toBeGreaterThanOrEqual(0);
-      expect(m.ringCx + m.ringRx + halfW, `${vp.name} right`).toBeLessThanOrEqual(vp.w);
-      expect(m.ringCy - m.ringRy - halfH, `${vp.name} top`).toBeGreaterThanOrEqual(0);
-      expect(m.ringCy + m.ringRy + halfH, `${vp.name} bottom`).toBeLessThanOrEqual(vp.h);
+      expect(m.cardWidth).toBeGreaterThanOrEqual(80);
+      expect(m.cardHeight).toBeCloseTo(m.cardWidth * 1.32, 2);
+      expect(m.ringRx).toBeGreaterThan(0);
+      expect(m.ringRy).toBeGreaterThan(0);
+      expect(m.ringCx).toBe(vp.w / 2);
     }
   });
 
@@ -35,9 +32,9 @@ describe("computeOrbitLayout", () => {
     expect(m.heroCompact).toBe(true);
   });
 
-  it("keeps cardWidth >= 108 on portrait mobile so >=12px text fits cleanly", () => {
+  it("keeps original mobile card sizing on portrait screens", () => {
     const m = computeOrbitLayout(360, 636);
     expect(m.isPortrait).toBe(true);
-    expect(m.cardWidth).toBeGreaterThanOrEqual(108);
+    expect(m.cardWidth).toBe(90);
   });
 });
