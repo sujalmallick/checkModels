@@ -49,6 +49,17 @@ function getReadOrWriteUrl(): string {
   return url;
 }
 
+export interface LiveModelSnapshot {
+  id: number;
+  slug: string;
+  name: string;
+  status: string;
+  contextTokens: number | null;
+  maxOutputTokens: number | null;
+  inputPerMtok: string | null;
+  outputPerMtok: string | null;
+}
+
 export interface AdminAnalytics {
   today: {
     came: number;
@@ -76,45 +87,93 @@ function toDayKey(d: Date): string {
 
 export async function listStagedChanges(stateFilter: StagingState | "all" = "pending") {
   const db = drizzleHttp(neon(getReadOrWriteUrl()), { schema });
-  const [rows, recentAudit, allStagedMeta, recentAuditMeta] = await Promise.all([
-    stateFilter === "all"
-      ? db.select().from(stagingChanges).orderBy(desc(stagingChanges.id)).limit(100)
-      : db
-          .select()
-          .from(stagingChanges)
-          .where(eq(stagingChanges.state, stateFilter))
-          .orderBy(desc(stagingChanges.id))
-          .limit(100),
-    db
-      .select({
-        id: auditLog.id,
-        actorGithubId: auditLog.actorGithubId,
-        action: auditLog.action,
-        targetType: auditLog.targetType,
-        targetId: auditLog.targetId,
-        details: auditLog.details,
-        createdAt: auditLog.createdAt,
-      })
-      .from(auditLog)
-      .orderBy(desc(auditLog.id))
-      .limit(20),
-    db
-      .select({
-        entity: stagingChanges.entity,
-        state: stagingChanges.state,
-        createdAt: stagingChanges.createdAt,
-      })
-      .from(stagingChanges)
-      .limit(1000),
-    db
-      .select({
-        action: auditLog.action,
-        createdAt: auditLog.createdAt,
-      })
-      .from(auditLog)
-      .orderBy(desc(auditLog.id))
-      .limit(1000),
-  ]);
+  const [rows, recentAudit, allStagedMeta, recentAuditMeta, liveModels, activePrices] =
+    await Promise.all([
+      stateFilter === "all"
+        ? db.select().from(stagingChanges).orderBy(desc(stagingChanges.id)).limit(100)
+        : db
+            .select()
+            .from(stagingChanges)
+            .where(eq(stagingChanges.state, stateFilter))
+            .orderBy(desc(stagingChanges.id))
+            .limit(100),
+      db
+        .select({
+          id: auditLog.id,
+          actorGithubId: auditLog.actorGithubId,
+          action: auditLog.action,
+          targetType: auditLog.targetType,
+          targetId: auditLog.targetId,
+          details: auditLog.details,
+          createdAt: auditLog.createdAt,
+        })
+        .from(auditLog)
+        .orderBy(desc(auditLog.id))
+        .limit(20),
+      db
+        .select({
+          entity: stagingChanges.entity,
+          state: stagingChanges.state,
+          createdAt: stagingChanges.createdAt,
+        })
+        .from(stagingChanges)
+        .limit(1000),
+      db
+        .select({
+          action: auditLog.action,
+          createdAt: auditLog.createdAt,
+        })
+        .from(auditLog)
+        .orderBy(desc(auditLog.id))
+        .limit(1000),
+      db
+        .select({
+          id: models.id,
+          slug: models.slug,
+          name: models.name,
+          status: models.status,
+          contextTokens: models.contextTokens,
+          maxOutputTokens: models.maxOutputTokens,
+        })
+        .from(models),
+      db
+        .select({
+          modelId: prices.modelId,
+          inputPerMtok: prices.inputPerMtok,
+          outputPerMtok: prices.outputPerMtok,
+        })
+        .from(prices)
+        .where(isNull(prices.effectiveTo)),
+    ]);
+
+  const priceByModelId = new Map(activePrices.map((p) => [p.modelId, p]));
+  const liveBySlug = new Map<string, LiveModelSnapshot>();
+  const liveById = new Map<number, LiveModelSnapshot>();
+  for (const m of liveModels) {
+    const p = priceByModelId.get(m.id);
+    const snap: LiveModelSnapshot = {
+      id: m.id,
+      slug: m.slug,
+      name: m.name,
+      status: m.status ?? "active",
+      contextTokens: m.contextTokens,
+      maxOutputTokens: m.maxOutputTokens,
+      inputPerMtok: p?.inputPerMtok ?? null,
+      outputPerMtok: p?.outputPerMtok ?? null,
+    };
+    liveBySlug.set(m.slug, snap);
+    liveById.set(m.id, snap);
+  }
+
+  const enrichedRows = rows.map((row) => {
+    const payload = (row.payload ?? {}) as Record<string, unknown>;
+    const slug = typeof payload.slug === "string" ? payload.slug : "";
+    const live =
+      (row.entityId ? liveById.get(row.entityId) : undefined) ??
+      (slug ? liveBySlug.get(slug) : undefined) ??
+      null;
+    return { ...row, live };
+  });
 
   const now = new Date();
   const todayKey = toDayKey(now);
@@ -173,7 +232,7 @@ export async function listStagedChanges(stateFilter: StagingState | "all" = "pen
     dailySeries: days,
   };
 
-  return { rows, recentAudit, analytics };
+  return { rows: enrichedRows, recentAudit, analytics };
 }
 
 export async function approveStagedChange(params: {

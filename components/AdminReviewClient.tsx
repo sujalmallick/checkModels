@@ -3,8 +3,9 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminAnalyticsBar } from "@/components/admin/AdminAnalyticsBar";
+import { StagedRowDiff } from "@/components/admin/StagedRowDiff";
 import { Logo } from "@/components/Logo";
-import type { AdminAnalytics } from "@/lib/db/staging-review";
+import type { AdminAnalytics, LiveModelSnapshot } from "@/lib/db/staging-review";
 
 type StagingState = "pending" | "approved" | "rejected" | "all";
 type EntityFilter = "all" | "model" | "price" | "score";
@@ -17,6 +18,7 @@ interface StagedRow {
   confidence: string | null;
   payload: Record<string, unknown>;
   createdAt: string;
+  live?: LiveModelSnapshot | null;
 }
 
 interface AuditEntry {
@@ -429,6 +431,15 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
                         <span className="rounded-full border border-[var(--line)] px-2.5 py-0.5 capitalize text-[var(--mute)]">
                           {row.state}
                         </span>
+                        {row.live ? (
+                          <span className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-emerald-200">
+                            {row.live.status === "legacy" ? "On site (legacy)" : "Live on site"}
+                          </span>
+                        ) : (
+                          <span className="rounded-md border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 text-sky-200">
+                            New &middot; Not on site yet
+                          </span>
+                        )}
                         {isAa && (
                           <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 text-amber-200">
                             Confirm AA license terms before publishing
@@ -457,6 +468,19 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
                           </>
                         )}
                         {row.confidence ? ` · confidence: ${row.confidence}` : ""}
+                        {row.live && (
+                          <>
+                            {" · "}
+                            <Link
+                              href={`/m/${row.live.slug}`}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
+                            >
+                              View on site &nearr;
+                            </Link>
+                          </>
+                        )}
                       </p>
                     </div>
 
@@ -511,9 +535,11 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
                     )}
                   </div>
 
-                  <pre className="mt-3 overflow-x-auto rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3 font-mono text-[11px] leading-relaxed text-[var(--mute)]">
-                    {JSON.stringify(p, null, 2)}
-                  </pre>
+                  <StagedRowDiff
+                    entity={row.entity}
+                    payload={p}
+                    live={row.live ?? null}
+                  />
                 </article>
               );
             })}
