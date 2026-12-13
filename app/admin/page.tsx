@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { AdminReviewClient } from "@/components/AdminReviewClient";
 import { AdminAuthAlert } from "@/components/admin/AdminAuthAlert";
 import { AdminAuthLayout } from "@/components/admin/AdminAuthLayout";
-import { AdminSecurityNote } from "@/components/admin/AdminSecurityNote";
 import { AdminSetupNotice } from "@/components/admin/AdminSetupNotice";
 import { GitHubSignInButton } from "@/components/admin/GitHubSignInButton";
 import { getAdminAuthConfig, getAdminSession } from "@/lib/auth/admin";
@@ -40,8 +39,6 @@ export default async function AdminPage({
       <AdminAuthAlert error={params.error} />
 
       {config ? <GitHubSignInButton /> : <AdminSetupNotice />}
-
-      <AdminSecurityNote />
     </AdminAuthLayout>
   );
 }
