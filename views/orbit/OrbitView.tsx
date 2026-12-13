@@ -13,6 +13,7 @@ interface OrbitViewProps {
   onSwitchToList: () => void;
   onShuffle?: () => void;
   mobilePrototype?: "a" | "b";
+  showHero?: boolean;
 }
 
 interface SpringState {
@@ -97,6 +98,7 @@ export function OrbitView({
   onSwitchToList,
   onShuffle,
   mobilePrototype,
+  showHero = true,
 }: OrbitViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
@@ -117,6 +119,8 @@ export function OrbitView({
   const layoutModeRef = useRef<"orbit" | "grid">("orbit");
   const modelsRef = useRef<ModelItem[]>(models);
   const hoveredRef = useRef<string | null>(null);
+  const shuffleUntilRef = useRef(0);
+  const lastActiveMotionRef = useRef(false);
   const mobileProtoRef = useRef<"a" | "b" | undefined>(mobilePrototype);
   const coverflowPosRef = useRef(0);
   const coverflowTargetRef = useRef(0);
@@ -202,6 +206,7 @@ export function OrbitView({
 
   const shuffleRing = () => {
     onShuffle?.();
+    shuffleUntilRef.current = performance.now() + 1200;
     if (!reducedMotion) {
       physicsRef.current.forEach((st) => {
         st.tilt = (Math.random() - 0.5) * 34;
@@ -247,12 +252,19 @@ export function OrbitView({
     const startTime = last;
     let isHidden = typeof document !== "undefined" && document.visibilityState === "hidden";
 
+    const lastDims = new Map<number, { w: number; h: number; z: number }>();
+
     const step = (now: number) => {
       if (isHidden) {
         raf = 0;
         return;
       }
       const rawDt = (now - last) / 1000;
+      const isNarrow = (stageSizeRef.current.width || 0) < 640;
+      if (isNarrow && rawDt < 0.032) {
+        raf = requestAnimationFrame(step);
+        return;
+      }
       last = now;
       const dt = Math.min(rawDt, 0.033);
       const elapsed = (now - startTime) / 1000;
@@ -327,6 +339,11 @@ export function OrbitView({
       const { mx, my, px, py } = pointerRef.current;
 
       const depths: { idx: number; z: number }[] = [];
+      const activeMotion = dragRef.current !== null || now < shuffleUntilRef.current;
+      const motionChanged = activeMotion !== lastActiveMotionRef.current;
+      if (motionChanged) {
+        lastActiveMotionRef.current = activeMotion;
+      }
 
       activeModels.forEach((model, i) => {
         const st = physicsRef.current.get(model.slug);
@@ -451,10 +468,20 @@ export function OrbitView({
 
         const el = cardRefs.current[i];
         if (el) {
-          el.style.width = `${BW}px`;
-          el.style.height = `${BH}px`;
+          const prev = lastDims.get(i);
+          if (!prev || prev.w !== BW || prev.h !== BH) {
+            el.style.width = `${BW}px`;
+            el.style.height = `${BH}px`;
+            lastDims.set(i, { w: BW, h: BH, z: prev?.z ?? -1 });
+          }
           el.style.opacity = `${Math.max(0, Math.min(1, st.p.o))}`;
           el.style.transform = `translate3d(${st.p.x - BW / 2}px, ${st.p.y - BH / 2}px, ${st.p.z}px) rotateZ(${st.p.rz}deg) rotateX(${st.p.rx}deg) rotateY(${st.p.ry}deg) scale(${st.p.s})`;
+          if (motionChanged) {
+            el.style.willChange = activeMotion ? "transform" : "auto";
+            el.style.boxShadow = activeMotion
+              ? "0 6px 14px rgba(58,44,28,0.16)"
+              : `0 18px 34px rgba(58,44,28,0.22), inset 4px 0 0 ${model.cardSpine}`;
+          }
         }
 
         depths.push({ idx: i, z: st.p.z + (isHovered ? 100 : 0) });
@@ -463,7 +490,12 @@ export function OrbitView({
       depths.sort((a, b) => a.z - b.z);
       depths.forEach((item, rank) => {
         const el = cardRefs.current[item.idx];
-        if (el) el.style.zIndex = String(10 + rank);
+        const nextZ = 10 + rank;
+        const prev = lastDims.get(item.idx);
+        if (el && (!prev || prev.z !== nextZ)) {
+          el.style.zIndex = String(nextZ);
+          if (prev) prev.z = nextZ;
+        }
       });
 
       raf = requestAnimationFrame(step);
@@ -596,10 +628,15 @@ export function OrbitView({
           phaseVRef.current += e.deltaY * 0.00009;
         }
       }}
-      className="relative h-[calc(100dvh-104px)] min-h-[240px] w-full overflow-hidden pb-[env(safe-area-inset-bottom)] select-none sm:h-[calc(100dvh-76px)]"
+      className={
+        showHero
+          ? "relative h-[calc(100dvh-104px)] min-h-[240px] w-full overflow-hidden pb-[env(safe-area-inset-bottom)] select-none sm:h-[calc(100dvh-76px)]"
+          : "absolute inset-0 overflow-hidden select-none"
+      }
       style={{ perspective: "1900px", touchAction: "pan-y" }}
     >
       {/* Center headline layered above cards (z-30) with dark scrim for >=4.5:1 contrast */}
+      {showHero && (
       <div
         ref={heroRef}
         className={`pointer-events-none absolute inset-x-0 z-30 mx-auto max-w-[288px] rounded-3xl px-4 text-center transition-all duration-500 sm:max-w-2xl sm:px-6 ${
@@ -657,6 +694,7 @@ export function OrbitView({
           </Link>
         </div>
       </div>
+      )}
 
       {/* 3D Model Slabs */}
       {models.map((model, i) => (
@@ -689,7 +727,7 @@ export function OrbitView({
           }}
           data-testid="orbit-card"
           data-model-slug={model.slug}
-          className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-2 text-left shadow-xl transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)] sm:p-3.5"
+          className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-2 text-left transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)] sm:p-3.5"
           style={{
             backgroundColor: model.cardBg,
             color: model.cardInk,
@@ -733,7 +771,7 @@ export function OrbitView({
         Drag to throw · Scroll to spin · Click to inspect
       </p>
 
-      <div className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)]/90 p-1 text-xs backdrop-blur-sm md:bottom-5 md:left-auto md:right-6 md:translate-x-0">
+      <div className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)]/95 p-1 text-xs md:bottom-5 md:left-auto md:right-6 md:translate-x-0">
         <button
           type="button"
           onClick={() => switchLayout("orbit")}
