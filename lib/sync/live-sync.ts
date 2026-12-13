@@ -1,9 +1,7 @@
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { revalidateTag } from "next/cache";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
-import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import { createDbClient, type DbClient } from "@/lib/db";
-import { benchmarks, companies, models, prices, scores, sources } from "@/lib/db/schema";
+import { models, prices, sources, stagingChanges } from "@/lib/db/schema";
 import { stripControlChars, validateIngestionUrl } from "@/lib/security/sanitize";
 
 const SYNC_ALLOWED_HOSTS = new Set<string>(["openrouter.ai", "artificialanalysis.ai"]);
@@ -96,7 +94,9 @@ export function parseArtificialAnalysisPayload(raw: unknown): {
 }
 
 export interface LiveSyncResult {
-  modelsSynced: number;
+  stagedModels: number;
+  stagedPrices: number;
+  stagedScores: number;
   aaMatched: number;
   aaVersion: string | null;
   syncedAt: string;
@@ -179,12 +179,8 @@ const TRACKED_COMPANIES: Record<
 };
 
 const MAX_MODELS_PER_COMPANY = 5;
-const SYNC_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const OPENROUTER_SOURCE_URL = "https://openrouter.ai/api/v1/models";
 const AA_SOURCE_URL = "https://artificialanalysis.ai/api/v2/language/models/free";
-
-let lastSyncAttemptMs = 0;
-let syncInFlight: Promise<LiveSyncResult | null> | null = null;
 
 function toPerMtokString(perTokenRaw: string | undefined): string | null {
   if (!perTokenRaw) return null;
@@ -223,31 +219,34 @@ function normalizeMatchKey(name: string): string {
     .trim();
 }
 
-async function upsertSource(
-  db: DbClient,
-  url: string,
-  publisher: string,
-  title: string,
-  fetchedAt: Date,
-): Promise<number> {
+async function findSourceId(db: DbClient, url: string): Promise<number | null> {
   const existing = await db
     .select({ id: sources.id })
     .from(sources)
-    .where(and(eq(sources.url, url), eq(sources.publisher, publisher)))
+    .where(eq(sources.url, url))
     .limit(1);
+  if (existing[0]) return existing[0].id;
+  const anySource = await db.select({ id: sources.id }).from(sources).limit(1);
+  return anySource[0]?.id ?? null;
+}
 
-  if (existing[0]) {
-    await db.update(sources).set({ fetchedAt }).where(eq(sources.id, existing[0].id));
-    return existing[0].id;
-  }
-
-  const [inserted] = await db
-    .insert(sources)
-    .values({ url, publisher, title, fetchedAt })
-    .returning({ id: sources.id });
-
-  if (!inserted) throw new Error(`Failed to insert source: ${url}`);
-  return inserted.id;
+async function hasPendingStagingChange(
+  db: DbClient,
+  entity: string,
+  slug: string,
+): Promise<boolean> {
+  const existing = await db
+    .select({ id: stagingChanges.id })
+    .from(stagingChanges)
+    .where(
+      and(
+        eq(stagingChanges.entity, entity),
+        eq(stagingChanges.state, "pending"),
+        sql`${stagingChanges.payload}->>'slug' = ${slug}`,
+      ),
+    )
+    .limit(1);
+  return Boolean(existing[0]);
 }
 
 async function fetchJsonBounded(
@@ -330,12 +329,10 @@ function selectTrackedOpenRouterModels(allModels: OpenRouterModel[]): Array<{
 
 /**
  * Fetches latest models from OpenRouter and benchmarks from Artificial Analysis
- * (when AA_API_KEY is configured) and upserts them into Postgres.
+ * (when AA_API_KEY is configured) and writes proposals ONLY to staging_changes.
+ * Never writes directly to companies, models, prices, benchmarks, scores, or sources.
  */
-export async function syncLiveModels(options?: {
-  replace?: boolean;
-  revalidate?: boolean;
-}): Promise<LiveSyncResult> {
+export async function syncLiveModels(): Promise<LiveSyncResult> {
   const now = new Date();
   const orModels = await fetchOpenRouterModels();
   const selected = selectTrackedOpenRouterModels(orModels);
@@ -358,98 +355,26 @@ export async function syncLiveModels(options?: {
 
   const { db, client } = createDbClient();
   try {
-    if (options?.replace) {
-      await db.execute(
-        sql`TRUNCATE TABLE prices, scores, model_use_cases, changelog, models RESTART IDENTITY CASCADE`,
-      );
+    const orSourceId = await findSourceId(db, OPENROUTER_SOURCE_URL);
+    if (!orSourceId) {
+      throw new Error("No source row found in sources table; seed initial sources first.");
     }
+    const aaSourceId = (await findSourceId(db, AA_SOURCE_URL)) ?? orSourceId;
 
-    const orSourceId = await upsertSource(
-      db,
-      OPENROUTER_SOURCE_URL,
-      "OpenRouter",
-      "OpenRouter Live Models Directory",
-      now,
-    );
+    const existingModels = await db
+      .select({ id: models.id, slug: models.slug })
+      .from(models);
+    const modelIdBySlug = new Map(existingModels.map((m) => [m.slug, m.id]));
 
-    const aaSourceId = aaModels.length
-      ? await upsertSource(
-          db,
-          AA_SOURCE_URL,
-          "Artificial Analysis",
-          "Artificial Analysis Language Models API",
-          now,
-        )
-      : null;
-
-    const benchmarkDefs = [
-      {
-        slug: "aa-intelligence-index",
-        name: "Artificial Analysis Intelligence Index",
-        publisher: "Artificial Analysis",
-        kind: "independent" as const,
-        url: "https://artificialanalysis.ai",
-        description: `Composite intelligence evaluation (${aaVersion ?? "v3.0"}).`,
-      },
-      {
-        slug: "aa-coding-index",
-        name: "Artificial Analysis Coding Index",
-        publisher: "Artificial Analysis",
-        kind: "independent" as const,
-        url: "https://artificialanalysis.ai",
-        description: "Coding capability index from Artificial Analysis.",
-      },
-      {
-        slug: "aa-agentic-index",
-        name: "Artificial Analysis Agentic Index",
-        publisher: "Artificial Analysis",
-        kind: "independent" as const,
-        url: "https://artificialanalysis.ai",
-        description: "Agentic tool-use and workflow index from Artificial Analysis.",
-      },
-    ];
-
-    const benchmarkIdBySlug = new Map<string, number>();
-    if (aaSourceId) {
-      for (const b of benchmarkDefs) {
-        const [row] = await db
-          .insert(benchmarks)
-          .values(b)
-          .onConflictDoUpdate({
-            target: benchmarks.slug,
-            set: { name: b.name, description: b.description },
-          })
-          .returning({ id: benchmarks.id });
-        if (row) benchmarkIdBySlug.set(b.slug, row.id);
-      }
-    }
-
-    const companyIdBySlug = new Map<string, number>();
-    for (const comp of Object.values(TRACKED_COMPANIES)) {
-      const [row] = await db
-        .insert(companies)
-        .values(comp)
-        .onConflictDoUpdate({
-          target: companies.slug,
-          set: {
-            name: comp.name,
-            website: comp.website,
-            blurb: comp.blurb,
-            sortOrder: comp.sortOrder,
-          },
-        })
-        .returning({ id: companies.id });
-      if (row) companyIdBySlug.set(comp.slug, row.id);
-    }
-
+    let stagedModels = 0;
+    let stagedPrices = 0;
+    let stagedScores = 0;
     let aaMatched = 0;
-    for (const { companyMeta, model } of selected) {
-      const companyId = companyIdBySlug.get(companyMeta.slug);
-      if (!companyId) continue;
 
+    for (const { companyMeta, model } of selected) {
       const slug = toModelSlug(model.id);
       const displayName = cleanDisplayName(model.name, companyMeta.name);
-      const releasedAt = model.created ? new Date(model.created * 1000) : null;
+      const releasedAt = model.created ? new Date(model.created * 1000).toISOString() : null;
       const modalitiesIn = model.architecture?.input_modalities ?? ["text"];
       const modalitiesOut = model.architecture?.output_modalities ?? ["text"];
       const contextTokens =
@@ -458,144 +383,123 @@ export async function syncLiveModels(options?: {
         model.top_provider?.max_completion_tokens && model.top_provider.max_completion_tokens > 0
           ? model.top_provider.max_completion_tokens
           : null;
-      const rawDesc = model.description ? stripControlChars(model.description).trim() : "";
-      const description = rawDesc || null;
-      const bestFor = description ? description.split(/[.!?]\s/)[0]?.slice(0, 140) || null : null;
-
-      const [modelRow] = await db
-        .insert(models)
-        .values({
-          companyId,
-          slug,
-          name: displayName,
-          family: displayName.split(" ").slice(0, 2).join(" "),
-          apiId: model.id,
-          tier: "Live",
-          modalitiesIn,
-          modalitiesOut,
-          contextTokens,
-          maxOutputTokens,
-          openWeights: Boolean(model.is_open_weight),
-          license: null,
-          releasedAt,
-          status: "active",
-          bestFor,
-          description,
-        })
-        .onConflictDoUpdate({
-          target: models.slug,
-          set: {
-            companyId,
-            name: displayName,
-            apiId: model.id,
-            modalitiesIn,
-            modalitiesOut,
-            contextTokens,
-            maxOutputTokens,
-            openWeights: Boolean(model.is_open_weight),
-            releasedAt,
-            status: "active",
-            bestFor,
-            description,
-          },
-        })
-        .returning({ id: models.id });
-
-      if (!modelRow) continue;
 
       const inputPerMtok = toPerMtokString(model.pricing?.prompt);
       const outputPerMtok = toPerMtokString(model.pricing?.completion);
       const cachedInputPerMtok = toPerMtokString(model.pricing?.input_cache_read);
 
-      if (inputPerMtok !== null || outputPerMtok !== null) {
-        const existingPrice = await db
-          .select({ id: prices.id })
-          .from(prices)
-          .where(and(eq(prices.modelId, modelRow.id), isNull(prices.effectiveTo)))
-          .limit(1);
+      const aaBySlugMatch = aaBySlug.get(slug);
+      const aaByNameMatch = aaByNormName.get(normalizeMatchKey(displayName));
+      const aaMatch = aaBySlugMatch ?? aaByNameMatch;
+      if (aaMatch) aaMatched += 1;
 
-        if (existingPrice[0]) {
-          await db
-            .update(prices)
-            .set({
+      const aaScores = aaMatch?.evaluations
+        ? {
+            intelligenceIndex: aaMatch.evaluations.artificial_analysis_intelligence_index ?? null,
+            codingIndex: aaMatch.evaluations.artificial_analysis_coding_index ?? null,
+            agenticIndex: aaMatch.evaluations.artificial_analysis_agentic_index ?? null,
+            aaVersion,
+            measuredAt: aaMatch.release_date ?? now.toISOString(),
+          }
+        : null;
+
+      const existingModelId = modelIdBySlug.get(slug) ?? null;
+
+      if (!existingModelId) {
+        const alreadyStaged = await hasPendingStagingChange(db, "model", slug);
+        if (!alreadyStaged) {
+          await db.insert(stagingChanges).values({
+            entity: "model",
+            entityId: null,
+            payload: {
+              slug,
+              companySlug: companyMeta.slug,
+              name: displayName,
+              apiId: model.id,
+              modalitiesIn,
+              modalitiesOut,
+              contextTokens,
+              maxOutputTokens,
+              openWeights: Boolean(model.is_open_weight),
+              releasedAt,
               inputPerMtok,
               outputPerMtok,
               cachedInputPerMtok,
-              effectiveFrom: now,
-              sourceId: orSourceId,
-            })
-            .where(eq(prices.id, existingPrice[0].id));
-        } else {
-          await db.insert(prices).values({
-            modelId: modelRow.id,
-            inputPerMtok,
-            outputPerMtok,
-            cachedInputPerMtok,
-            isPreferred: true,
-            effectiveFrom: now,
-            effectiveTo: null,
+              aaScores,
+              sourceUrl: OPENROUTER_SOURCE_URL,
+              sourcePublisher: "OpenRouter",
+              fetchedAt: now.toISOString(),
+            },
             sourceId: orSourceId,
+            confidence: "0.850",
+            state: "pending",
           });
+          stagedModels += 1;
+        }
+        continue;
+      }
+
+      if (inputPerMtok !== null || outputPerMtok !== null) {
+        const activePrice = await db
+          .select({
+            inputPerMtok: prices.inputPerMtok,
+            outputPerMtok: prices.outputPerMtok,
+          })
+          .from(prices)
+          .where(and(eq(prices.modelId, existingModelId), isNull(prices.effectiveTo)))
+          .limit(1);
+
+        const changed =
+          !activePrice[0] ||
+          Number(activePrice[0].inputPerMtok ?? -1) !== Number(inputPerMtok ?? -1) ||
+          Number(activePrice[0].outputPerMtok ?? -1) !== Number(outputPerMtok ?? -1);
+
+        if (changed && !(await hasPendingStagingChange(db, "price", slug))) {
+          await db.insert(stagingChanges).values({
+            entity: "price",
+            entityId: existingModelId,
+            payload: {
+              slug,
+              name: displayName,
+              inputPerMtok,
+              outputPerMtok,
+              cachedInputPerMtok,
+              sourceUrl: OPENROUTER_SOURCE_URL,
+              sourcePublisher: "OpenRouter",
+              fetchedAt: now.toISOString(),
+            },
+            sourceId: orSourceId,
+            confidence: "0.900",
+            state: "pending",
+          });
+          stagedPrices += 1;
         }
       }
 
-      if (aaSourceId) {
-        const aaMatch =
-          aaBySlug.get(slug) ?? aaByNormName.get(normalizeMatchKey(displayName)) ?? undefined;
-
-        if (aaMatch?.evaluations) {
-          aaMatched += 1;
-          const evalPairs: Array<[string, number | null | undefined]> = [
-            ["aa-intelligence-index", aaMatch.evaluations.artificial_analysis_intelligence_index],
-            ["aa-coding-index", aaMatch.evaluations.artificial_analysis_coding_index],
-            ["aa-agentic-index", aaMatch.evaluations.artificial_analysis_agentic_index],
-          ];
-
-          for (const [benchSlug, val] of evalPairs) {
-            if (val === null || val === undefined) continue;
-            const benchmarkId = benchmarkIdBySlug.get(benchSlug);
-            if (!benchmarkId) continue;
-
-            const existingScore = await db
-              .select({ id: scores.id })
-              .from(scores)
-              .where(and(eq(scores.modelId, modelRow.id), eq(scores.benchmarkId, benchmarkId)))
-              .limit(1);
-
-            const measuredAt = aaMatch.release_date ? new Date(aaMatch.release_date) : now;
-            if (existingScore[0]) {
-              await db
-                .update(scores)
-                .set({
-                  valueText: val.toString(),
-                  valueNum: val.toString(),
-                  measuredAt,
-                  sourceId: aaSourceId,
-                })
-                .where(eq(scores.id, existingScore[0].id));
-            } else {
-              await db.insert(scores).values({
-                modelId: modelRow.id,
-                benchmarkId,
-                valueText: val.toString(),
-                valueNum: val.toString(),
-                unit: "index",
-                isPreferred: true,
-                measuredAt,
-                sourceId: aaSourceId,
-              });
-            }
-          }
-        }
+      if (aaScores && !(await hasPendingStagingChange(db, "score", slug))) {
+        await db.insert(stagingChanges).values({
+          entity: "score",
+          entityId: existingModelId,
+          payload: {
+            slug,
+            name: displayName,
+            aaScores,
+            sourceUrl: AA_SOURCE_URL,
+            sourcePublisher: "Artificial Analysis",
+            fetchedAt: now.toISOString(),
+          },
+          sourceId: aaSourceId,
+          confidence: aaBySlugMatch ? "0.900" : "0.750",
+          state: "pending",
+        });
+        stagedScores += 1;
       }
-    }
-
-    if (options?.revalidate) {
-      revalidateTag(MODELS_PUBLIC_TAG, "max");
     }
 
     return {
-      modelsSynced: selected.length,
+      stagedModels,
+      stagedPrices,
+      stagedScores,
       aaMatched,
       aaVersion,
       syncedAt: now.toISOString(),
@@ -603,47 +507,4 @@ export async function syncLiveModels(options?: {
   } finally {
     await client.end();
   }
-}
-
-/**
- * Triggers a non-blocking background sync at most once every 6 hours when
- * the app serves requests (skipped during `next build` static generation).
- */
-export function maybeTriggerBackgroundSync(): void {
-  if (process.env.NEXT_PHASE === "phase-production-build") return;
-  const dbUrl = process.env.DATABASE_URL;
-  if (!dbUrl || dbUrl.includes("replace-with")) return;
-
-  const nowMs = Date.now();
-  if (syncInFlight || nowMs - lastSyncAttemptMs < SYNC_INTERVAL_MS) return;
-
-  lastSyncAttemptMs = nowMs;
-  syncInFlight = (async () => {
-    const { db, client } = createDbClient();
-    let isStale = true;
-    try {
-      const latest = await db
-        .select({ fetchedAt: sources.fetchedAt })
-        .from(sources)
-        .where(eq(sources.url, OPENROUTER_SOURCE_URL))
-        .orderBy(desc(sources.fetchedAt))
-        .limit(1);
-
-      if (latest[0]) {
-        isStale = Date.now() - latest[0].fetchedAt.getTime() >= SYNC_INTERVAL_MS;
-      }
-    } finally {
-      await client.end();
-    }
-
-    if (!isStale) return null;
-    return syncLiveModels({ revalidate: true });
-  })()
-    .catch((err: unknown) => {
-      console.error("Background live model sync failed:", err);
-      return null;
-    })
-    .finally(() => {
-      syncInFlight = null;
-    });
 }

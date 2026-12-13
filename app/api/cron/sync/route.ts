@@ -32,7 +32,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await syncLiveModels({ revalidate: true });
+    const result = await syncLiveModels();
     return NextResponse.json({ ok: true, ...result });
   } catch (err) {
     console.error("Scheduled live model sync failed:", err);

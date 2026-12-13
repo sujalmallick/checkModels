@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GET as cronSyncGet } from "@/app/api/cron/sync/route";
+import { POST as revalidatePost } from "@/app/api/revalidate/route";
 import { parseArtificialAnalysisPayload, parseOpenRouterPayload } from "@/lib/sync/live-sync";
 
 describe("live-sync payload validation", () => {
@@ -62,6 +63,28 @@ describe("live-sync payload validation", () => {
       expect(res.status).toBe(401);
     } finally {
       process.env.CRON_SECRET = prev;
+    }
+  });
+
+  it("requires valid REVALIDATE_SECRET on POST /api/revalidate", async () => {
+    const prev = process.env.REVALIDATE_SECRET;
+    process.env.REVALIDATE_SECRET = "test-revalidate-secret";
+    try {
+      const badReq = new Request("http://localhost:3000/api/revalidate", {
+        method: "POST",
+        headers: { authorization: "Bearer wrong" },
+      });
+      const badRes = await revalidatePost(badReq);
+      expect(badRes.status).toBe(401);
+
+      const okReq = new Request("http://localhost:3000/api/revalidate", {
+        method: "POST",
+        headers: { authorization: "Bearer test-revalidate-secret" },
+      });
+      const okRes = await revalidatePost(okReq);
+      expect(okRes.status).toBe(200);
+    } finally {
+      process.env.REVALIDATE_SECRET = prev;
     }
   });
 });

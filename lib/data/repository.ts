@@ -5,7 +5,6 @@ import type { CompanyItem, CompanySlug, ModelItem } from "@/lib/data/types";
 import { createDbClient } from "@/lib/db";
 import { companies, models, prices, scores, benchmarks, sources } from "@/lib/db/schema";
 import { MODELS_PUBLIC_TAG, companyTag, modelTag } from "@/lib/cache/tags";
-import { maybeTriggerBackgroundSync } from "@/lib/sync/live-sync";
 
 const FALLBACK_COMPANY_META = new Map(COMPANIES.map((c) => [c.slug, c]));
 const FALLBACK_MODEL_META = new Map(MODELS.map((m) => [m.slug, m]));
@@ -65,8 +64,6 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
   if (!hasDatabaseConfigured()) {
     return MODELS;
   }
-
-  maybeTriggerBackgroundSync();
 
   const { db, client } = createDbClient();
   try {

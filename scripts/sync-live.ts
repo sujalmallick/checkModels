@@ -1,11 +1,10 @@
 import { syncLiveModels } from "@/lib/sync/live-sync";
 
 async function main() {
-  const replace = process.argv.includes("--replace");
-  console.log("Syncing live models from OpenRouter and Artificial Analysis...");
-  const result = await syncLiveModels({ replace });
+  console.log("Staging live models from OpenRouter and Artificial Analysis into staging_changes...");
+  const result = await syncLiveModels();
   console.log(
-    `Live sync complete: ${result.modelsSynced} models synced (${result.aaMatched} matched with Artificial Analysis benchmarks).`,
+    `Staging complete: ${result.stagedModels} models, ${result.stagedPrices} prices, ${result.stagedScores} scores staged (${result.aaMatched} matched with AA).`,
   );
 }
 
