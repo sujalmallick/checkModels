@@ -12,6 +12,7 @@ interface OrbitViewProps {
   onSelectModel: (slug: string) => void;
   onSwitchToList: () => void;
   onShuffle?: () => void;
+  mobilePrototype?: "a" | "b";
 }
 
 interface SpringState {
@@ -90,11 +91,19 @@ function getReducedMotionServerSnapshot() {
   return false;
 }
 
-export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: OrbitViewProps) {
+export function OrbitView({
+  models,
+  onSelectModel,
+  onSwitchToList,
+  onShuffle,
+  mobilePrototype,
+}: OrbitViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
+  const heroRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const stageSizeRef = useRef<{ width: number; height: number }>({ width: 0, height: 0 });
   const [isCompactLandscape, setIsCompactLandscape] = useState(false);
+  const [isPortraitNarrow, setIsPortraitNarrow] = useState(false);
   const [layoutMode, setLayoutMode] = useState<"orbit" | "grid">("orbit");
   const [miniIndex, setMiniIndex] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
@@ -108,6 +117,20 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
   const layoutModeRef = useRef<"orbit" | "grid">("orbit");
   const modelsRef = useRef<ModelItem[]>(models);
   const hoveredRef = useRef<string | null>(null);
+  const mobileProtoRef = useRef<"a" | "b" | undefined>(mobilePrototype);
+  const coverflowPosRef = useRef(0);
+  const coverflowTargetRef = useRef(0);
+  const coverflowSwipeRef = useRef<{
+    startX: number;
+    lastX: number;
+    vx: number;
+    moved: boolean;
+    cardWidth: number;
+  } | null>(null);
+
+  useEffect(() => {
+    mobileProtoRef.current = mobilePrototype;
+  }, [mobilePrototype]);
 
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const showToast = (msg: string) => {
@@ -205,6 +228,7 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
     const updateSize = (w: number, h: number) => {
       stageSizeRef.current = { width: w, height: h };
       setIsCompactLandscape(w >= h && h < 500);
+      setIsPortraitNarrow(w < 480 && h > w);
     };
 
     updateSize(stage.clientWidth, stage.clientHeight);
@@ -247,22 +271,53 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
         return;
       }
 
+      const proto =
+        W < 480 && H > W && layoutModeRef.current === "orbit" ? mobileProtoRef.current : undefined;
+
       const metrics = computeOrbitLayout(W, H);
-      const {
+      let {
         cardWidth: BW,
         cardHeight: BH,
         ringCx,
         ringCy,
         ringRx,
         ringRy,
+      } = metrics;
+      const {
         isMobile: mobile,
         gridCols: cols,
         gridScale,
       } = metrics;
 
-      if (!reducedMotion) {
+      if (proto === "a") {
+        const heroH = heroRef.current?.offsetHeight ?? 172;
+        const topSafe = heroH + 16;
+        const bottomSafe = 66;
+        const availH = Math.max(140, H - topSafe - bottomSafe);
+        BW = Math.round(Math.min(126, Math.max(96, W * 0.31)));
+        BH = Math.round(BW * 1.16);
+        ringCx = W / 2;
+        ringCy = topSafe + availH / 2;
+        ringRx = Math.max(40, (W - 14 - BW) / 2);
+        ringRy = Math.max(32, (availH - BH) / 2);
+      } else if (proto === "b") {
+        const heroH = heroRef.current?.offsetHeight ?? 172;
+        const topSafe = heroH + 16;
+        const bottomSafe = 66;
+        const availH = Math.max(160, H - topSafe - bottomSafe);
+        BW = Math.round(Math.min(230, Math.max(178, W * 0.58)));
+        BH = Math.round(Math.min(248, Math.max(168, availH * 0.82)));
+        ringCx = W / 2;
+        ringCy = topSafe + availH / 2;
+      }
+
+      if (!reducedMotion && proto !== "b") {
         phaseRef.current += (0.035 + phaseVRef.current) * dt;
         phaseVRef.current *= 0.93;
+      }
+
+      if (proto === "b" && !coverflowSwipeRef.current) {
+        coverflowPosRef.current += (coverflowTargetRef.current - coverflowPosRef.current) * Math.min(1, dt * 12);
       }
 
       const { pts, total } = sampleSuperellipse(ringRx, ringRy, ringCx, ringCy);
@@ -283,9 +338,9 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
         let tx = W / 2;
         let ty = H / 2;
         let tz = 0;
-        const trx = (my - 0.5) * -14;
-        const try_ = (mx - 0.5) * 18;
-        let trz = st.tilt;
+        const trx = proto === "b" ? 0 : (my - 0.5) * -14;
+        let try_ = proto === "b" ? 0 : (mx - 0.5) * 18;
+        let trz = proto === "b" ? 0 : st.tilt;
         let ts = 1;
         let to = 1;
 
@@ -294,6 +349,17 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
           ty = H * 0.48;
           ts = 0.15;
           to = 0;
+        } else if (proto === "b") {
+          let d = (((i - coverflowPosRef.current) % n) + n) % n;
+          if (d > n / 2) d -= n;
+          const absD = Math.abs(d);
+          tx = ringCx + d * (BW * 0.62);
+          ty = ringCy;
+          tz = 95 - absD * 55;
+          try_ = Math.max(-34, Math.min(34, -d * 18));
+          trz = 0;
+          ts = Math.max(0.7, 1 - absD * 0.14);
+          to = absD > 2.6 ? 0.12 : Math.max(0.45, 1 - absD * 0.22);
         } else if (layoutModeRef.current === "grid") {
           const rows = Math.ceil(n / cols);
           const col = i % cols;
@@ -421,9 +487,28 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
 
   const miniModel = models[miniIndex % Math.max(models.length, 1)];
 
+  const isStackedProto =
+    isPortraitNarrow &&
+    layoutMode === "orbit" &&
+    (mobilePrototype === "a" || mobilePrototype === "b");
+  const isCoverflowProto =
+    isPortraitNarrow && layoutMode === "orbit" && mobilePrototype === "b";
+
   return (
     <div
       ref={stageRef}
+      onPointerDown={(e) => {
+        if (!isCoverflowProto) return;
+        const W = stageSizeRef.current.width || e.currentTarget.clientWidth;
+        const BW = Math.round(Math.min(230, Math.max(178, W * 0.58)));
+        coverflowSwipeRef.current = {
+          startX: e.clientX,
+          lastX: e.clientX,
+          vx: 0,
+          moved: false,
+          cardWidth: BW,
+        };
+      }}
       onPointerMove={(e) => {
         const rect = e.currentTarget.getBoundingClientRect();
         pointerRef.current = {
@@ -432,6 +517,18 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
           px: e.clientX - rect.left,
           py: e.clientY - rect.top,
         };
+        if (coverflowSwipeRef.current) {
+          const dx = e.clientX - coverflowSwipeRef.current.lastX;
+          coverflowSwipeRef.current.vx = dx;
+          coverflowSwipeRef.current.lastX = e.clientX;
+          if (Math.abs(e.clientX - coverflowSwipeRef.current.startX) > 6) {
+            coverflowSwipeRef.current.moved = true;
+          }
+          const deltaCards = -dx / (coverflowSwipeRef.current.cardWidth * 0.62);
+          coverflowPosRef.current += deltaCards;
+          coverflowTargetRef.current = coverflowPosRef.current;
+          return;
+        }
         if (dragRef.current) {
           const nx = e.clientX - rect.left;
           const ny = e.clientY - rect.top;
@@ -445,10 +542,31 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
         }
       }}
       onPointerUp={() => {
+        if (coverflowSwipeRef.current) {
+          const sw = coverflowSwipeRef.current;
+          coverflowSwipeRef.current = null;
+          if (sw.moved) {
+            const flick = Math.abs(sw.vx) > 6 ? (sw.vx < 0 ? 1 : -1) : 0;
+            coverflowTargetRef.current = Math.round(coverflowPosRef.current) + flick;
+            return;
+          }
+        }
         const d = dragRef.current;
         if (!d) return;
         dragRef.current = null;
         if (!d.moved) {
+          if (isCoverflowProto) {
+            const n = Math.max(modelsRef.current.length, 1);
+            const idx = modelsRef.current.findIndex((m) => m.slug === d.slug);
+            if (idx >= 0) {
+              let dist = (((idx - coverflowPosRef.current) % n) + n) % n;
+              if (dist > n / 2) dist -= n;
+              if (Math.abs(dist) > 0.35) {
+                coverflowTargetRef.current = Math.round(coverflowPosRef.current + dist);
+                return;
+              }
+            }
+          }
           onSelectModel(d.slug);
           return;
         }
@@ -469,12 +587,15 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
     >
       {/* Center headline layered above cards (z-30) with dark scrim for >=4.5:1 contrast */}
       <div
+        ref={heroRef}
         className={`pointer-events-none absolute inset-x-0 z-30 mx-auto max-w-[288px] rounded-3xl px-4 text-center transition-all duration-500 sm:max-w-2xl sm:px-6 ${
           layoutMode === "grid"
             ? "top-2 origin-top translate-y-0 scale-[0.58] py-2 sm:top-5 sm:scale-[0.62]"
-            : isCompactLandscape
-              ? "top-[44%] -translate-y-1/2 bg-[radial-gradient(closest-side,rgba(18,18,17,0.92)_68%,rgba(18,18,17,0.65)_88%,transparent)] py-2"
-              : "top-[47%] -translate-y-1/2 bg-[radial-gradient(closest-side,rgba(18,18,17,0.92)_68%,rgba(18,18,17,0.65)_88%,transparent)] py-4 sm:top-1/2 sm:bg-transparent sm:py-0"
+            : isStackedProto
+              ? "top-2.5 translate-y-0 py-1"
+              : isCompactLandscape
+                ? "top-[44%] -translate-y-1/2 bg-[radial-gradient(closest-side,rgba(18,18,17,0.92)_68%,rgba(18,18,17,0.65)_88%,transparent)] py-2"
+                : "top-[47%] -translate-y-1/2 bg-[radial-gradient(closest-side,rgba(18,18,17,0.92)_68%,rgba(18,18,17,0.65)_88%,transparent)] py-4 sm:top-1/2 sm:bg-transparent sm:py-0"
         }`}
       >
         <h1
@@ -534,7 +655,9 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
           onPointerEnter={() => setHoveredSlug(model.slug)}
           onPointerLeave={() => setHoveredSlug((cur) => (cur === model.slug ? null : cur))}
           onPointerDown={(e) => {
-            e.stopPropagation();
+            if (!isCoverflowProto) {
+              e.stopPropagation();
+            }
             const rect = stageRef.current?.getBoundingClientRect();
             if (!rect) return;
             const x = e.clientX - rect.left;

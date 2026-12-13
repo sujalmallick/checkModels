@@ -1,11 +1,11 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CompanyItem, CompanySlug, ModelItem, UsePickerPreset } from "@/lib/data/types";
 import {
   applySearchQueryToFilterState,
+  clearExploreFilters,
   parseFilterStateFromSearchParams,
   serializeFilterStateToSearchParams,
   type ExploreFilterState,
@@ -17,10 +17,26 @@ import { MiniSearchProvider } from "@/lib/search";
 import { Logo } from "@/components/Logo";
 import { Footer } from "@/components/Footer";
 import { SearchBox } from "@/components/SearchBox";
-import { ModelDetailDrawer } from "@/components/ModelDetailDrawer";
-import { CompareModal } from "@/components/CompareModal";
 import { OrbitView } from "@/views/orbit/OrbitView";
-import { ListView } from "@/views/list/ListView";
+
+const ListView = dynamic(
+  () => import("@/views/list/ListView").then((m) => m.ListView),
+  {
+    loading: () => (
+      <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-[var(--mute)] sm:px-6">
+        Loading model list&hellip;
+      </div>
+    ),
+  },
+);
+
+const ModelDetailDrawer = dynamic(
+  () => import("@/components/ModelDetailDrawer").then((m) => m.ModelDetailDrawer),
+);
+
+const CompareModal = dynamic(
+  () => import("@/components/CompareModal").then((m) => m.CompareModal),
+);
 
 const ExploreView = dynamic(
   () => import("@/views/explore/ExploreView").then((m) => m.ExploreView),
@@ -49,35 +65,56 @@ export function CheckModelsApp({
   presets,
   githubStars = null,
 }: CheckModelsAppProps) {
-  const searchParams = useSearchParams();
-
-  const [view, setView] = useState<ViewMode>(() => {
-    const v = searchParams.get("view");
-    return v === "orbit" || v === "list" || v === "explore" ? v : "orbit";
-  });
-  const [activeCompany, setActiveCompany] = useState<CompanySlug>(() => {
-    const c = searchParams.get("company") as CompanySlug | null;
-    return c && companies.some((comp) => comp.slug === c) ? c : (companies[0]?.slug ?? "anthropic");
-  });
-  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") ?? "");
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(() => {
-    const m = searchParams.get("model");
-    return m && models.some((mod) => mod.slug === m) ? m : null;
-  });
-  const [compareSlugs, setCompareSlugs] = useState<string[]>(() => {
-    const cmp = searchParams.get("compare");
-    if (!cmp) return [];
-    return cmp
-      .split(",")
-      .filter((slug) => models.some((mod) => mod.slug === slug))
-      .slice(0, 3);
-  });
+  const didInitFromUrlRef = useRef(false);
+  const [mobilePrototype, setMobilePrototype] = useState<"a" | "b" | undefined>(undefined);
+  const [view, setView] = useState<ViewMode>("orbit");
+  const [activeCompany, setActiveCompany] = useState<CompanySlug>(
+    companies[0]?.slug ?? "anthropic",
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  const [compareSlugs, setCompareSlugs] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const [nerdStats, setNerdStats] = useState(false);
   const [githubToast, setGithubToast] = useState<string | null>(null);
   const [exploreFilters, setExploreFilters] = useState<ExploreFilterState>(() =>
-    parseFilterStateFromSearchParams(searchParams),
+    clearExploreFilters(),
   );
+
+  // Hydrate URL query params on mount so initial SSR HTML renders the hero without Suspense bailout
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const rawM = params.get("m");
+    if (rawM === "a" || rawM === "b") setMobilePrototype(rawM);
+
+    const v = params.get("view");
+    if (v === "orbit" || v === "list" || v === "explore") setView(v);
+
+    const c = params.get("company") as CompanySlug | null;
+    if (c && companies.some((comp) => comp.slug === c)) setActiveCompany(c);
+
+    const q = params.get("q");
+    if (q) setSearchQuery(q);
+
+    const m = params.get("model");
+    if (m && models.some((mod) => mod.slug === m)) setSelectedSlug(m);
+
+    const cmp = params.get("compare");
+    if (cmp) {
+      setCompareSlugs(
+        cmp
+          .split(",")
+          .filter((slug) => models.some((mod) => mod.slug === slug))
+          .slice(0, 3),
+      );
+    }
+
+    if (params.toString()) {
+      setExploreFilters(parseFilterStateFromSearchParams(params));
+    }
+
+    didInitFromUrlRef.current = true;
+  }, [companies, models]);
 
   const handleSearchChange = useCallback((nextQuery: string) => {
     setSearchQuery(nextQuery);
@@ -97,6 +134,7 @@ export function CheckModelsApp({
 
   // Sync URL state
   useEffect(() => {
+    if (!didInitFromUrlRef.current) return;
     let params = new URLSearchParams();
     if (view !== "orbit") params.set("view", view);
     if (view === "list" && activeCompany !== "anthropic") params.set("company", activeCompany);
@@ -107,10 +145,11 @@ export function CheckModelsApp({
     }
     if (selectedSlug) params.set("model", selectedSlug);
     if (compareSlugs.length > 0) params.set("compare", compareSlugs.join(","));
+    if (mobilePrototype) params.set("m", mobilePrototype);
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
-  }, [view, activeCompany, searchQuery, selectedSlug, compareSlugs, exploreFilters]);
+  }, [view, activeCompany, searchQuery, selectedSlug, compareSlugs, exploreFilters, mobilePrototype]);
 
   // Keyboard shortcut 'C' to open compare modal
   useEffect(() => {
@@ -132,23 +171,25 @@ export function CheckModelsApp({
     return () => window.removeEventListener("keydown", onKey);
   }, [compareSlugs.length]);
 
+  const parsedQuery = useMemo(() => parseQuery(searchQuery), [searchQuery]);
+
   const searchProvider = useMemo(
     () =>
-      new MiniSearchProvider(
-        models.map((m) => ({
-          slug: m.slug,
-          name: m.name,
-          apiId: m.apiId ?? "",
-          companyName: m.companyName,
-          companySlug: m.companySlug,
-          bestFor: m.bestFor,
-          family: m.family,
-        })),
-      ),
-    [models],
+      parsedQuery.textTerms
+        ? new MiniSearchProvider(
+            models.map((m) => ({
+              slug: m.slug,
+              name: m.name,
+              apiId: m.apiId ?? "",
+              companyName: m.companyName,
+              companySlug: m.companySlug,
+              bestFor: m.bestFor,
+              family: m.family,
+            })),
+          )
+        : null,
+    [models, parsedQuery.textTerms],
   );
-
-  const parsedQuery = useMemo(() => parseQuery(searchQuery), [searchQuery]);
 
   const filteredModels = useMemo(() => {
     let result = models;
@@ -168,7 +209,7 @@ export function CheckModelsApp({
       const mod = parsedQuery.modality;
       result = result.filter((m) => m.modalitiesIn.includes(mod));
     }
-    if (parsedQuery.textTerms) {
+    if (parsedQuery.textTerms && searchProvider) {
       const hits = searchProvider.search(parsedQuery.textTerms);
       const hitOrder = new Map(hits.map((h, i) => [h.slug, i]));
       result = result
@@ -282,6 +323,7 @@ export function CheckModelsApp({
             onSelectModel={(slug) => setSelectedSlug(slug)}
             onSwitchToList={() => setView("list")}
             onShuffle={handleShuffleOrbit}
+            mobilePrototype={mobilePrototype}
           />
         )}
 
@@ -319,21 +361,25 @@ export function CheckModelsApp({
       <Footer onSelectView={setView} />
 
       {/* Detail Drawer */}
-      <ModelDetailDrawer
-        model={selectedModel}
-        isCompared={selectedModel ? compareSlugs.includes(selectedModel.slug) : false}
-        canAddCompare={compareSlugs.length < 3}
-        onClose={() => setSelectedSlug(null)}
-        onToggleCompare={toggleCompare}
-      />
+      {selectedModel && (
+        <ModelDetailDrawer
+          model={selectedModel}
+          isCompared={compareSlugs.includes(selectedModel.slug)}
+          canAddCompare={compareSlugs.length < 3}
+          onClose={() => setSelectedSlug(null)}
+          onToggleCompare={toggleCompare}
+        />
+      )}
 
       {/* Compare Modal */}
-      <CompareModal
-        open={compareOpen}
-        models={comparedModels}
-        onClose={() => setCompareOpen(false)}
-        onRemove={(slug) => setCompareSlugs((prev) => prev.filter((s) => s !== slug))}
-      />
+      {compareOpen && (
+        <CompareModal
+          open={compareOpen}
+          models={comparedModels}
+          onClose={() => setCompareOpen(false)}
+          onRemove={(slug) => setCompareSlugs((prev) => prev.filter((s) => s !== slug))}
+        />
+      )}
 
       {/* GitHub Star Toast */}
       {githubToast && (
