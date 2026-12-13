@@ -17,7 +17,9 @@ export function PriceCell({ inputPerMtok, outputPerMtok }: PriceCellProps) {
         <span>{formatPrice(outputPerMtok)}</span>
       </div>
       <div
-        className="mt-1.5 h-[2px] w-full overflow-hidden bg-[var(--line)]"
+        className={`mt-1.5 h-[2px] w-full overflow-hidden bg-[var(--line)] ${
+          outputPerMtok === null ? "opacity-35" : ""
+        }`}
         aria-hidden="true"
         title={outputPerMtok === null ? "Price not published" : `Output $${outputPerMtok}/1M`}
       >

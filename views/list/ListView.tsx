@@ -129,15 +129,15 @@ export function ListView({
       )}
 
       {/* Column headers */}
-      <div className="hidden border-b border-[var(--line)] py-2 text-xs font-medium uppercase tracking-wider text-[var(--mute)] sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto_auto] sm:gap-5">
+      <div className="hidden border-b border-[var(--line)] px-2 py-2.5 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)] md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1.45fr)_130px_185px_162px] md:items-center md:gap-4 sm:px-3">
         <span>Model &amp; API ID</span>
         <span>Best for</span>
-        <span className="text-right">
+        <span className="whitespace-nowrap text-right">
           Context window
           <TermHint termId="context-window" />
         </span>
-        <span className="min-w-[140px]">
-          Input / Output (1M tokens)
+        <span className="whitespace-nowrap">
+          Input / Output (1M)
           <TermHint termId="input-vs-output-price" />
         </span>
         <span className="text-right">Compare</span>

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { GLOSSARY_BY_ID } from "@/lib/glossary";
 
@@ -50,9 +51,9 @@ export function TermHint({ termId, label }: TermHintProps) {
           e.stopPropagation();
           setOpen((prev) => !prev);
         }}
-        className="touch-target-44 ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[10px] font-medium text-[var(--mute)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+        className="touch-target-44 ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] font-serif text-[10px] italic text-[var(--mute)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
       >
-        ?
+        i
       </button>
       {open && (
         <span
@@ -62,6 +63,12 @@ export function TermHint({ termId, label }: TermHintProps) {
         >
           <span className="block font-medium text-[var(--ink)]">{entry.term}</span>
           <span className="mt-0.5 block leading-snug text-[var(--mute)]">{entry.short}</span>
+          <Link
+            href={`/glossary#${entry.id}`}
+            className="mt-1.5 inline-block text-[10px] font-medium text-[var(--ink)] underline decoration-[var(--line)] underline-offset-2 hover:decoration-[var(--ink)]"
+          >
+            Examples in Glossary &rarr;
+          </Link>
         </span>
       )}
     </span>

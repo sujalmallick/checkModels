@@ -38,8 +38,8 @@ export function ModelRow({
   };
 
   return (
-    <article className="border-b border-[var(--line)] py-4 transition-colors hover:bg-[var(--surface)]/50">
-      <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto_auto] sm:items-center sm:gap-5">
+    <article className="border-b border-[var(--line)] px-2 py-4 transition-colors hover:bg-[var(--surface)]/50 sm:px-3">
+      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1.45fr)_130px_185px_162px] md:items-center md:gap-4">
         {/* Model name + API ID */}
         <div className="min-w-0">
           <div className="flex items-center gap-2">
@@ -76,8 +76,8 @@ export function ModelRow({
         <p className="text-sm text-[var(--ink)]/90 sm:pr-2">{model.bestFor}</p>
 
         {/* Context */}
-        <div className="flex items-baseline justify-between sm:block sm:text-right">
-          <span className="text-xs text-[var(--mute)] sm:hidden">Context</span>
+        <div className="flex items-baseline justify-between md:block md:text-right">
+          <span className="text-xs text-[var(--mute)] md:hidden">Context</span>
           <span className="font-mono text-[13px] tabular-nums">
             {formatTokens(model.contextTokens)}
           </span>
