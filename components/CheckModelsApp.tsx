@@ -11,6 +11,7 @@ import {
   type ExploreFilterState,
 } from "@/lib/filters";
 import { formatStarCount, GITHUB_REPO_URL } from "@/lib/github/stars";
+import { pickOrbitModels } from "@/lib/orbit";
 import { parseQuery } from "@/lib/query";
 import { MiniSearchProvider } from "@/lib/search";
 import { Logo } from "@/components/Logo";
@@ -196,26 +197,24 @@ export function CheckModelsApp({
     [models, compareSlugs],
   );
 
-  const orbitModels = useMemo(() => {
-    const byCompany = new Map<string, ModelItem[]>();
-    for (const m of filteredModels) {
-      const list = byCompany.get(m.companySlug) ?? [];
-      list.push(m);
-      byCompany.set(m.companySlug, list);
-    }
-    const picked: ModelItem[] = [];
-    const queues = Array.from(byCompany.values());
-    const maxOrbit = Math.max(14, queues.length);
-    let round = 0;
-    while (picked.length < maxOrbit && queues.some((q) => round < q.length)) {
-      for (const q of queues) {
-        if (round < q.length && picked.length < maxOrbit) {
-          picked.push(q[round]!);
-        }
-      }
-      round += 1;
-    }
-    return picked;
+  const [orbitModels, setOrbitModels] = useState<ModelItem[]>(() =>
+    pickOrbitModels(filteredModels, { count: 12, rng: () => 0.5 }),
+  );
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      setOrbitModels(pickOrbitModels(filteredModels, { count: 12 }));
+    });
+    return () => cancelAnimationFrame(id);
+  }, [filteredModels]);
+
+  const handleShuffleOrbit = useCallback(() => {
+    setOrbitModels((prev) =>
+      pickOrbitModels(filteredModels, {
+        count: 12,
+        exclude: prev.map((m) => m.slug),
+      }),
+    );
   }, [filteredModels]);
 
   return (
@@ -286,6 +285,7 @@ export function CheckModelsApp({
             models={orbitModels}
             onSelectModel={(slug) => setSelectedSlug(slug)}
             onSwitchToList={() => setView("list")}
+            onShuffle={handleShuffleOrbit}
           />
         )}
 

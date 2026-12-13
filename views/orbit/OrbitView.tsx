@@ -10,6 +10,7 @@ interface OrbitViewProps {
   models: ModelItem[];
   onSelectModel: (slug: string) => void;
   onSwitchToList: () => void;
+  onShuffle?: () => void;
 }
 
 interface SpringState {
@@ -88,7 +89,7 @@ function getReducedMotionServerSnapshot() {
   return false;
 }
 
-export function OrbitView({ models, onSelectModel, onSwitchToList }: OrbitViewProps) {
+export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: OrbitViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [layoutMode, setLayoutMode] = useState<"orbit" | "grid">("orbit");
@@ -147,26 +148,42 @@ export function OrbitView({ models, onSelectModel, onSwitchToList }: OrbitViewPr
   useEffect(() => {
     modelsRef.current = models;
     const map = physicsRef.current;
+    const activeSlugs = new Set(models.map((m) => m.slug));
+    for (const key of map.keys()) {
+      if (!activeSlugs.has(key)) map.delete(key);
+    }
     models.forEach((m, i) => {
       if (!map.has(m.slug)) {
         const seed = Math.sin(i * 91.7) * 0.5 + 0.5;
         map.set(m.slug, {
-          p: { x: 500, y: 360, z: 0, rx: 0, ry: 0, rz: m.baseTiltDeg, s: 0.2, o: 0 },
+          p: {
+            x: 500,
+            y: 360,
+            z: 0,
+            rx: 0,
+            ry: 0,
+            rz: m.baseTiltDeg,
+            s: reducedMotion ? 1 : 0.2,
+            o: reducedMotion ? 1 : 0,
+          },
           v: { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, s: 0, o: 0 },
           seed,
           tilt: m.baseTiltDeg,
         });
       }
     });
-  }, [models]);
+  }, [models, reducedMotion]);
 
   const shuffleRing = () => {
-    physicsRef.current.forEach((st) => {
-      st.tilt = (Math.random() - 0.5) * 34;
-      st.v.rz += (Math.random() - 0.5) * 180;
-      st.v.z += 120;
-    });
-    phaseVRef.current += 0.22;
+    onShuffle?.();
+    if (!reducedMotion) {
+      physicsRef.current.forEach((st) => {
+        st.tilt = (Math.random() - 0.5) * 34;
+        st.v.rz += (Math.random() - 0.5) * 180;
+        st.v.z += 120;
+      });
+      phaseVRef.current += 0.22;
+    }
     showToast("Models shuffled");
   };
 
@@ -484,6 +501,8 @@ export function OrbitView({ models, onSelectModel, onSwitchToList }: OrbitViewPr
             };
           }}
           aria-label={`${model.name} by ${model.companyName}. Click to inspect.`}
+          data-testid="orbit-card"
+          data-model-slug={model.slug}
           className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-2 text-left shadow-xl transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)] sm:p-3.5"
           style={{
             backgroundColor: model.cardBg,
