@@ -133,9 +133,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
             <Link href="/" className="hover:opacity-80">
               <Logo />
             </Link>
-            <span className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--mute)]">
-              Admin Review
-            </span>
+            <span className="text-xs text-[var(--mute)]">Admin Review</span>
           </div>
 
           <div className="flex items-center gap-3 text-xs">

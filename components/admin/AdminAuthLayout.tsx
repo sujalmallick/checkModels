@@ -23,9 +23,7 @@ export function AdminAuthLayout({ children }: AdminAuthLayoutProps) {
           <Link href="/" className="transition-opacity hover:opacity-80">
             <Logo />
           </Link>
-          <span className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--mute)]">
-            Admin
-          </span>
+          <span className="text-xs text-[var(--mute)]">Admin</span>
         </div>
 
         <div className="mt-6">{children}</div>

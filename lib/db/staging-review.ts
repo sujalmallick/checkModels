@@ -1,7 +1,8 @@
+import { neon, Pool } from "@neondatabase/serverless";
 import { and, desc, eq, isNull } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
+import { drizzle as drizzleHttp } from "drizzle-orm/neon-http";
+import { drizzle } from "drizzle-orm/neon-serverless";
 import { revalidateTag } from "next/cache";
-import postgres from "postgres";
 import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import * as schema from "@/lib/db/schema";
 import {
@@ -49,37 +50,32 @@ function getReadOrWriteUrl(): string {
 }
 
 export async function listStagedChanges(stateFilter: StagingState | "all" = "pending") {
-  const client = postgres(getReadOrWriteUrl(), { max: 1, connect_timeout: 10 });
-  const db = drizzle(client, { schema });
-  try {
-    const rows =
-      stateFilter === "all"
-        ? await db.select().from(stagingChanges).orderBy(desc(stagingChanges.id)).limit(100)
-        : await db
-            .select()
-            .from(stagingChanges)
-            .where(eq(stagingChanges.state, stateFilter))
-            .orderBy(desc(stagingChanges.id))
-            .limit(100);
+  const db = drizzleHttp(neon(getReadOrWriteUrl()), { schema });
+  const rows =
+    stateFilter === "all"
+      ? await db.select().from(stagingChanges).orderBy(desc(stagingChanges.id)).limit(100)
+      : await db
+          .select()
+          .from(stagingChanges)
+          .where(eq(stagingChanges.state, stateFilter))
+          .orderBy(desc(stagingChanges.id))
+          .limit(100);
 
-    const recentAudit = await db
-      .select({
-        id: auditLog.id,
-        actorGithubId: auditLog.actorGithubId,
-        action: auditLog.action,
-        targetType: auditLog.targetType,
-        targetId: auditLog.targetId,
-        details: auditLog.details,
-        createdAt: auditLog.createdAt,
-      })
-      .from(auditLog)
-      .orderBy(desc(auditLog.id))
-      .limit(20);
+  const recentAudit = await db
+    .select({
+      id: auditLog.id,
+      actorGithubId: auditLog.actorGithubId,
+      action: auditLog.action,
+      targetType: auditLog.targetType,
+      targetId: auditLog.targetId,
+      details: auditLog.details,
+      createdAt: auditLog.createdAt,
+    })
+    .from(auditLog)
+    .orderBy(desc(auditLog.id))
+    .limit(20);
 
-    return { rows, recentAudit };
-  } finally {
-    await client.end();
-  }
+  return { rows, recentAudit };
 }
 
 export async function approveStagedChange(params: {
@@ -96,8 +92,8 @@ export async function approveStagedChange(params: {
     );
   }
 
-  const client = postgres(getWriteUrl(), { max: 1, connect_timeout: 15 });
-  const db = drizzle(client, { schema });
+  const pool = new Pool({ connectionString: getWriteUrl() });
+  const db = drizzle(pool, { schema });
   const now = new Date();
 
   try {
@@ -297,7 +293,7 @@ export async function approveStagedChange(params: {
 
     revalidateTag(MODELS_PUBLIC_TAG, "max");
   } finally {
-    await client.end();
+    await pool.end();
   }
 }
 
@@ -307,8 +303,8 @@ export async function rejectStagedChange(params: {
   reason?: string;
 }) {
   const { id, actorGithubId, reason } = params;
-  const client = postgres(getWriteUrl(), { max: 1, connect_timeout: 15 });
-  const db = drizzle(client, { schema });
+  const pool = new Pool({ connectionString: getWriteUrl() });
+  const db = drizzle(pool, { schema });
 
   try {
     await db.transaction(async (tx) => {
@@ -335,6 +331,6 @@ export async function rejectStagedChange(params: {
       });
     });
   } finally {
-    await client.end();
+    await pool.end();
   }
 }
