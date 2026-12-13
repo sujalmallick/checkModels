@@ -87,7 +87,9 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         outputPerMtok: prices.outputPerMtok,
         cachedInputPerMtok: prices.cachedInputPerMtok,
         effectiveFrom: prices.effectiveFrom,
+        notes: prices.notes,
         sourceUrl: sources.url,
+        sourcePublisher: sources.publisher,
       })
       .from(prices)
       .innerJoin(sources, eq(prices.sourceId, sources.id))
@@ -149,6 +151,7 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         family: row.family ?? row.name,
         apiId: row.apiId,
         tier: row.tier ?? "General",
+        status: row.status ?? modelMeta?.status ?? "active",
         modalitiesIn: row.modalitiesIn,
         modalitiesOut: row.modalitiesOut,
         contextTokens: row.contextTokens,
@@ -166,9 +169,11 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         intelligenceIndexName: aaIndexScore ? aaIndexScore.benchmarkName : null,
         intelligenceIndexDate: aaIndexScore ? aaIndexScore.measuredAt : null,
         priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "https://checkmodels.dev",
-        priceCheckedAt: price
-          ? price.effectiveFrom.toISOString().slice(0, 10)
-          : (modelMeta?.priceCheckedAt ?? "—"),
+        priceSourcePublisher: price?.sourcePublisher ?? null,
+        priceCheckedAt:
+          price && !(modelMeta && modelMeta.priceCheckedAt === null && !price.notes?.includes("verified:"))
+            ? price.effectiveFrom.toISOString().slice(0, 10)
+            : (modelMeta?.priceCheckedAt ?? null),
         providerDocsUrl: modelMeta?.providerDocsUrl ?? comp?.website ?? "https://checkmodels.dev",
         cardBg: palette.cardBg,
         cardSpine: palette.cardSpine,

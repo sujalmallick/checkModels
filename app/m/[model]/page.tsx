@@ -203,7 +203,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               <tbody>
                 <tr className="border-b border-[var(--line)]">
                   <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs">
-                    {model.priceCheckedAt}
+                    {model.priceCheckedAt ?? "Price not verified"}
                   </td>
                   <td className="whitespace-nowrap py-3 pr-4 font-mono">
                     {formatPrice(model.inputPerMtok)}

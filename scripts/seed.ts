@@ -322,13 +322,13 @@ function buildDatasetFromStaticCatalog(): SeedDataset {
                 notes: null,
                 conflictNote: null,
                 isPreferred: true,
-                effectiveFrom: m.priceCheckedAt,
+                effectiveFrom: m.priceCheckedAt ?? m.releasedAt,
                 effectiveTo: null,
                 source: {
                   url: m.priceSourceUrl,
                   publisher: m.companyName,
                   title: `${m.name} pricing`,
-                  fetchedAt: m.priceCheckedAt,
+                  fetchedAt: m.priceCheckedAt ?? m.releasedAt,
                 },
               },
             ]

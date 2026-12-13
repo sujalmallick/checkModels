@@ -173,7 +173,9 @@ export function ModelDetailDrawer({
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-4 text-xs text-[var(--mute)]">
-          <span>Price checked {model.priceCheckedAt}</span>
+          <span>
+            {model.priceCheckedAt ? `Price checked ${model.priceCheckedAt}` : "Price not verified"}
+          </span>
           <div className="flex gap-4">
             <a
               href={model.priceSourceUrl}

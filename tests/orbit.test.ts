@@ -110,15 +110,17 @@ describe("pickOrbitModels", () => {
     expect(a).toEqual(b);
   });
 
-  it("excludes pending/staged and non-text-output models", () => {
+  it("excludes pending/staged, legacy, and non-text-output models", () => {
     const models = [
       ...buildDataset(12, 1),
-      makeModel("staged-model", "lab-13", { status: "pending" } as unknown as Partial<ModelItem>),
+      makeModel("staged-model", "lab-13", { status: "pending" }),
+      makeModel("legacy-model", "lab-13", { status: "legacy" }),
       makeModel("image-only-model", "lab-14", { modalitiesOut: ["image"] }),
     ];
     const picked = pickOrbitModels(models, { count: 12, rng: createMulberry32(55) });
     const slugs = picked.map((m) => m.slug);
     expect(slugs).not.toContain("staged-model");
+    expect(slugs).not.toContain("legacy-model");
     expect(slugs).not.toContain("image-only-model");
   });
 

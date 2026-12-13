@@ -104,7 +104,7 @@ export function buildModelJsonLd(model: ModelItem) {
     description: model.description,
     url: `${SITE_URL}/m/${model.slug}`,
     datePublished: model.releasedAt,
-    dateModified: model.priceCheckedAt,
+    dateModified: model.priceCheckedAt ?? model.releasedAt,
     creator: {
       "@type": "Organization",
       name: model.companyName,

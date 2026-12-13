@@ -21,12 +21,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
-  const modelRoutes: MetadataRoute.Sitemap = models.map((m) => ({
-    url: `${SITE_URL}/m/${m.slug}`,
-    lastModified: Number.isNaN(Date.parse(m.priceCheckedAt)) ? now : new Date(m.priceCheckedAt),
-    changeFrequency: "daily",
-    priority: 0.9,
-  }));
+  const modelRoutes: MetadataRoute.Sitemap = models.map((m) => {
+    const modDate = m.priceCheckedAt ?? m.releasedAt;
+    return {
+      url: `${SITE_URL}/m/${m.slug}`,
+      lastModified: Number.isNaN(Date.parse(modDate)) ? now : new Date(modDate),
+      changeFrequency: "daily",
+      priority: 0.9,
+    };
+  });
 
   const useCaseRoutes: MetadataRoute.Sitemap = USE_CASE_PAGES.map((u) => ({
     url: `${SITE_URL}/use/${u.slug}`,

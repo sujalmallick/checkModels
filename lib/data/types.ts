@@ -50,8 +50,12 @@ export interface ModelItem {
   intelligenceIndexName: string | null;
   intelligenceIndexDate: string | null;
   priceSourceUrl: string;
-  priceCheckedAt: string;
+  priceSourcePublisher?: string | null;
+  priceCheckedAt: string | null;
+  priceVerifiedBy?: string | null;
+  priceVerifiedAt?: string | null;
   providerDocsUrl: string;
+  status?: string | null;
   cardBg: string;
   cardSpine: string;
   cardInk: string;

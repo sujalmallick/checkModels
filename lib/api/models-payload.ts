@@ -47,6 +47,7 @@ export function buildPublicModelsPayload(filters?: {
       license: m.license,
       parameterCountB: m.parameterCountB,
       releasedAt: m.releasedAt,
+      status: m.status ?? "active",
       bestFor: m.bestFor,
       pricing: {
         inputPerMtok: m.inputPerMtok,
