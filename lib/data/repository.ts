@@ -2,7 +2,13 @@ import { unstable_cache } from "next/cache";
 import { asc, desc, eq, isNull } from "drizzle-orm";
 import { getCompanyPalette } from "@/lib/brand";
 import { COMPANIES, MODELS } from "@/lib/data/models";
-import type { CompanyItem, CompanySlug, ModelItem } from "@/lib/data/types";
+import type {
+  CompanyItem,
+  CompanySlug,
+  ModelItem,
+  ModelPriceHistoryPoint,
+} from "@/lib/data/types";
+import { computeBlendedPrice } from "@/lib/pricing";
 import { createDbClient } from "@/lib/db";
 import { companies, models, prices, scores, benchmarks, sources } from "@/lib/db/schema";
 import { MODELS_PUBLIC_TAG, companyTag, modelTag } from "@/lib/cache/tags";
@@ -146,6 +152,8 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
       const price = priceByModelId.get(row.id);
       const modelScores = scoresByModelId.get(row.id) ?? [];
       const aaIndexScore = modelScores.find((s) => s.benchmarkSlug === "aa-intelligence-index");
+      const aaSpeedScore = modelScores.find((s) => s.benchmarkSlug === "aa-output-speed");
+      const aaTtftScore = modelScores.find((s) => s.benchmarkSlug === "aa-ttft");
 
       return {
         slug: row.slug,
@@ -174,6 +182,8 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         intelligenceIndexDate: aaIndexScore ? aaIndexScore.measuredAt : null,
         intelligenceIndexVersion: null,
         intelligenceIndexVariant: null,
+        speedTokensPerSec: aaSpeedScore?.valueNum ?? null,
+        ttftSeconds: aaTtftScore?.valueNum ?? null,
         priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "https://checkmodels.dev",
         priceSourcePublisher: price?.sourcePublisher ?? null,
         priceCheckedAt:
@@ -268,5 +278,82 @@ export function getModelsByCompany(companySlug: string): Promise<ModelItem[]> {
     },
     [`repository:company:${companySlug}`],
     [MODELS_PUBLIC_TAG, companyTag(companySlug)],
+  );
+}
+
+export async function fetchModelPriceHistoryFromDb(
+  slug: string,
+): Promise<ModelPriceHistoryPoint[]> {
+  if (!hasDatabaseConfigured()) {
+    const m = FALLBACK_MODEL_META.get(slug);
+    if (!m) return [];
+    return [
+      {
+        id: 1,
+        effectiveFrom: m.priceCheckedAt ?? m.releasedAt,
+        effectiveTo: null,
+        inputPerMtok: m.inputPerMtok,
+        outputPerMtok: m.outputPerMtok,
+        cachedInputPerMtok: m.cachedInputPerMtok,
+        blendedPerMtok: computeBlendedPrice(m.inputPerMtok, m.outputPerMtok),
+        sourceUrl: m.priceSourceUrl,
+        sourcePublisher: m.priceSourcePublisher ?? null,
+      },
+    ];
+  }
+
+  const { db, client } = createDbClient();
+  try {
+    const [modelRow] = await db
+      .select({ id: models.id })
+      .from(models)
+      .where(eq(models.slug, slug))
+      .limit(1);
+    if (!modelRow) return [];
+
+    const rows = await db
+      .select({
+        id: prices.id,
+        inputPerMtok: prices.inputPerMtok,
+        outputPerMtok: prices.outputPerMtok,
+        cachedInputPerMtok: prices.cachedInputPerMtok,
+        effectiveFrom: prices.effectiveFrom,
+        effectiveTo: prices.effectiveTo,
+        sourceUrl: sources.url,
+        sourcePublisher: sources.publisher,
+      })
+      .from(prices)
+      .innerJoin(sources, eq(prices.sourceId, sources.id))
+      .where(eq(prices.modelId, modelRow.id))
+      .orderBy(asc(prices.effectiveFrom));
+
+    return rows.map((r) => {
+      const inp = r.inputPerMtok !== null ? Number(r.inputPerMtok) : null;
+      const out = r.outputPerMtok !== null ? Number(r.outputPerMtok) : null;
+      const cached = r.cachedInputPerMtok !== null ? Number(r.cachedInputPerMtok) : null;
+      return {
+        id: r.id,
+        effectiveFrom: r.effectiveFrom.toISOString().slice(0, 10),
+        effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().slice(0, 10) : null,
+        inputPerMtok: inp,
+        outputPerMtok: out,
+        cachedInputPerMtok: cached,
+        blendedPerMtok: computeBlendedPrice(inp, out),
+        sourceUrl: r.sourceUrl,
+        sourcePublisher: r.sourcePublisher,
+      };
+    });
+  } catch {
+    return [];
+  } finally {
+    await client.end();
+  }
+}
+
+export function getModelPriceHistory(slug: string): Promise<ModelPriceHistoryPoint[]> {
+  return withPublicCache(
+    () => fetchModelPriceHistoryFromDb(slug),
+    [`repository:price-history:${slug}`],
+    [MODELS_PUBLIC_TAG, modelTag(slug)],
   );
 }

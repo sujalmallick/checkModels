@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getModel, getModels } from "@/lib/data/repository";
+import { getModel, getModelPriceHistory, getModels } from "@/lib/data/repository";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { buildBreadcrumbJsonLd, buildModelJsonLd, buildModelSeoMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
@@ -9,6 +9,7 @@ import { CompanyLogo } from "@/components/CompanyLogo";
 import { CopyApiIdButton } from "@/components/CopyApiIdButton";
 import { BenchmarkList } from "@/components/BenchmarkList";
 import { ModelBenchmarkGraph } from "@/components/BenchmarkBars";
+import { ModelPriceHistoryChart } from "@/components/ModelPriceHistoryChart";
 import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { TermHint } from "@/components/TermHint";
@@ -43,7 +44,11 @@ export async function generateMetadata({ params }: ModelPageProps): Promise<Meta
 
 export default async function ModelDetailPage({ params }: ModelPageProps) {
   const { model: slug } = await params;
-  const [model, allModels] = await Promise.all([getModel(slug), getModels()]);
+  const [model, allModels, priceHistory] = await Promise.all([
+    getModel(slug),
+    getModels(),
+    getModelPriceHistory(slug),
+  ]);
   if (!model) notFound();
 
   const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
@@ -193,44 +198,98 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
             </a>
           </div>
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[460px] border-collapse text-left text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-[var(--line)] text-[11px] uppercase tracking-wider text-[var(--mute)] sm:text-xs">
-                  <th className="whitespace-nowrap py-2 pr-4">Checked / Effective</th>
-                  <th className="whitespace-nowrap py-2 pr-4">
-                    Input
-                    <TermHint termId="input-vs-output-price" />
-                  </th>
-                  <th className="whitespace-nowrap py-2 pr-4">Output</th>
-                  <th className="whitespace-nowrap py-2 pr-4">Cached Input</th>
-                  <th className="whitespace-nowrap py-2 pr-4">
-                    Blended (3:1)
-                    <TermHint termId="blended-price" />
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="border-b border-[var(--line)]">
-                  <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs">
-                    {model.priceSourcePublisher === "OpenRouter" ||
-                    model.priceSourceUrl.includes("openrouter.ai")
-                      ? `OpenRouter (${model.priceCheckedAt ?? "date unknown"})`
-                      : (model.priceCheckedAt ?? "Price not verified")}
-                  </td>
-                  <td className="whitespace-nowrap py-3 pr-4 font-mono">
-                    {formatPrice(model.inputPerMtok)}
-                  </td>
-                  <td className="whitespace-nowrap py-3 pr-4 font-mono">
-                    {formatPrice(model.outputPerMtok)}
-                  </td>
-                  <td className="whitespace-nowrap py-3 pr-4 font-mono">
-                    {formatPrice(model.cachedInputPerMtok)}
-                  </td>
-                  <td className="whitespace-nowrap py-3 pr-4 font-mono">{formatPrice(blended)}</td>
-                </tr>
-              </tbody>
-            </table>
+          <div className="mt-4 space-y-4">
+            <ModelPriceHistoryChart history={priceHistory} />
+
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[460px] border-collapse text-left text-xs sm:text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--line)] text-[11px] uppercase tracking-wider text-[var(--mute)] sm:text-xs">
+                    <th className="whitespace-nowrap py-2 pr-4">Checked / Effective</th>
+                    <th className="whitespace-nowrap py-2 pr-4">
+                      Input
+                      <TermHint termId="input-vs-output-price" />
+                    </th>
+                    <th className="whitespace-nowrap py-2 pr-4">Output</th>
+                    <th className="whitespace-nowrap py-2 pr-4">Cached Input</th>
+                    <th className="whitespace-nowrap py-2 pr-4">
+                      Blended (3:1)
+                      <TermHint termId="blended-price" />
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {priceHistory.length > 0 ? (
+                    [...priceHistory].reverse().map((row, idx, arr) => {
+                      const prev = arr[idx + 1];
+                      const dropPct =
+                        prev?.blendedPerMtok &&
+                        row.blendedPerMtok !== null &&
+                        prev.blendedPerMtok > 0
+                          ? Math.round(
+                              ((row.blendedPerMtok - prev.blendedPerMtok) / prev.blendedPerMtok) *
+                                100,
+                            )
+                          : null;
+                      return (
+                        <tr key={row.id} className="border-b border-[var(--line)]">
+                          <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs">
+                            <span>{row.effectiveFrom}</span>
+                            {row.effectiveTo === null && (
+                              <span className="ml-2 rounded border border-[var(--line)] px-1.5 py-0.5 text-[10px] text-[var(--mute)]">
+                                Current
+                              </span>
+                            )}
+                            {dropPct !== null && dropPct !== 0 && (
+                              <span
+                                className={`ml-2 rounded border px-1.5 py-0.5 text-[10px] ${
+                                  dropPct < 0
+                                    ? "border-emerald-500/40 text-emerald-300"
+                                    : "border-amber-500/40 text-amber-300"
+                                }`}
+                              >
+                                {dropPct > 0 ? `+${dropPct}%` : `${dropPct}%`}
+                              </span>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                            {formatPrice(row.inputPerMtok)}
+                          </td>
+                          <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                            {formatPrice(row.outputPerMtok)}
+                          </td>
+                          <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                            {formatPrice(row.cachedInputPerMtok)}
+                          </td>
+                          <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                            {formatPrice(row.blendedPerMtok)}
+                          </td>
+                        </tr>
+                      );
+                    })
+                  ) : (
+                    <tr className="border-b border-[var(--line)]">
+                      <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs">
+                        {model.priceSourcePublisher === "OpenRouter" ||
+                        model.priceSourceUrl.includes("openrouter.ai")
+                          ? `OpenRouter (${model.priceCheckedAt ?? "date unknown"})`
+                          : (model.priceCheckedAt ?? "Price not verified")}
+                      </td>
+                      <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                        {formatPrice(model.inputPerMtok)}
+                      </td>
+                      <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                        {formatPrice(model.outputPerMtok)}
+                      </td>
+                      <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                        {formatPrice(model.cachedInputPerMtok)}
+                      </td>
+                      <td className="whitespace-nowrap py-3 pr-4 font-mono">{formatPrice(blended)}</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 

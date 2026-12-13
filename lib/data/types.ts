@@ -51,6 +51,8 @@ export interface ModelItem {
   intelligenceIndexDate: string | null;
   intelligenceIndexVersion?: string | null;
   intelligenceIndexVariant?: string | null;
+  speedTokensPerSec?: number | null;
+  ttftSeconds?: number | null;
   priceSourceUrl: string;
   priceSourcePublisher?: string | null;
   priceCheckedAt: string | null;
@@ -63,6 +65,18 @@ export interface ModelItem {
   cardInk: string;
   baseTiltDeg: number;
   scores: BenchmarkScoreItem[];
+}
+
+export interface ModelPriceHistoryPoint {
+  id: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  inputPerMtok: number | null;
+  outputPerMtok: number | null;
+  cachedInputPerMtok: number | null;
+  blendedPerMtok: number | null;
+  sourceUrl: string;
+  sourcePublisher: string | null;
 }
 
 export interface UsePickerPreset {

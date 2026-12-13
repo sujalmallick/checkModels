@@ -369,10 +369,22 @@ export async function approveStagedChange(params: {
         (row.entity === "model" || row.entity === "price") &&
         (payload.inputPerMtok != null || payload.outputPerMtok != null)
       ) {
+        const [prevActivePrice] = await tx
+          .select({
+            inputPerMtok: prices.inputPerMtok,
+            outputPerMtok: prices.outputPerMtok,
+          })
+          .from(prices)
+          .where(and(eq(prices.modelId, targetModelId), isNull(prices.effectiveTo)))
+          .limit(1);
+
         await tx
           .update(prices)
           .set({ effectiveTo: now })
           .where(and(eq(prices.modelId, targetModelId), isNull(prices.effectiveTo)));
+
+        const nextIn = payload.inputPerMtok != null ? Number(payload.inputPerMtok) : null;
+        const nextOut = payload.outputPerMtok != null ? Number(payload.outputPerMtok) : null;
 
         await tx.insert(prices).values({
           modelId: targetModelId,
@@ -387,10 +399,18 @@ export async function approveStagedChange(params: {
         });
 
         if (row.entity === "price") {
+          const prevIn = prevActivePrice?.inputPerMtok != null ? Number(prevActivePrice.inputPerMtok) : null;
+          const prevOut = prevActivePrice?.outputPerMtok != null ? Number(prevActivePrice.outputPerMtok) : null;
+          const deltaText =
+            prevIn !== null && prevOut !== null && nextIn !== null && nextOut !== null
+              ? `$${prevIn} / $${prevOut} → $${nextIn} / $${nextOut}`
+              : null;
           await tx.insert(changelog).values({
             modelId: targetModelId,
             kind: "price",
-            summary: `Updated pricing for ${name} (${sourcePublisher})`,
+            summary: deltaText
+              ? `Updated pricing for ${name}: ${deltaText} (${sourcePublisher})`
+              : `Updated pricing for ${name} (${sourcePublisher})`,
             happenedAt: now,
           });
         }

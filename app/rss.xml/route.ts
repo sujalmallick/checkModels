@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
-import { buildRssXml, getStaticChangelogItems } from "@/lib/changelog";
+import { buildRssXml, getChangelogItems } from "@/lib/changelog";
+
+export const revalidate = 300;
 
 export async function GET() {
-  const items = getStaticChangelogItems();
+  const items = await getChangelogItems();
   const xml = buildRssXml(items);
 
   return new NextResponse(xml, {
