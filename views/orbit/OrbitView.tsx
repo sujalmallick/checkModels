@@ -562,13 +562,13 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
         >
           <div className="flex items-start justify-between gap-1.5 sm:gap-2">
             <CompanyLogo slug={model.companySlug} size={16} className="sm:h-5 sm:w-5" />
-            <span className="font-mono text-[9px] opacity-75 sm:text-[10px]">
+            <span className="font-mono text-[9px] sm:text-[10px]">
               {formatTokens(model.contextTokens)}
             </span>
           </div>
 
           <div className="my-auto py-1 sm:py-2">
-            <p className="truncate text-[10px] uppercase tracking-wider opacity-75">
+            <p className="truncate text-[10px] uppercase tracking-wider">
               {model.companyName}
             </p>
             <p className="font-display mt-0.5 line-clamp-2 text-[13px] font-bold leading-tight tracking-tight sm:text-lg">
@@ -584,7 +584,7 @@ export function OrbitView({ models, onSelectModel, onSwitchToList, onShuffle }: 
                 {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
               </span>
             )}
-            <span className="shrink-0 text-[11px] opacity-75">
+            <span className="shrink-0 text-[11px]">
               {model.openWeights ? "Open" : "API"}
             </span>
           </div>
