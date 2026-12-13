@@ -249,6 +249,36 @@ export function CompanyLogo({ slug, size = 20, className = "" }: CompanyLogoProp
         </svg>
       );
 
+    case "amazon":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none">
+          <path
+            d="M3 16.5c4.8 3.2 12.2 3.2 17.2-.2"
+            stroke="#FF9900"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
+          <path
+            d="M17.5 15.2l3.1.9-1.1 3"
+            stroke="#FF9900"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <text
+            x="12"
+            y="12.5"
+            textAnchor="middle"
+            fill="currentColor"
+            fontSize="11"
+            fontWeight="700"
+            fontFamily="sans-serif"
+          >
+            a
+          </text>
+        </svg>
+      );
+
     default:
       return (
         <svg {...common} viewBox="0 0 24 24">

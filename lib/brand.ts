@@ -236,6 +236,14 @@ export const BRAND_PALETTES: Record<string, BrandPalette> = {
     verified: true,
     sourceNote: "Official Microsoft Fluent blue.",
   },
+  amazon: {
+    cardBg: "#ff9900",
+    cardSpine: "#232f3e",
+    cardInk: DARK_INK,
+    accent: "#ff9900",
+    verified: true,
+    sourceNote: "Official Amazon orange & squid ink.",
+  },
 };
 
 export function getCompanyPalette(slug: string): BrandPalette {

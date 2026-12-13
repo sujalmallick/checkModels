@@ -5,12 +5,12 @@ import { buildPublicModelsPayload } from "@/lib/api/models-payload";
 import { normalizeSeedDataset } from "@/scripts/seed";
 
 describe("Part A: Seed completeness & truthful public JSON", () => {
-  it("normalizes all 12 companies and 33 models from seed-models.json including Kimi, GLM, MiniMax, and MAI", () => {
+  it("normalizes all 13 companies and 34 models from seed-models.json including Kimi, GLM, MiniMax, MAI, and Amazon Ergo", () => {
     const raw = JSON.parse(readFileSync(resolve(process.cwd(), "seed-models.json"), "utf8"));
     const dataset = normalizeSeedDataset(raw);
 
-    expect(dataset.companies).toHaveLength(12);
-    expect(dataset.models).toHaveLength(33);
+    expect(dataset.companies).toHaveLength(13);
+    expect(dataset.models).toHaveLength(34);
 
     const companySlugs = dataset.companies.map((c) => c.slug);
     expect(companySlugs).toEqual(
@@ -27,12 +27,14 @@ describe("Part A: Seed completeness & truthful public JSON", () => {
         "z-ai",
         "minimax",
         "microsoft",
+        "amazon",
       ]),
     );
 
     const modelNames = dataset.models.map((m) => m.name);
     expect(modelNames.some((n) => /kimi k3\.1 pro/i.test(n))).toBe(true);
     expect(modelNames.some((n) => /glm-5\.3/i.test(n))).toBe(true);
+    expect(modelNames.some((n) => /amazon ergo 1\.0/i.test(n))).toBe(true);
     expect(modelNames.some((n) => /minimax-m3/i.test(n))).toBe(true);
     expect(modelNames.some((n) => /mai thinking 1/i.test(n))).toBe(true);
   });
