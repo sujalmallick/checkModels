@@ -1,16 +1,17 @@
 import { Suspense } from "react";
 import { CheckModelsApp } from "@/components/CheckModelsApp";
-import { LAST_UPDATED_LABEL, USE_PICKER_PRESETS } from "@/lib/data/models";
-import { getCompanies, getModels } from "@/lib/data/repository";
+import { USE_PICKER_PRESETS } from "@/lib/data/models";
+import { getCompanies, getLastUpdatedLabel, getModels } from "@/lib/data/repository";
 import { getGitHubStars } from "@/lib/github/stars";
 
 export const revalidate = 300;
 
 export default async function HomePage() {
-  const [companies, models, githubStars] = await Promise.all([
+  const [companies, models, githubStars, lastUpdatedLabel] = await Promise.all([
     getCompanies(),
     getModels(),
     getGitHubStars(),
+    getLastUpdatedLabel(),
   ]);
 
   return (
@@ -19,7 +20,7 @@ export default async function HomePage() {
         companies={companies}
         models={models}
         presets={USE_PICKER_PRESETS}
-        lastUpdatedLabel={LAST_UPDATED_LABEL}
+        lastUpdatedLabel={lastUpdatedLabel}
         githubStars={githubStars}
       />
     </Suspense>

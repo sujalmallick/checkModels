@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AA_INDEX_NAME,
-  AA_INDEX_VERSION,
   computeBlendedPricePerMtok,
   getExploreFixturePoints,
   type ChartPoint,
@@ -64,9 +62,9 @@ export function ExploreView({
         outputPerMtok: m.outputPerMtok,
         blendedPerMtok: computeBlendedPricePerMtok(m.inputPerMtok, m.outputPerMtok),
         intelligenceIndex: m.intelligenceIndex ?? null,
-        intelligenceIndexName: m.intelligenceIndexName ?? AA_INDEX_NAME,
-        intelligenceIndexVersion: AA_INDEX_VERSION,
-        highestEffortVariant: "standard",
+        intelligenceIndexName: m.intelligenceIndexName ?? "Not measured",
+        intelligenceIndexVersion: m.intelligenceIndexVersion ?? "—",
+        highestEffortVariant: m.intelligenceIndexVariant ?? "—",
         speedTokensPerSec: null,
         contextTokens: m.contextTokens,
         benchmarkCostUsd: null,

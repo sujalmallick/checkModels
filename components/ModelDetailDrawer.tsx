@@ -174,7 +174,12 @@ export function ModelDetailDrawer({
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-4 text-xs text-[var(--mute)]">
           <span>
-            {model.priceCheckedAt ? `Price checked ${model.priceCheckedAt}` : "Price not verified"}
+            {model.priceSourcePublisher === "OpenRouter" ||
+            model.priceSourceUrl.includes("openrouter.ai")
+              ? `OpenRouter routed price (${model.priceCheckedAt ?? "date unknown"})`
+              : model.priceCheckedAt
+                ? `Price checked ${model.priceCheckedAt}`
+                : "Price not verified"}
           </span>
           <div className="flex gap-4">
             <a

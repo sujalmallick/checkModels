@@ -5,7 +5,7 @@ export const AA_FREE_ENDPOINT_NOTE =
   "Saved fixture shaped like Artificial Analysis /api/v2/language/models/free. No live API calls; AA_API_KEY is server-side only.";
 
 export const AA_INDEX_NAME = "Artificial Analysis Intelligence Index";
-export const AA_INDEX_VERSION = "v3.0";
+export const AA_INDEX_VERSION = "v5";
 export const AA_SPEED_FIELD = "performance_v3";
 export const AA_FIXTURE_DATE = "2026-11-21";
 

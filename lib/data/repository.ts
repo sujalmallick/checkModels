@@ -150,7 +150,7 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         name: row.name,
         family: row.family ?? row.name,
         apiId: row.apiId,
-        tier: row.tier ?? "General",
+        tier: row.tier === "Live" ? "General" : (row.tier ?? "General"),
         status: row.status ?? modelMeta?.status ?? "active",
         modalitiesIn: row.modalitiesIn,
         modalitiesOut: row.modalitiesOut,
@@ -168,6 +168,8 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         intelligenceIndex: aaIndexScore?.valueNum ?? null,
         intelligenceIndexName: aaIndexScore ? aaIndexScore.benchmarkName : null,
         intelligenceIndexDate: aaIndexScore ? aaIndexScore.measuredAt : null,
+        intelligenceIndexVersion: null,
+        intelligenceIndexVariant: null,
         priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "https://checkmodels.dev",
         priceSourcePublisher: price?.sourcePublisher ?? null,
         priceCheckedAt:
@@ -190,6 +192,29 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
       err instanceof Error ? err.message : err,
     );
     return lastGoodModels ?? MODELS;
+  } finally {
+    await client.end();
+  }
+}
+
+export async function getLastUpdatedLabel(): Promise<string> {
+  if (!hasDatabaseConfigured()) {
+    return "Static catalog";
+  }
+  const { db, client } = createDbClient();
+  try {
+    const [latestPrice] = await db
+      .select({ effectiveFrom: prices.effectiveFrom })
+      .from(prices)
+      .where(isNull(prices.effectiveTo))
+      .orderBy(desc(prices.effectiveFrom))
+      .limit(1);
+    if (latestPrice?.effectiveFrom) {
+      return `Updated ${latestPrice.effectiveFrom.toISOString().slice(0, 10)}`;
+    }
+    return "Database active";
+  } catch {
+    return "Database active";
   } finally {
     await client.end();
   }

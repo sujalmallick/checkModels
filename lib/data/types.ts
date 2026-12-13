@@ -49,6 +49,8 @@ export interface ModelItem {
   intelligenceIndex: number | null;
   intelligenceIndexName: string | null;
   intelligenceIndexDate: string | null;
+  intelligenceIndexVersion?: string | null;
+  intelligenceIndexVariant?: string | null;
   priceSourceUrl: string;
   priceSourcePublisher?: string | null;
   priceCheckedAt: string | null;
