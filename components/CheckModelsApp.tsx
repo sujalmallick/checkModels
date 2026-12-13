@@ -1,7 +1,6 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type { CompanyItem, CompanySlug, ModelItem, UsePickerPreset } from "@/lib/data/types";
@@ -330,12 +329,6 @@ export function CheckModelsApp({
               >
                 Explore
               </button>
-              <Link
-                href="/benchmarks"
-                className="rounded-full px-3 py-1 text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
-              >
-                Benchmarks
-              </Link>
             </div>
           </nav>
         )}

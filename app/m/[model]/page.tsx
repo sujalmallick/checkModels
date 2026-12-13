@@ -60,15 +60,12 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
           dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
         />
 
-        <div className="mb-6 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--mute)]">
+        <div className="mb-6 text-xs text-[var(--mute)]">
           <Link
             href={`/?view=list&company=${model.companySlug}`}
             className="inline-flex items-center gap-1.5 font-medium text-[var(--ink)] hover:underline underline-offset-4"
           >
             &larr; Back to {model.companyName} in Company Table
-          </Link>
-          <Link href={`/c/${model.companySlug}`} className="hover:text-[var(--ink)]">
-            All {model.companyName} models &rarr;
           </Link>
         </div>
 

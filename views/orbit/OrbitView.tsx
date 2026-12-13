@@ -417,10 +417,10 @@ export function OrbitView({
     >
       {/* Center headline */}
       <div
-        className={`pointer-events-none absolute inset-x-0 z-20 mx-auto max-w-[280px] rounded-3xl px-4 py-3 text-center transition-all duration-500 sm:max-w-2xl sm:bg-transparent sm:px-6 sm:py-0 ${
+        className={`pointer-events-none absolute inset-x-0 z-20 mx-auto max-w-[280px] px-4 text-center transition-all duration-500 sm:max-w-2xl sm:px-6 ${
           layoutMode === "grid"
             ? "top-3 origin-top translate-y-0 scale-[0.58] sm:top-5 sm:scale-[0.62]"
-            : "top-[48%] -translate-y-1/2 bg-[radial-gradient(closest-side,var(--paper)_68%,transparent)] sm:top-1/2"
+            : "top-[48%] -translate-y-1/2 sm:top-1/2"
         }`}
       >
         <h1 className="font-display text-[28px] font-medium leading-[1.02] tracking-[-0.045em] sm:text-[clamp(30px,4vw,56px)]">
@@ -446,18 +446,18 @@ export function OrbitView({
         <div className="pointer-events-auto mt-4 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
           <button
             type="button"
+            onClick={onSwitchToList}
+            className="inline-flex h-10 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/85 px-4 text-xs font-medium text-[var(--ink)] backdrop-blur-sm transition-colors hover:border-[var(--ink)] sm:text-sm"
+          >
+            Company Table
+          </button>
+          <button
+            type="button"
             onClick={onSwitchToExplore}
             className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--ink)] px-4 text-xs font-medium text-[var(--paper)] transition-transform hover:scale-[1.02] sm:text-sm"
           >
             <span>Explore</span>
             <span aria-hidden="true">→</span>
-          </button>
-          <button
-            type="button"
-            onClick={onSwitchToList}
-            className="inline-flex h-10 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/85 px-4 text-xs font-medium text-[var(--ink)] backdrop-blur-sm transition-colors hover:border-[var(--ink)] sm:text-sm"
-          >
-            Company Table
           </button>
         </div>
       </div>

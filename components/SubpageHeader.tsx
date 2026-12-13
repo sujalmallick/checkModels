@@ -1,14 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { GITHUB_REPO_URL } from "@/lib/github/stars";
 import { Logo } from "@/components/Logo";
 
 const NAV_ITEMS = [
-  { href: "/", label: "Orbit", match: (p: string) => p === "/" },
-  { href: "/?view=list", label: "Company Table", match: () => false },
-  { href: "/?view=explore", label: "Explore", match: () => false },
   {
     href: "/benchmarks",
     label: "Benchmarks",
@@ -28,6 +25,15 @@ const NAV_ITEMS = [
 
 export function SubpageHeader() {
   const pathname = usePathname();
+  const router = useRouter();
+
+  const handleBack = () => {
+    if (typeof window !== "undefined" && window.history.length > 1) {
+      router.back();
+    } else {
+      router.push("/");
+    }
+  };
 
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--paper)]/90 backdrop-blur-md">
@@ -41,15 +47,23 @@ export function SubpageHeader() {
 
         <nav
           aria-label="Primary navigation"
-          className="order-last flex w-full flex-wrap items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)]/80 p-1 text-xs sm:order-none sm:w-auto"
+          className="order-last flex w-full flex-nowrap items-center justify-center gap-1 overflow-x-auto whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--surface)]/80 p-1 text-[11px] sm:order-none sm:w-auto sm:justify-start sm:text-xs"
         >
+          <button
+            type="button"
+            onClick={handleBack}
+            className="shrink-0 rounded-full px-2.5 py-1 text-[var(--mute)] transition-colors hover:text-[var(--ink)] sm:px-3"
+          >
+            &larr; Back
+          </button>
+          <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-[var(--line)]" />
           {NAV_ITEMS.map((item) => {
             const active = item.match(pathname);
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`rounded-full px-3 py-1 transition-colors ${
+                className={`shrink-0 rounded-full px-2.5 py-1 transition-colors sm:px-3 ${
                   active
                     ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
                     : "text-[var(--mute)] hover:text-[var(--ink)]"

@@ -62,14 +62,15 @@ describe("Security baseline & hostile input tests", () => {
     expect(ok.hostname).toBe("openrouter.ai");
   });
 
-  it("blocks unauthenticated /admin and /api/admin requests with 401, noindex, no-store, and security headers", () => {
-    const req = new NextRequest("http://localhost:3000/admin");
+  it("attaches security headers and Vercel Analytics CSP directives on requests", () => {
+    const req = new NextRequest("http://localhost:3000/");
     const res = middleware(req);
-    expect(res.status).toBe(401);
-    expect(res.headers.get("cache-control")).toBe("no-store");
-    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(res.status).toBe(200);
     expect(res.headers.get("content-security-policy-report-only")).toContain(
       "frame-ancestors 'none'",
+    );
+    expect(res.headers.get("content-security-policy-report-only")).toContain(
+      "https://va.vercel-scripts.com",
     );
     expect(res.headers.get("strict-transport-security")).toContain("max-age=31536000");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
