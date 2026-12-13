@@ -250,22 +250,8 @@ export function CheckModelsApp({
             />
           </div>
 
-          {/* Right: Compare Tray + GitHub Stars */}
+          {/* Right: GitHub Stars */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => setCompareOpen(true)}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors sm:px-3.5 sm:py-1.5 sm:text-xs ${
-                compareSlugs.length > 0
-                  ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
-                  : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"
-              }`}
-            >
-              Compare ({compareSlugs.length}/3)
-            </button>
-
-            <span aria-hidden="true" className="hidden h-4 w-px bg-[var(--line)] sm:block" />
-
             <a
               href={GITHUB_REPO_URL}
               target="_blank"
@@ -295,51 +281,11 @@ export function CheckModelsApp({
 
       {/* Active View Plugin */}
       <main className="flex-1">
-        {view !== "orbit" && (
-          <nav
-            aria-label="View navigation"
-            className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 pt-4 sm:px-6"
-          >
-            <div className="flex flex-wrap items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)]/80 p-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setView("orbit")}
-                className="rounded-full px-3 py-1 text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
-              >
-                Orbit
-              </button>
-              <button
-                type="button"
-                onClick={() => setView("list")}
-                className={`rounded-full px-3 py-1 transition-colors ${
-                  view === "list"
-                    ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
-                    : "text-[var(--mute)] hover:text-[var(--ink)]"
-                }`}
-              >
-                Company Table
-              </button>
-              <button
-                type="button"
-                onClick={() => setView("explore")}
-                className={`rounded-full px-3 py-1 transition-colors ${
-                  view === "explore"
-                    ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
-                    : "text-[var(--mute)] hover:text-[var(--ink)]"
-                }`}
-              >
-                Explore
-              </button>
-            </div>
-          </nav>
-        )}
-
         {view === "orbit" && (
           <OrbitView
             models={orbitModels}
             onSelectModel={(slug) => setSelectedSlug(slug)}
             onSwitchToList={() => setView("list")}
-            onSwitchToExplore={() => setView("explore")}
           />
         )}
 
@@ -358,6 +304,8 @@ export function CheckModelsApp({
             onToggleNerd={() => setNerdStats((prev) => !prev)}
             onSelectModel={(slug) => setSelectedSlug(slug)}
             onToggleCompare={toggleCompare}
+            onBackToOrbit={() => setView("orbit")}
+            onOpenAnalytics={() => setView("explore")}
           />
         )}
 
@@ -367,6 +315,7 @@ export function CheckModelsApp({
             models={models}
             filterState={exploreFilters}
             onFilterStateChange={handleExploreFiltersChange}
+            onBackToList={() => setView("list")}
           />
         )}
       </main>

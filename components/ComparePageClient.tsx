@@ -15,13 +15,25 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
   const searchParams = useSearchParams();
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>(() => {
     const raw = searchParams.get("models") ?? searchParams.get("compare");
-    if (!raw) return models.slice(0, 2).map((m) => m.slug);
+    if (!raw) return [];
     return raw
       .split(",")
       .filter((s) => models.some((m) => m.slug === s))
       .slice(0, 3);
   });
+  const [query, setQuery] = useState("");
   const [copied, setCopied] = useState(false);
+
+  const filteredModels = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return models.slice(0, 24);
+    return models.filter(
+      (m) =>
+        m.name.toLowerCase().includes(q) ||
+        m.companyName.toLowerCase().includes(q) ||
+        (m.apiId && m.apiId.toLowerCase().includes(q)),
+    );
+  }, [models, query]);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -74,12 +86,22 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
       </div>
 
       {/* Model picker */}
-      <section aria-label="Select models to compare" className="space-y-2">
-        <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
-          Choose up to 3 models
-        </p>
+      <section aria-label="Select models to compare" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+            Search and choose up to 3 models
+          </p>
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search models or providers..."
+            aria-label="Search models to compare"
+            className="w-full max-w-xs rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none"
+          />
+        </div>
         <div className="flex flex-wrap gap-2">
-          {models.map((m) => {
+          {filteredModels.map((m) => {
             const active = selectedSlugs.includes(m.slug);
             const disabled = !active && selectedSlugs.length >= 3;
             return (
@@ -104,9 +126,15 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
 
       {/* Comparison table */}
       {selectedModels.length === 0 ? (
-        <p className="py-12 text-center text-sm text-[var(--mute)]">
-          Select at least one model above to begin comparing.
-        </p>
+        <div className="rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)]/50 px-6 py-12 text-center">
+          <p className="font-display text-base font-medium text-[var(--ink)]">
+            No models selected yet
+          </p>
+          <p className="mt-1 text-sm text-[var(--mute)]">
+            Search or pick up to 3 models above to compare pricing, context window, and benchmarks
+            side by side.
+          </p>
+        </div>
       ) : (
         <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
           <table className="w-full border-collapse text-left text-sm">

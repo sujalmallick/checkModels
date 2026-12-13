@@ -10,7 +10,7 @@ interface FooterProps {
 
 const EXPLORE_VIEWS = [
   { id: "orbit", label: "3D Orbit" },
-  { id: "list", label: "Company Table" },
+  { id: "list", label: "Model list" },
   { id: "explore", label: "Price vs. Context" },
 ] as const;
 

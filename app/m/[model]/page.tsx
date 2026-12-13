@@ -65,7 +65,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
             href={`/?view=list&company=${model.companySlug}`}
             className="inline-flex items-center gap-1.5 font-medium text-[var(--ink)] hover:underline underline-offset-4"
           >
-            &larr; Back to {model.companyName} in Company Table
+            &larr; Back to {model.companyName} in Model list
           </Link>
         </div>
 

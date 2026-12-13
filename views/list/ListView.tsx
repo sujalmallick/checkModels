@@ -20,6 +20,8 @@ interface ListViewProps {
   onToggleNerd: () => void;
   onSelectModel: (slug: string) => void;
   onToggleCompare: (slug: string) => void;
+  onBackToOrbit?: () => void;
+  onOpenAnalytics?: () => void;
 }
 
 export function ListView({
@@ -35,6 +37,8 @@ export function ListView({
   onToggleNerd,
   onSelectModel,
   onToggleCompare,
+  onBackToOrbit,
+  onOpenAnalytics,
 }: ListViewProps) {
   const isSearching = searchQuery.trim().length > 0;
   const company = companies.find((c) => c.slug === activeCompany) ?? companies[0];
@@ -44,6 +48,30 @@ export function ListView({
 
   return (
     <div className="mx-auto w-full max-w-5xl px-3 pb-24 pt-5 sm:px-6 sm:pt-6">
+      {(onBackToOrbit || onOpenAnalytics) && (
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
+          {onBackToOrbit ? (
+            <button
+              type="button"
+              onClick={onBackToOrbit}
+              className="text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+            >
+              &larr; Back to Orbit
+            </button>
+          ) : (
+            <span />
+          )}
+          {onOpenAnalytics && (
+            <button
+              type="button"
+              onClick={onOpenAnalytics}
+              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+            >
+              Analytics
+            </button>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
         <UsePicker presets={presets} activeQuery={searchQuery} onSelect={onSelectPreset} />
         <NerdToggle enabled={nerdStats} onToggle={onToggleNerd} />

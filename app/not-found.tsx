@@ -36,7 +36,7 @@ export default function NotFound() {
             href="/?view=list"
             className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
           >
-            Company Table
+            Model list
           </Link>
           <Link
             href="/compare"

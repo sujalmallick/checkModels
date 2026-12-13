@@ -1,0 +1,298 @@
+{
+  "baseUrl": "http://127.0.0.1:3005",
+  "routes": [
+    {
+      "path": "/",
+      "status": 200,
+      "ms": 186,
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/?view=list",
+      "status": 200,
+      "ms": 27,
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/?view=explore",
+      "status": 200,
+      "ms": 25,
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/benchmarks",
+      "status": 200,
+      "ms": 31,
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/changelog",
+      "status": 200,
+      "ms": 29,
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/compare",
+      "status": 200,
+      "ms": 41,
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/glossary",
+      "status": 404,
+      "ms": 51,
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/admin",
+      "status": 404,
+      "ms": 21,
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/api/admin/models",
+      "status": 404,
+      "ms": 30,
+      "contentType": "text/html; charset=utf-8"
+    },
+    {
+      "path": "/api/v1/models",
+      "status": 200,
+      "ms": 157,
+      "contentType": "application/json; charset=utf-8"
+    },
+    {
+      "path": "/data/models.json",
+      "status": 200,
+      "ms": 27,
+      "contentType": "application/json; charset=utf-8"
+    },
+    {
+      "path": "/api/cron/sync",
+      "status": 401,
+      "ms": 19,
+      "contentType": "application/json"
+    },
+    {
+      "path": "/sitemap.xml",
+      "status": 200,
+      "ms": 22,
+      "contentType": "application/xml"
+    },
+    {
+      "path": "/robots.txt",
+      "status": 200,
+      "ms": 25,
+      "contentType": "text/plain"
+    },
+    {
+      "path": "/rss.xml",
+      "status": 200,
+      "ms": 17,
+      "contentType": "application/rss+xml; charset=utf-8"
+    },
+    {
+      "path": "/m/gpt-6-3-astra/opengraph-image",
+      "status": 200,
+      "ms": 903,
+      "contentType": "image/png"
+    }
+  ],
+  "sitemapUrls": [
+    "/",
+    "/compare",
+    "/changelog",
+    "/benchmarks",
+    "/c/anthropic",
+    "/c/openai",
+    "/c/google",
+    "/c/xai",
+    "/c/meta",
+    "/c/deepseek",
+    "/c/mistral",
+    "/c/alibaba-qwen",
+    "/c/cohere",
+    "/c/moonshot",
+    "/c/qwen",
+    "/c/z-ai",
+    "/c/minimax",
+    "/c/perplexity",
+    "/c/microsoft",
+    "/m/gpt-6-3-astra",
+    "/m/gemini-nano-banana-3",
+    "/m/qwen4-35b-a3b",
+    "/m/muse-ember",
+    "/m/gpt-6-2-astra",
+    "/m/gemini-4-carbon",
+    "/m/claude-mythos-5-2",
+    "/m/claude-haiku-5-5",
+    "/m/gpt-6-2-sol",
+    "/m/gemini-4-neon",
+    "/m/deepseek-v4-1-flash",
+    "/m/gemini-3-1-flash-lite",
+    "/m/gemini-3-5-flash-lite",
+    "/m/gemini-3-8-flash",
+    "/m/gemini-4-argon",
+    "/m/qwen4-max",
+    "/m/gemini-nano-banana-2-1",
+    "/m/gpt-live-1",
+    "/m/gpt-6-luna",
+    "/m/gpt-6-1-terra",
+    "/m/gpt-6-astra",
+    "/m/gemini-omni-1-1-flash",
+    "/m/gemma-4",
+    "/m/claude-sonnet-5-5",
+    "/m/claude-opus-5-5",
+    "/m/grok-4-7",
+    "/m/muse-wonder-1-0",
+    "/m/muse-spark-open",
+    "/m/claude-fable-5-2",
+    "/m/deepseek-v4-pro",
+    "/m/mistral-large-4",
+    "/m/kimi-k3-1-pro",
+    "/m/glm-5-3",
+    "/m/minimax-m3",
+    "/m/mai-thinking-1",
+    "/m/gemini-4-hydrogen",
+    "/m/pixtral-large-2502",
+    "/m/gpt-6-2-astra-pro",
+    "/m/gpt-6-2-sol-pro",
+    "/m/gemini-omni-1-2-flash",
+    "/m/claude-mythos-5",
+    "/m/claude-mythos-5-1",
+    "/m/deepseek-v4-1-flash-1017",
+    "/m/mistral-large-4-0",
+    "/m/qwen3-8-max-prime",
+    "/m/command-a-plus",
+    "/m/qwen3-8-omni-flash",
+    "/m/qwen3-8-max-0902",
+    "/m/deepseek-v4-flash-vision-exp",
+    "/m/deepseek-v4-pro-0813",
+    "/m/grok-4-6",
+    "/m/deepseek-v4-flash-0731",
+    "/m/grok-4-5",
+    "/m/grok-4-3",
+    "/m/mistral-medium-3-5",
+    "/m/grok-4-20-multi-agent",
+    "/m/mistral-small-2603",
+    "/m/ministral-14b-2512",
+    "/m/sonar-pro-search",
+    "/m/claude-opus-4",
+    "/m/claude-sonnet-4",
+    "/m/llama-guard-4-12b",
+    "/m/qwen3-235b",
+    "/m/gemini-2-5-flash",
+    "/m/o3",
+    "/m/gpt-4-1",
+    "/m/gpt-4-1-mini",
+    "/m/llama-4-scout",
+    "/m/llama-4-maverick",
+    "/m/gemini-2-5-pro",
+    "/m/mistral-small-3-1",
+    "/m/command-a",
+    "/m/sonar-reasoning-pro",
+    "/m/sonar-deep-research",
+    "/m/grok-3",
+    "/m/sonar",
+    "/m/sonar-pro",
+    "/m/deepseek-r1",
+    "/m/deepseek-v3",
+    "/m/command-r7b-12-2024",
+    "/m/llama-3-3-70b-instruct",
+    "/m/qwen-2-5-coder-32b",
+    "/m/llama-3-2-3b-instruct",
+    "/m/command-r-08-2024",
+    "/m/command-r-plus-08-2024",
+    "/use/coding-agents",
+    "/use/cheapest-high-volume",
+    "/use/run-it-yourself",
+    "/use/long-context"
+  ],
+  "sitemapMissingOrBroken": [],
+  "internalLinksBroken": [],
+  "apiChecks": {
+    "etag": "\"0e04d254d7bd5dcb\"",
+    "status304": 304,
+    "cacheControl": "public, s-maxage=3600, stale-while-revalidate=86400",
+    "invalidQueryStatus": 400,
+    "invalidQueryBody": "{\"error\":{\"code\":\"invalid_query\",\"message\":\"Invalid or unsupported query parameters.\"}}",
+    "aaFieldLeakApi": false,
+    "aaFieldLeakDataJson": false,
+    "rateLimitFirst429AtRequestNumber": 61,
+    "rateLimit429Count": 2
+  },
+  "securityHeaders": {
+    "csp": null,
+    "cspReportOnly": "default-src 'self'; script-src 'self' 'nonce-MzAxMDUxNTItMWU2ZS00M2ZjLWFiZTktNzhlY2YzMjExZTA4' 'strict-dynamic' https://va.vercel-scripts.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https://va.vercel-scripts.com https://vitals.vercel-insights.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    "hsts": "max-age=31536000; includeSubDomains",
+    "xContentTypeOptions": "nosniff",
+    "referrerPolicy": "strict-origin-when-cross-origin",
+    "permissionsPolicy": "camera=(), microphone=(), geolocation=(), payment=()",
+    "coop": "same-origin"
+  },
+  "seoChecks": [
+    {
+      "path": "/",
+      "title": "checkModels — AI Model Directory",
+      "metaDesc": "Fast, minimal public directory to compare AI models by pricing, context, capabilities, and verified benchmarks.",
+      "canonical": null,
+      "ogTitle": null,
+      "hasJsonLd": false
+    },
+    {
+      "path": "/?view=list",
+      "title": "checkModels — AI Model Directory",
+      "metaDesc": "Fast, minimal public directory to compare AI models by pricing, context, capabilities, and verified benchmarks.",
+      "canonical": null,
+      "ogTitle": null,
+      "hasJsonLd": false
+    },
+    {
+      "path": "/?view=explore",
+      "title": "checkModels — AI Model Directory",
+      "metaDesc": "Fast, minimal public directory to compare AI models by pricing, context, capabilities, and verified benchmarks.",
+      "canonical": null,
+      "ogTitle": null,
+      "hasJsonLd": false
+    },
+    {
+      "path": "/benchmarks",
+      "title": "Benchmarks Explained | checkModels",
+      "metaDesc": "Plain-English guide to AI model benchmarks, who runs them, and how lab-reported scores differ from independent evaluations.",
+      "canonical": null,
+      "ogTitle": null,
+      "hasJsonLd": false
+    },
+    {
+      "path": "/changelog",
+      "title": "Changelog — Launches, Price Changes &amp; Deprecations | checkModels",
+      "metaDesc": "Chronological log of AI model releases, API price changes, and deprecations tracked by checkModels.",
+      "canonical": null,
+      "ogTitle": null,
+      "hasJsonLd": false
+    },
+    {
+      "path": "/compare",
+      "title": "Compare AI Models Side by Side | checkModels",
+      "metaDesc": "Compare up to three AI models side by side across pricing, 3:1 blended cost, context window, modalities, and open-weights access.",
+      "canonical": null,
+      "ogTitle": null,
+      "hasJsonLd": false
+    }
+  ],
+  "nonExistentModel": {
+    "status": 404,
+    "hasNextError": false,
+    "hasNotFoundCopy": true
+  },
+  "companyPagesSummary": {
+    "total": 15,
+    "ok": 15,
+    "non200": []
+  },
+  "modelPagesSummary": {
+    "total": 85,
+    "ok": 85,
+    "non200": []
+  }
+}

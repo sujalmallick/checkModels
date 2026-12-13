@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
 import { formatPrice, formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -9,7 +10,6 @@ interface OrbitViewProps {
   models: ModelItem[];
   onSelectModel: (slug: string) => void;
   onSwitchToList: () => void;
-  onSwitchToExplore: () => void;
 }
 
 interface SpringState {
@@ -88,12 +88,7 @@ function getReducedMotionServerSnapshot() {
   return false;
 }
 
-export function OrbitView({
-  models,
-  onSelectModel,
-  onSwitchToList,
-  onSwitchToExplore,
-}: OrbitViewProps) {
+export function OrbitView({ models, onSelectModel, onSwitchToList }: OrbitViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [layoutMode, setLayoutMode] = useState<"orbit" | "grid">("orbit");
@@ -447,18 +442,17 @@ export function OrbitView({
           <button
             type="button"
             onClick={onSwitchToList}
-            className="inline-flex h-10 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/85 px-4 text-xs font-medium text-[var(--ink)] backdrop-blur-sm transition-colors hover:border-[var(--ink)] sm:text-sm"
-          >
-            Company Table
-          </button>
-          <button
-            type="button"
-            onClick={onSwitchToExplore}
             className="inline-flex h-10 items-center gap-2 rounded-full bg-[var(--ink)] px-4 text-xs font-medium text-[var(--paper)] transition-transform hover:scale-[1.02] sm:text-sm"
           >
             <span>Explore</span>
             <span aria-hidden="true">→</span>
           </button>
+          <Link
+            href="/compare"
+            className="inline-flex h-10 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/85 px-4 text-xs font-medium text-[var(--ink)] backdrop-blur-sm transition-colors hover:border-[var(--ink)] sm:text-sm"
+          >
+            Compare
+          </Link>
         </div>
       </div>
 

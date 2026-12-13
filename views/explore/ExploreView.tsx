@@ -35,6 +35,7 @@ interface ExploreViewProps {
   initialPoints?: ChartPoint[];
   isLoading?: boolean;
   errorMessage?: string | null;
+  onBackToList?: () => void;
 }
 
 export function ExploreView({
@@ -45,6 +46,7 @@ export function ExploreView({
   initialPoints,
   isLoading = false,
   errorMessage = null,
+  onBackToList,
 }: ExploreViewProps) {
   const allPoints = useMemo(() => {
     if (initialPoints) return initialPoints;
@@ -171,6 +173,15 @@ export function ExploreView({
       {/* Header & Controls */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
+          {onBackToList && (
+            <button
+              type="button"
+              onClick={onBackToList}
+              className="mb-2 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+            >
+              &larr; Back to Model list
+            </button>
+          )}
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ink)]">
             Explore Models
           </h1>
