@@ -3,24 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminAnalyticsBar } from "@/components/admin/AdminAnalyticsBar";
-import { StagedRowDiff } from "@/components/admin/StagedRowDiff";
+import { StagedChangeCard, type StagedCardRow } from "@/components/admin/StagedChangeCard";
 import { Logo } from "@/components/Logo";
-import type { AdminAnalytics, LiveModelSnapshot } from "@/lib/db/staging-review";
+import type { AdminAnalytics } from "@/lib/db/staging-review";
 
 type StagingState = "pending" | "approved" | "rejected" | "all";
 type EntityFilter = "all" | "model" | "price" | "score";
 
-interface StagedRow {
-  id: number;
-  entity: string;
-  entityId: number | null;
-  state: "pending" | "approved" | "rejected";
-  confidence: string | null;
-  payload: Record<string, unknown>;
-  createdAt: string;
-  live?: LiveModelSnapshot | null;
-  isNoChange?: boolean;
-}
+type StagedRow = StagedCardRow;
 
 interface AuditEntry {
   id: number;
@@ -31,8 +21,6 @@ interface AuditEntry {
   details: Record<string, unknown> | null;
   createdAt: string;
 }
-
-const KIND_OPTIONS = ["chat", "reasoning", "safety", "image", "voice", "search"] as const;
 
 export function AdminReviewClient({ userLogin }: { userLogin: string }) {
   const [stateFilter, setStateFilter] = useState<StagingState>("pending");
@@ -45,6 +33,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [batchBusy, setBatchBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [confirmBatch, setConfirmBatch] = useState<"approve" | "reject" | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -225,6 +214,35 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
     window.location.reload();
   };
 
+  const handleSyncNow = async () => {
+    setSyncBusy(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/admin/sync", { method: "POST" });
+      const json = (await res.json()) as {
+        result?: {
+          stagedModels: number;
+          stagedPrices: number;
+          stagedScores: number;
+          aaMatched: number;
+        };
+        error?: string;
+      };
+      if (!res.ok || !json.result) {
+        throw new Error(json.error ?? `Sync failed (${res.status})`);
+      }
+      const r = json.result;
+      setToast(
+        `Synced: +${r.stagedModels} models, +${r.stagedPrices} prices, +${r.stagedScores} AA scores (${r.aaMatched} AA matched)`,
+      );
+      await loadData(stateFilter);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not run live sync.");
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[var(--paper)] text-[var(--ink)]">
       <header className="sticky top-0 z-20 border-b border-[var(--line)] bg-[var(--paper)]/95 backdrop-blur-sm">
@@ -242,8 +260,16 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
             </span>
             <button
               type="button"
+              disabled={syncBusy}
+              onClick={handleSyncNow}
+              className="touch-target-44 rounded-full bg-[var(--ink)] px-3 py-1.5 font-medium text-[var(--paper)] transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {syncBusy ? "Syncing…" : "Sync live APIs"}
+            </button>
+            <button
+              type="button"
               onClick={handleSignOut}
-              className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+              className="touch-target-44 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
             >
               Sign out
             </button>
@@ -423,158 +449,20 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
           </div>
         ) : (
           <div className="space-y-3">
-            {filteredRows.map((row) => {
-              const p = row.payload ?? {};
-              const slug = String(p.slug ?? "—");
-              const name = String(p.name ?? slug);
-              const publisher = String(p.sourcePublisher ?? "Unknown");
-              const sourceUrl = typeof p.sourceUrl === "string" ? p.sourceUrl : null;
-              const isAa =
-                publisher.toLowerCase().includes("artificial analysis") || Boolean(p.aaScores);
-              const isBusy = busyId === row.id;
-
-              return (
-                <article
-                  key={row.id}
-                  className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5"
-                >
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--mute)]">
-                        {row.state === "pending" && (
-                          <input
-                            type="checkbox"
-                            aria-label={`Select #${row.id} ${name}`}
-                            checked={selectedIds.includes(row.id)}
-                            onChange={() => toggleSelect(row.id)}
-                            className="h-3.5 w-3.5 accent-[var(--ink)]"
-                          />
-                        )}
-                        <span className="font-mono">#{row.id}</span>
-                        <span aria-hidden="true">&middot;</span>
-                        <span className="capitalize">{row.entity}</span>
-                        <span aria-hidden="true">&middot;</span>
-                        <span className="capitalize">{row.state}</span>
-                        <span aria-hidden="true">&middot;</span>
-                        <span className={row.live ? "text-emerald-300" : "text-sky-300"}>
-                          {row.live
-                            ? row.live.status === "legacy"
-                              ? "On site (legacy)"
-                              : "Live on site"
-                            : "New (not on site yet)"}
-                        </span>
-                        {row.isNoChange && (
-                          <>
-                            <span aria-hidden="true">&middot;</span>
-                            <span className="text-amber-300">No change</span>
-                          </>
-                        )}
-                        {isAa && (
-                          <>
-                            <span aria-hidden="true">&middot;</span>
-                            <span className="text-amber-200">
-                              Confirm AA license terms before publishing
-                            </span>
-                          </>
-                        )}
-                      </div>
-                      <h2 className="font-display mt-2 text-lg font-semibold tracking-tight">
-                        {name}{" "}
-                        <span className="font-mono text-xs font-normal text-[var(--mute)]">
-                          ({slug})
-                        </span>
-                      </h2>
-                      <p className="mt-1 text-xs text-[var(--mute)]">
-                        Source: {publisher}
-                        {sourceUrl && (
-                          <>
-                            {" · "}
-                            <a
-                              href={sourceUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="underline underline-offset-2 hover:text-[var(--ink)]"
-                            >
-                              link
-                            </a>
-                          </>
-                        )}
-                        {row.confidence ? ` · confidence: ${row.confidence}` : ""}
-                        {row.live && (
-                          <>
-                            {" · "}
-                            <Link
-                              href={`/m/${row.live.slug}`}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
-                            >
-                              View on site ↗
-                            </Link>
-                          </>
-                        )}
-                      </p>
-                    </div>
-
-                    {row.state === "pending" && (
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        {row.entity === "model" && (
-                          <>
-                            <select
-                              aria-label={`Kind for ${name}`}
-                              value={kindById[row.id] ?? ""}
-                              onChange={(e) =>
-                                setKindById((prev) => ({ ...prev, [row.id]: e.target.value }))
-                              }
-                              className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 text-[var(--ink)]"
-                            >
-                              <option value="">Kind (optional)</option>
-                              {KIND_OPTIONS.map((k) => (
-                                <option key={k} value={k}>
-                                  {k}
-                                </option>
-                              ))}
-                            </select>
-                            <input
-                              type="text"
-                              aria-label={`Tier for ${name}`}
-                              placeholder="Tier (e.g. Reviewed)"
-                              value={tierById[row.id] ?? ""}
-                              onChange={(e) =>
-                                setTierById((prev) => ({ ...prev, [row.id]: e.target.value }))
-                              }
-                              className="w-36 rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 text-[var(--ink)] placeholder:text-[var(--mute)]"
-                            />
-                          </>
-                        )}
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleAction(row, "approve")}
-                          className="rounded-full bg-[var(--ink)] px-4 py-1.5 font-medium text-[var(--paper)] transition-opacity hover:opacity-90 disabled:opacity-50"
-                        >
-                          {isBusy ? "Working…" : "Approve"}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleAction(row, "reject")}
-                          className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-4 py-1.5 font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] disabled:opacity-50"
-                        >
-                          Reject
-                        </button>
-                      </div>
-                    )}
-                  </div>
-
-                  <StagedRowDiff
-                    entity={row.entity}
-                    payload={p}
-                    live={row.live ?? null}
-                  />
-                </article>
-              );
-            })}
+            {filteredRows.map((row) => (
+              <StagedChangeCard
+                key={row.id}
+                row={row}
+                selected={selectedIds.includes(row.id)}
+                isBusy={busyId === row.id}
+                kind={kindById[row.id] ?? ""}
+                tier={tierById[row.id] ?? ""}
+                onToggleSelect={toggleSelect}
+                onKindChange={(id, kind) => setKindById((prev) => ({ ...prev, [id]: kind }))}
+                onTierChange={(id, tier) => setTierById((prev) => ({ ...prev, [id]: tier }))}
+                onAction={(r, action) => void handleAction(r, action)}
+              />
+            ))}
           </div>
         )}
 
