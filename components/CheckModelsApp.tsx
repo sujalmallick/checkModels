@@ -251,7 +251,6 @@ export function CheckModelsApp({
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setGithubToast("Opening GitHub — star checkModels if it helps!")}
-              aria-label={`View checkModels on GitHub (${githubStars ?? 0} stars)`}
               data-testid="header-github-link"
               className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:px-3 sm:py-1.5 sm:text-xs"
             >
@@ -265,9 +264,11 @@ export function CheckModelsApp({
               >
                 <path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z" />
               </svg>
+              <span className="sr-only">View checkModels on GitHub (</span>
               <span className="font-mono tabular-nums" data-testid="header-github-stars">
                 {formatStarCount(githubStars ?? 0)}
               </span>
+              <span className="sr-only"> stars)</span>
             </a>
           </div>
         </div>

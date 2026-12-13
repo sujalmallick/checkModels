@@ -49,6 +49,7 @@ export function ListView({
 
   return (
     <div className="mx-auto w-full max-w-5xl px-3 pb-24 pt-5 sm:px-6 sm:pt-6">
+      <h1 className="sr-only">AI Model List</h1>
       {(onBackToOrbit || onOpenAnalytics) && (
         <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
           {onBackToOrbit ? (
