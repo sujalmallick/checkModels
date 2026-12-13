@@ -1,5 +1,6 @@
 import { unstable_cache } from "next/cache";
 import { asc, desc, eq, isNull } from "drizzle-orm";
+import { getCompanyPalette } from "@/lib/brand";
 import { COMPANIES, MODELS } from "@/lib/data/models";
 import type { CompanyItem, CompanySlug, ModelItem } from "@/lib/data/types";
 import { createDbClient } from "@/lib/db";
@@ -35,15 +36,16 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
     const result = rows.map((row) => {
       const slug = row.slug as CompanySlug;
       const meta = FALLBACK_COMPANY_META.get(slug);
+      const palette = getCompanyPalette(slug);
       return {
         slug,
         name: row.name,
         website: row.website ?? meta?.website ?? "https://checkmodels.dev",
         blurb: row.blurb ?? meta?.blurb ?? "",
         guide: meta?.guide ?? "",
-        accentColor: meta?.accentColor ?? "#141414",
-        surfaceBg: meta?.surfaceBg ?? "#f4f1ea",
-        surfaceInk: meta?.surfaceInk ?? "#141414",
+        accentColor: palette.accent,
+        surfaceBg: palette.cardBg,
+        surfaceInk: palette.cardInk,
         sortOrder: row.sortOrder,
       };
     });
@@ -133,6 +135,7 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
       const comp = companyById.get(row.companyId);
       const compSlug = (comp?.slug ?? "openai") as CompanySlug;
       const compMeta = FALLBACK_COMPANY_META.get(compSlug);
+      const palette = getCompanyPalette(compSlug);
       const modelMeta = FALLBACK_MODEL_META.get(row.slug);
       const price = priceByModelId.get(row.id);
       const modelScores = scoresByModelId.get(row.id) ?? [];
@@ -167,9 +170,9 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
           ? price.effectiveFrom.toISOString().slice(0, 10)
           : (modelMeta?.priceCheckedAt ?? "—"),
         providerDocsUrl: modelMeta?.providerDocsUrl ?? comp?.website ?? "https://checkmodels.dev",
-        cardBg: modelMeta?.cardBg ?? compMeta?.surfaceBg ?? "#f4f1ea",
-        cardSpine: modelMeta?.cardSpine ?? compMeta?.accentColor ?? "#141414",
-        cardInk: modelMeta?.cardInk ?? compMeta?.surfaceInk ?? "#141414",
+        cardBg: palette.cardBg,
+        cardSpine: palette.cardSpine,
+        cardInk: palette.cardInk,
         baseTiltDeg: modelMeta?.baseTiltDeg ?? 0,
         scores: modelScores,
       };

@@ -422,6 +422,14 @@ export function normalizeSeedDataset(raw: unknown): SeedDataset {
   const asOf = obj.asOf ?? new Date().toISOString().slice(0, 10);
   const staticDataset = buildDatasetFromStaticCatalog();
   const benchmarkMap = new Map(staticDataset.benchmarks.map((b) => [b.slug, b]));
+  benchmarkMap.set("aa-intelligence-index", {
+    slug: "aa-intelligence-index",
+    name: "Artificial Analysis Intelligence Index",
+    publisher: "Artificial Analysis",
+    kind: "independent",
+    url: "https://artificialanalysis.ai/",
+    description: "Composite intelligence index published by Artificial Analysis.",
+  });
   benchmarkMap.set("seed-reported-notes", {
     slug: "seed-reported-notes",
     name: "Reported Benchmarks",

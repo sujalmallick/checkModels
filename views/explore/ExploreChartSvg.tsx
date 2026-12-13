@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { select } from "d3-selection";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
+import { getCompanyPalette } from "@/lib/brand";
 import type { ChartPoint } from "@/lib/data/explore-fixture";
 import type { CompanySlug } from "@/lib/data/types";
 import {
@@ -26,11 +27,20 @@ export const COMPANY_COLORS: Record<CompanySlug, string> = {
   deepseek: "#4D6BFE",
   meta: "#0082FB",
   mistral: "#FA500F",
-  xai: "#1F2228",
+  xai: "#9B978E",
   cohere: "#39594D",
   qwen: "#6950EF",
+  "alibaba-qwen": "#7B61FF",
   perplexity: "#1FB8CD",
+  moonshot: "#38BDF8",
+  "z-ai": "#EC4899",
+  minimax: "#F59E0B",
+  microsoft: "#00A4EF",
 };
+
+function getCompanyDotColor(slug: string): string {
+  return COMPANY_COLORS[slug] ?? getCompanyPalette(slug).accent;
+}
 
 type MarkerShape = "circle" | "square" | "diamond" | "triangle";
 
@@ -288,7 +298,7 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
           const isSearchMatch = searchHighlightSlugs.has(item.point.slug);
           const dimmed =
             fadeNonFrontier && showFrontier && lens === "value" && !isFrontier && !isPinned;
-          const color = COMPANY_COLORS[item.point.companySlug] ?? "#141414";
+          const color = getCompanyDotColor(item.point.companySlug);
           const shape = COMPANY_SHAPES[item.point.companySlug] ?? "circle";
           const radius = isPinned ? 7.5 : isFrontier ? 6.5 : 5.5;
 

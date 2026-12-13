@@ -222,7 +222,7 @@ export function CheckModelsApp({
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--paper)]/90 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
-          {/* Left: checkModels Logo & subtle count */}
+          {/* Left: checkModels Logo */}
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <button
               type="button"
@@ -231,11 +231,6 @@ export function CheckModelsApp({
             >
               <Logo />
             </button>
-            <span className="hidden border-l border-[var(--line)] pl-4 text-xs text-[var(--mute)] xl:inline-block">
-              {filteredModels.length === models.length
-                ? `${models.length} models · ${companies.length} labs`
-                : `${filteredModels.length} of ${models.length} models`}
-            </span>
           </div>
 
           {/* Center: Search */}
