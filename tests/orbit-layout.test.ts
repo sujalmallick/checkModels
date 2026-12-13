@@ -18,7 +18,7 @@ describe("computeOrbitLayout", () => {
     for (const vp of VIEWPORTS) {
       const m = computeOrbitLayout(vp.w, vp.h);
       expect(m.cardWidth).toBeGreaterThanOrEqual(80);
-      expect(m.cardHeight).toBeCloseTo(m.cardWidth * 1.32, 2);
+      expect(m.cardHeight).toBeCloseTo(m.cardWidth * 1.45, 2);
       expect(m.ringRx).toBeGreaterThan(0);
       expect(m.ringRy).toBeGreaterThan(0);
       expect(m.ringCx).toBe(vp.w / 2);
@@ -35,6 +35,6 @@ describe("computeOrbitLayout", () => {
   it("keeps original mobile card sizing on portrait screens", () => {
     const m = computeOrbitLayout(360, 636);
     expect(m.isPortrait).toBe(true);
-    expect(m.cardWidth).toBe(108);
+    expect(m.cardWidth).toBeCloseTo(97.2, 2);
   });
 });

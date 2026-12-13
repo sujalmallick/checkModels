@@ -35,9 +35,9 @@ export function computeOrbitLayout(width: number, height: number): OrbitLayoutMe
 
   const narrow = safeW < 760;
   const cardWidth = narrow
-    ? Math.min(safeW * 0.3, 140)
-    : Math.min(Math.max(safeW * 0.128, 130), 210);
-  const cardHeight = cardWidth * 1.32;
+    ? Math.min(safeW * 0.27, 120)
+    : Math.min(Math.max(safeW * 0.122, 126), 196);
+  const cardHeight = cardWidth * 1.45;
 
   const padBottom = isCompactLandscape ? 46 : 56;
   const ringCx = safeW / 2;

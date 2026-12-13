@@ -743,15 +743,15 @@ export function OrbitView({
           </div>
 
           <div className="my-auto py-1 sm:py-2">
-            <p className="truncate text-[10px] uppercase tracking-wider">
+            <p className="truncate text-[9px] uppercase tracking-wider sm:text-[10px]">
               {model.companyName}
             </p>
-            <p className="font-display mt-0.5 line-clamp-2 text-[13px] font-bold leading-tight tracking-tight sm:text-lg">
+            <p className="font-display mt-0.5 line-clamp-2 text-[11px] font-bold leading-tight tracking-tight sm:text-[15px]">
               {model.name}
             </p>
           </div>
 
-          <div className="flex flex-wrap items-baseline justify-between gap-x-1 border-t border-current/15 pt-1 font-mono text-[12px] leading-tight tracking-tight sm:pt-2 sm:text-[12px]">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-1 border-t border-current/15 pt-1 font-mono text-[10px] leading-tight tracking-tight sm:pt-2 sm:text-[11px]">
             {model.inputPerMtok === null && model.outputPerMtok === null ? (
               <span className="whitespace-normal">Price not published</span>
             ) : (
@@ -759,7 +759,7 @@ export function OrbitView({
                 {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
               </span>
             )}
-            <span className="shrink-0 text-[11px]">
+            <span className="shrink-0 text-[9px] sm:text-[10px]">
               {model.openWeights ? "Open" : "API"}
             </span>
           </div>
