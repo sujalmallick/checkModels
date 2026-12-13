@@ -22,7 +22,7 @@ describe("Part A: Seed completeness & truthful public JSON", () => {
         "meta",
         "deepseek",
         "mistral",
-        "alibaba-qwen",
+        "qwen",
         "moonshot",
         "z-ai",
         "minimax",
