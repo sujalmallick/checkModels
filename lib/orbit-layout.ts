@@ -14,8 +14,6 @@ export interface OrbitLayoutMetrics {
 }
 
 const MAX_TILT_RAD = (18 * Math.PI) / 180;
-const HOVER_SCALE = 1.07;
-const BOB_PADDING_PX = 6;
 
 function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val));
@@ -51,8 +49,8 @@ export function computeOrbitLayout(width: number, height: number): OrbitLayoutMe
 
   const cosT = Math.cos(MAX_TILT_RAD);
   const sinT = Math.sin(MAX_TILT_RAD);
-  const rotHalfW = ((cardWidth * cosT + cardHeight * sinT) / 2) * HOVER_SCALE + BOB_PADDING_PX;
-  const rotHalfH = ((cardHeight * cosT + cardWidth * sinT) / 2) * HOVER_SCALE + BOB_PADDING_PX;
+  const rotHalfW = (cardWidth * cosT + cardHeight * sinT) / 2;
+  const rotHalfH = (cardHeight * cosT + cardWidth * sinT) / 2;
 
   const padTop = 6;
   const padBottom = isCompactLandscape ? 46 : 56;
@@ -60,8 +58,8 @@ export function computeOrbitLayout(width: number, height: number): OrbitLayoutMe
 
   const ringCx = safeW / 2;
   const ringCy = padTop + availH / 2;
-  const ringRx = Math.max(16, safeW / 2 - rotHalfW - 4);
-  const ringRy = Math.max(16, availH / 2 - rotHalfH - 4);
+  const ringRx = Math.max(16, safeW / 2 - rotHalfW - 1);
+  const ringRy = Math.max(16, availH / 2 - rotHalfH - 1);
 
   const gridCols = safeW < 760 ? 3 : 6;
   const gridRows = Math.ceil(12 / gridCols);
