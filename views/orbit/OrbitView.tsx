@@ -672,8 +672,14 @@ export function OrbitView({
               type="button"
               onClick={shuffleRing}
               title="Click to shuffle model orbit"
-              className="pointer-events-auto relative mx-1 inline-flex h-[0.78em] w-[0.64em] -rotate-9 items-center justify-center rounded-[5px] border border-[var(--line)] align-middle shadow-sm transition-transform hover:scale-110"
-              style={{ backgroundColor: miniModel.cardBg, color: miniModel.cardInk }}
+              aria-label={`Shuffle model orbit (${miniModel.companyName})`}
+              className="pointer-events-auto relative mx-1 inline-flex items-center justify-center align-middle text-[var(--ink)] transition-transform hover:scale-110 sm:h-[0.78em] sm:w-[0.64em] sm:-rotate-9 sm:rounded-[5px] sm:border sm:border-[var(--line)] sm:bg-[var(--mini-bg)] sm:text-[var(--mini-ink)] sm:shadow-sm"
+              style={
+                {
+                  "--mini-bg": miniModel.cardBg,
+                  "--mini-ink": miniModel.cardInk,
+                } as React.CSSProperties
+              }
             >
               <CompanyLogo slug={miniModel.companySlug} size={18} />
             </button>
