@@ -57,7 +57,21 @@ export async function handlePublicModelsRequest(
     });
   }
 
-  const [models, companies] = await Promise.all([getModels(), getCompanies()]);
+  let models;
+  let companies;
+  try {
+    [models, companies] = await Promise.all([getModels(), getCompanies()]);
+  } catch {
+    return apiError(
+      503,
+      "service_unavailable",
+      "Database temporarily unavailable. Please retry shortly.",
+      {
+        ...rateHeaders,
+        "Retry-After": "30",
+      },
+    );
+  }
   const payload = buildPublicModelsPayload({
     company: rawQuery?.company ?? null,
     openWeightsOnly: rawQuery?.open_weights === "true",

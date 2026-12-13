@@ -13,6 +13,13 @@ const FALLBACK_MODEL_META = new Map(MODELS.map((m) => [m.slug, m]));
 let lastGoodCompanies: CompanyItem[] | null = null;
 let lastGoodModels: ModelItem[] | null = null;
 
+export class DatabaseUnavailableError extends Error {
+  constructor(message = "Database is temporarily unavailable.") {
+    super(message);
+    this.name = "DatabaseUnavailableError";
+  }
+}
+
 function hasDatabaseConfigured(): boolean {
   const url = process.env.DATABASE_URL;
   return Boolean(url && !url.includes("replace-with"));
@@ -27,10 +34,8 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
   try {
     const rows = await db.select().from(companies).orderBy(asc(companies.sortOrder));
     if (rows.length === 0) {
-      console.error(
-        "[repository] DATABASE_URL is configured but companies table is empty; serving fallback.",
-      );
-      return lastGoodCompanies ?? COMPANIES;
+      if (lastGoodCompanies) return lastGoodCompanies;
+      throw new DatabaseUnavailableError("Companies table is empty.");
     }
 
     const result = rows.map((row) => {
@@ -53,10 +58,11 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
     return result;
   } catch (err) {
     console.error(
-      "[repository] fetchCompaniesFromDb failed while DATABASE_URL is configured; serving last good cache or fallback:",
+      "[repository] fetchCompaniesFromDb failed while DATABASE_URL is configured:",
       err instanceof Error ? err.message : err,
     );
-    return lastGoodCompanies ?? COMPANIES;
+    if (lastGoodCompanies) return lastGoodCompanies;
+    throw new DatabaseUnavailableError();
   } finally {
     await client.end();
   }
@@ -71,10 +77,8 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
   try {
     const modelRows = await db.select().from(models).orderBy(desc(models.releasedAt));
     if (modelRows.length === 0) {
-      console.error(
-        "[repository] DATABASE_URL is configured but models table is empty; serving fallback.",
-      );
-      return lastGoodModels ?? MODELS;
+      if (lastGoodModels) return lastGoodModels;
+      throw new DatabaseUnavailableError("Models table is empty.");
     }
 
     const companyRows = await db.select().from(companies);
@@ -188,10 +192,11 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
     return result;
   } catch (err) {
     console.error(
-      "[repository] fetchModelsFromDb failed while DATABASE_URL is configured; serving last good cache or fallback:",
+      "[repository] fetchModelsFromDb failed while DATABASE_URL is configured:",
       err instanceof Error ? err.message : err,
     );
-    return lastGoodModels ?? MODELS;
+    if (lastGoodModels) return lastGoodModels;
+    throw new DatabaseUnavailableError();
   } finally {
     await client.end();
   }
