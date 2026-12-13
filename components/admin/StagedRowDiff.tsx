@@ -147,11 +147,13 @@ export function StagedRowDiff({ entity, payload, live }: StagedRowDiffProps) {
 
             {aa && (
               <tr>
-                <td className="px-3 py-2 font-sans text-[var(--mute)]">AA Scores</td>
+                <td className="px-3 py-2 font-sans text-[var(--mute)]">AA Metrics</td>
                 <td className="px-3 py-2 text-[var(--mute)]">Staged only</td>
                 <td className="px-3 py-2 text-[var(--ink)]">
                   II: {String(aa.intelligenceIndex ?? "—")} · Coding:{" "}
-                  {String(aa.codingIndex ?? "—")} · Agentic: {String(aa.agenticIndex ?? "—")}
+                  {String(aa.codingIndex ?? "—")} · Agentic: {String(aa.agenticIndex ?? "—")} ·
+                  Speed: {aa.outputTokensPerSec != null ? `${String(aa.outputTokensPerSec)} tok/s` : "—"} ·
+                  TTFT: {aa.ttftSeconds != null ? `${String(aa.ttftSeconds)}s` : "—"}
                 </td>
               </tr>
             )}

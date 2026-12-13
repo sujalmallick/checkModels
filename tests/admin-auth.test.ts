@@ -14,6 +14,7 @@ import {
   AdminBatchActionSchema,
   POST as postStagingBatch,
 } from "@/app/api/admin/staging/batch/route";
+import { POST as postAdminSync } from "@/app/api/admin/sync/route";
 
 const TEST_SECRET = "a".repeat(48);
 const ADMIN_ID = "12345678";
@@ -100,6 +101,12 @@ describe("Admin auth & security hardening", () => {
       { params: Promise.resolve({ id: "1" }) },
     );
     expect(postRes.status).toBe(401);
+
+    const syncRes = await postAdminSync(
+      new Request("http://localhost:3000/api/admin/sync", { method: "POST" }),
+    );
+    expect(syncRes.status).toBe(401);
+    expect(syncRes.headers.get("Cache-Control")).toBe("no-store");
   });
 
   it("validates review action payload strictly with Zod", () => {

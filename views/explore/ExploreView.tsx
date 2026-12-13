@@ -65,7 +65,7 @@ export function ExploreView({
         intelligenceIndexName: m.intelligenceIndexName ?? "Not measured",
         intelligenceIndexVersion: m.intelligenceIndexVersion ?? "—",
         highestEffortVariant: m.intelligenceIndexVariant ?? "—",
-        speedTokensPerSec: null,
+        speedTokensPerSec: m.speedTokensPerSec ?? null,
         contextTokens: m.contextTokens,
         benchmarkCostUsd: null,
         openWeights: m.openWeights,

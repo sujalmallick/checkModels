@@ -418,12 +418,14 @@ export async function approveStagedChange(params: {
 
       if (targetModelId && payload.aaScores && typeof payload.aaScores === "object") {
         const aa = payload.aaScores as Record<string, unknown>;
-        const pairs: Array<[string, string, unknown]> = [
-          ["aa-intelligence-index", "Artificial Analysis Intelligence Index", aa.intelligenceIndex],
-          ["aa-coding-index", "Artificial Analysis Coding Index", aa.codingIndex],
-          ["aa-agentic-index", "Artificial Analysis Agentic Index", aa.agenticIndex],
+        const pairs: Array<[string, string, unknown, string]> = [
+          ["aa-intelligence-index", "Artificial Analysis Intelligence Index", aa.intelligenceIndex, "index"],
+          ["aa-coding-index", "Artificial Analysis Coding Index", aa.codingIndex, "index"],
+          ["aa-agentic-index", "Artificial Analysis Agentic Index", aa.agenticIndex, "index"],
+          ["aa-output-speed", "Artificial Analysis Output Speed", aa.outputTokensPerSec, "tok/s"],
+          ["aa-ttft", "Artificial Analysis Time to First Token", aa.ttftSeconds, "s"],
         ];
-        for (const [bSlug, bName, val] of pairs) {
+        for (const [bSlug, bName, val, unit] of pairs) {
           if (typeof val !== "number") continue;
           let [bench] = await tx
             .select({ id: benchmarks.id })
@@ -449,7 +451,7 @@ export async function approveStagedChange(params: {
               benchmarkId: bench.id,
               valueText: String(val),
               valueNum: String(val),
-              unit: "index",
+              unit,
               isPreferred: true,
               measuredAt: aa.measuredAt ? new Date(String(aa.measuredAt)) : now,
               sourceId,

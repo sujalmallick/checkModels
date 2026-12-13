@@ -45,6 +45,10 @@ describe("live-sync payload validation", () => {
             artificial_analysis_intelligence_index: 67,
             artificial_analysis_coding_index: 71,
           },
+          performance_v3: {
+            mean_output_tokens_per_second: 112.4,
+            mean_time_to_first_token_seconds: 0.42,
+          },
           extra_metric: 42,
         },
         { id: 123, name: null },
@@ -54,6 +58,8 @@ describe("live-sync payload validation", () => {
     expect(parsed.version).toBe("v3.1");
     expect(parsed.models).toHaveLength(1);
     expect(parsed.models[0]?.slug).toBe("claude-4-sonnet");
+    expect(parsed.models[0]?.performance_v3?.mean_output_tokens_per_second).toBe(112.4);
+    expect(parsed.models[0]?.performance_v3?.mean_time_to_first_token_seconds).toBe(0.42);
   });
 
   it("rejects unauthorized requests to /api/cron/sync with 401", async () => {

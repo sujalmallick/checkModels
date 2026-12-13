@@ -91,6 +91,13 @@ export const AaModelSchema = z
       })
       .passthrough()
       .optional(),
+    performance_v3: z
+      .object({
+        mean_output_tokens_per_second: z.number().finite().nonnegative().nullable().optional(),
+        mean_time_to_first_token_seconds: z.number().finite().nonnegative().nullable().optional(),
+      })
+      .passthrough()
+      .optional(),
   })
   .passthrough();
 
@@ -213,6 +220,41 @@ const TRACKED_COMPANIES: Record<
     website: "https://www.perplexity.ai",
     blurb: "Sonar search-grounded models.",
     sortOrder: 9,
+  },
+  moonshotai: {
+    slug: "moonshot",
+    name: "Moonshot",
+    website: "https://www.moonshot.ai",
+    blurb: "Kimi long-context and coding models.",
+    sortOrder: 10,
+  },
+  "z-ai": {
+    slug: "z-ai",
+    name: "Z.ai",
+    website: "https://z.ai",
+    blurb: "GLM models for reasoning, coding, and agentic tasks.",
+    sortOrder: 11,
+  },
+  minimax: {
+    slug: "minimax",
+    name: "MiniMax",
+    website: "https://www.minimaxi.com",
+    blurb: "MiniMax coding and high-efficiency models.",
+    sortOrder: 12,
+  },
+  microsoft: {
+    slug: "microsoft",
+    name: "Microsoft",
+    website: "https://azure.microsoft.com",
+    blurb: "MAI reasoning and Azure enterprise models.",
+    sortOrder: 13,
+  },
+  amazon: {
+    slug: "amazon",
+    name: "Amazon",
+    website: "https://aws.amazon.com/bedrock/",
+    blurb: "Amazon Nova and Ergo models on AWS Bedrock.",
+    sortOrder: 14,
   },
 };
 
@@ -403,17 +445,41 @@ export async function syncLiveModels(): Promise<LiveSyncResult> {
     if (!orSourceId) {
       throw new Error("No source row found in sources table; seed initial sources first.");
     }
-    const aaSourceId = (await findSourceId(db, AA_SOURCE_URL)) ?? orSourceId;
+    let aaSourceId = await findSourceId(db, AA_SOURCE_URL);
+    if (aaKey) {
+      const [exactAaSource] = await db
+        .select({ id: sources.id })
+        .from(sources)
+        .where(eq(sources.url, AA_SOURCE_URL))
+        .limit(1);
+      if (exactAaSource) {
+        aaSourceId = exactAaSource.id;
+      } else {
+        const [insertedAaSource] = await db
+          .insert(sources)
+          .values({
+            url: AA_SOURCE_URL,
+            publisher: "Artificial Analysis",
+            title: "Artificial Analysis Free Language Models API v2",
+            fetchedAt: now,
+          })
+          .returning({ id: sources.id });
+        if (insertedAaSource) aaSourceId = insertedAaSource.id;
+      }
+    }
+    aaSourceId = aaSourceId ?? orSourceId;
 
     const existingModels = await db
       .select({
         id: models.id,
         slug: models.slug,
+        name: models.name,
         contextTokens: models.contextTokens,
         maxOutputTokens: models.maxOutputTokens,
       })
       .from(models);
     const modelBySlug = new Map(existingModels.map((m) => [m.slug, m]));
+    const handledAaSlugs = new Set<string>();
 
     let stagedModels = 0;
     let stagedPrices = 0;
@@ -444,15 +510,18 @@ export async function syncLiveModels(): Promise<LiveSyncResult> {
       const aaMatch = aaBySlugMatch ?? aaByNameMatch;
       if (aaMatch) aaMatched += 1;
 
-      const aaScores = aaMatch?.evaluations
-        ? {
-            intelligenceIndex: aaMatch.evaluations.artificial_analysis_intelligence_index ?? null,
-            codingIndex: aaMatch.evaluations.artificial_analysis_coding_index ?? null,
-            agenticIndex: aaMatch.evaluations.artificial_analysis_agentic_index ?? null,
-            aaVersion,
-            measuredAt: aaMatch.release_date ?? now.toISOString(),
-          }
-        : null;
+      const aaScores =
+        aaMatch && (aaMatch.evaluations || aaMatch.performance_v3)
+          ? {
+              intelligenceIndex: aaMatch.evaluations?.artificial_analysis_intelligence_index ?? null,
+              codingIndex: aaMatch.evaluations?.artificial_analysis_coding_index ?? null,
+              agenticIndex: aaMatch.evaluations?.artificial_analysis_agentic_index ?? null,
+              outputTokensPerSec: aaMatch.performance_v3?.mean_output_tokens_per_second ?? null,
+              ttftSeconds: aaMatch.performance_v3?.mean_time_to_first_token_seconds ?? null,
+              aaVersion,
+              measuredAt: aaMatch.release_date ?? now.toISOString(),
+            }
+          : null;
 
       const existingModel = modelBySlug.get(slug) ?? null;
       const existingModelId = existingModel?.id ?? null;
@@ -558,10 +627,18 @@ export async function syncLiveModels(): Promise<LiveSyncResult> {
               sourceId: orSourceId,
             });
 
+            const deltaText =
+              currentPair?.inputPerMtok != null &&
+              currentPair.outputPerMtok != null &&
+              nextPair.inputPerMtok !== null &&
+              nextPair.outputPerMtok !== null
+                ? `: $${currentPair.inputPerMtok} / $${currentPair.outputPerMtok} → $${nextPair.inputPerMtok} / $${nextPair.outputPerMtok}`
+                : "";
+
             await db.insert(changelog).values({
               modelId: existingModelId,
               kind: "price",
-              summary: `Auto-updated pricing for ${displayName} (OpenRouter)`,
+              summary: `Auto-updated pricing for ${displayName}${deltaText} (OpenRouter)`,
               happenedAt: now,
             });
 
@@ -599,12 +676,54 @@ export async function syncLiveModels(): Promise<LiveSyncResult> {
       }
 
       if (aaScores && !(await hasPendingStagingChange(db, "score", slug))) {
+        handledAaSlugs.add(slug);
         await db.insert(stagingChanges).values({
           entity: "score",
           entityId: existingModelId,
           payload: {
             slug,
             name: displayName,
+            aaScores,
+            sourceUrl: AA_SOURCE_URL,
+            sourcePublisher: "Artificial Analysis",
+            fetchedAt: now.toISOString(),
+          },
+          sourceId: aaSourceId,
+          confidence: aaBySlugMatch ? "0.900" : "0.750",
+          state: "pending",
+        });
+        stagedScores += 1;
+      }
+    }
+
+    // Match AA metrics against existing catalog models outside the top-5 recent OpenRouter slice
+    if (aaModels.length > 0) {
+      for (const existing of existingModels) {
+        if (handledAaSlugs.has(existing.slug)) continue;
+        const aaBySlugMatch = aaBySlug.get(existing.slug);
+        const aaByNameMatch = aaByNormName.get(normalizeMatchKey(existing.name));
+        const aaMatch = aaBySlugMatch ?? aaByNameMatch;
+        if (!aaMatch || (!aaMatch.evaluations && !aaMatch.performance_v3)) continue;
+
+        aaMatched += 1;
+        if (await hasPendingStagingChange(db, "score", existing.slug)) continue;
+
+        const aaScores = {
+          intelligenceIndex: aaMatch.evaluations?.artificial_analysis_intelligence_index ?? null,
+          codingIndex: aaMatch.evaluations?.artificial_analysis_coding_index ?? null,
+          agenticIndex: aaMatch.evaluations?.artificial_analysis_agentic_index ?? null,
+          outputTokensPerSec: aaMatch.performance_v3?.mean_output_tokens_per_second ?? null,
+          ttftSeconds: aaMatch.performance_v3?.mean_time_to_first_token_seconds ?? null,
+          aaVersion,
+          measuredAt: aaMatch.release_date ?? now.toISOString(),
+        };
+
+        await db.insert(stagingChanges).values({
+          entity: "score",
+          entityId: existing.id,
+          payload: {
+            slug: existing.slug,
+            name: existing.name,
             aaScores,
             sourceUrl: AA_SOURCE_URL,
             sourcePublisher: "Artificial Analysis",
