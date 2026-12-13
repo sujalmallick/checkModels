@@ -439,17 +439,23 @@ export function normalizeSeedDataset(raw: unknown): SeedDataset {
     description: "Benchmark summary recorded in seed-models.json with named primary sources.",
   });
 
-  const companiesList = obj.companies.map((c, idx) => ({
-    slug: c.slug,
-    name: c.name,
-    website: COMPANY_WEBSITES[c.slug] ?? "https://checkmodels.dev",
-    blurb: c.blurb ?? null,
-    sortOrder: c.sortOrder ?? idx,
-  }));
+  const canonicalSlug = (s: string) => (s === "alibaba-qwen" ? "qwen" : s);
+
+  const companiesList = obj.companies.map((c, idx) => {
+    const slug = canonicalSlug(c.slug);
+    return {
+      slug,
+      name: slug === "qwen" ? "Qwen" : c.name,
+      website: COMPANY_WEBSITES[slug] ?? "https://checkmodels.dev",
+      blurb: c.blurb ?? null,
+      sortOrder: c.sortOrder ?? idx,
+    };
+  });
 
   const seedModels: SeedDataset["models"] = [];
   for (const company of obj.companies) {
-    const companyWebsite = COMPANY_WEBSITES[company.slug] ?? "https://checkmodels.dev";
+    const cSlug = canonicalSlug(company.slug);
+    const companyWebsite = COMPANY_WEBSITES[cSlug] ?? "https://checkmodels.dev";
     for (const m of company.models ?? []) {
       const slug = slugifyModelName(m.apiId ?? m.name);
       const hasPrice = m.priceInPerMTok !== null && m.priceInPerMTok !== undefined;
@@ -498,7 +504,7 @@ export function normalizeSeedDataset(raw: unknown): SeedDataset {
       }
 
       seedModels.push({
-        companySlug: company.slug,
+        companySlug: cSlug,
         slug,
         name: m.name,
         family: m.name.split(" ")[0] ?? null,
