@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getModels } from "@/lib/data/repository";
 import { BENCHMARK_GUIDE } from "@/lib/seo";
+import { BenchmarkLeaderboardBars } from "@/components/BenchmarkBars";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
 export const metadata: Metadata = {
@@ -53,6 +54,8 @@ export default async function BenchmarksPage() {
                 <p className="text-sm leading-relaxed text-[var(--ink)]/90">
                   {bench.plainDescription}
                 </p>
+
+                <BenchmarkLeaderboardBars benchmarkSlug={bench.slug} models={models} />
 
                 {scoredModels.length > 0 && (
                   <ul className="space-y-1 pt-2 text-xs">

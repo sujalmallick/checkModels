@@ -17,7 +17,7 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin }: ExploreTableP
       data-testid="explore-table-view"
       className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)]"
     >
-      <table className="w-full border-collapse text-left text-xs">
+      <table className="w-full min-w-[740px] border-collapse text-left text-xs">
         <thead>
           <tr className="border-b border-[var(--line)] text-[11px] uppercase tracking-wider text-[var(--mute)]">
             <th className="px-4 py-3 font-medium">Model</th>

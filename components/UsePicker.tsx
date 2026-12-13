@@ -10,23 +10,24 @@ interface UsePickerProps {
 
 export function UsePicker({ presets, activeQuery, onSelect }: UsePickerProps) {
   return (
-    <section aria-label="Start here picker" className="flex flex-wrap items-center gap-x-5 gap-y-2">
-      <span className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+    <section aria-label="Start here picker" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+      <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--mute)]">
         Start here
       </span>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+      <div className="flex flex-wrap items-center gap-2">
         {presets.map((preset) => {
           const isActive = activeQuery.trim().toLowerCase() === preset.query.toLowerCase();
           return (
             <button
               key={preset.id}
               type="button"
+              aria-pressed={isActive}
               onClick={() => onSelect(isActive ? "" : preset.query)}
               title={preset.description}
-              className={`border-b pb-0.5 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ink)] ${
+              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
                 isActive
-                  ? "border-[var(--ink)] font-semibold text-[var(--ink)]"
-                  : "border-transparent text-[var(--mute)] hover:border-[var(--line)] hover:text-[var(--ink)]"
+                  ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                  : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"
               }`}
             >
               {preset.label}

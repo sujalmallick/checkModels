@@ -7,7 +7,6 @@ import { CompanyLogo } from "@/components/CompanyLogo";
 
 interface OrbitViewProps {
   models: ModelItem[];
-  allModelsCount: number;
   onSelectModel: (slug: string) => void;
   onSwitchToList: () => void;
   onSwitchToExplore: () => void;
@@ -91,7 +90,6 @@ function getReducedMotionServerSnapshot() {
 
 export function OrbitView({
   models,
-  allModelsCount,
   onSelectModel,
   onSwitchToList,
   onSwitchToExplore,
@@ -209,7 +207,7 @@ export function OrbitView({
         return;
       }
       const mobile = W < 760;
-      const BW = mobile ? Math.min(W * 0.3, 140) : Math.min(Math.max(W * 0.128, 130), 210);
+      const BW = mobile ? Math.min(W * 0.25, 112) : Math.min(Math.max(W * 0.128, 130), 210);
       const BH = BW * 1.32;
 
       if (!reducedMotion) {
@@ -217,9 +215,9 @@ export function OrbitView({
         phaseVRef.current *= 0.93;
       }
 
-      const ringRx = mobile ? W * 0.45 : W * 0.43;
-      const ringRy = mobile ? H * 0.42 : H * 0.44;
-      const { pts, total } = sampleSuperellipse(ringRx, ringRy, W / 2, H * 0.51);
+      const ringRx = mobile ? W * 0.39 : W * 0.43;
+      const ringRy = mobile ? H * 0.39 : H * 0.44;
+      const { pts, total } = sampleSuperellipse(ringRx, ringRy, W / 2, H * (mobile ? 0.48 : 0.51));
 
       const activeModels = modelsRef.current;
       const n = Math.max(activeModels.length, 1);
@@ -253,13 +251,24 @@ export function OrbitView({
           const rows = Math.ceil(n / cols);
           const col = i % cols;
           const row = Math.floor(i / cols);
-          const cellW = Math.min((W - 48) / cols, BW * 1.15);
-          const cellH = BH * 0.88;
-          const gridW = Math.min(n, cols) * cellW;
-          const gridH = rows * cellH;
-          tx = (W - gridW) / 2 + col * cellW + cellW / 2 + (mx - 0.5) * -12;
-          ty = H * (mobile ? 0.66 : 0.65) - gridH / 2 + row * cellH + cellH / 2 + (my - 0.5) * -8;
-          ts = Math.min(0.72, (H * 0.2) / BH);
+          if (mobile) {
+            const topSafe = 148;
+            const bottomSafe = 68;
+            const availH = Math.max(220, H - topSafe - bottomSafe);
+            const cellW = (W - 28) / cols;
+            const cellH = availH / rows;
+            tx = 14 + col * cellW + cellW / 2 + (mx - 0.5) * -6;
+            ty = topSafe + row * cellH + cellH / 2 + (my - 0.5) * -4;
+            ts = Math.min(0.72, (cellW * 0.88) / BW, (cellH * 0.88) / BH);
+          } else {
+            const cellW = Math.min((W - 48) / cols, BW * 1.15);
+            const cellH = BH * 0.88;
+            const gridW = Math.min(n, cols) * cellW;
+            const gridH = rows * cellH;
+            tx = (W - gridW) / 2 + col * cellW + cellW / 2 + (mx - 0.5) * -12;
+            ty = H * 0.65 - gridH / 2 + row * cellH + cellH / 2 + (my - 0.5) * -8;
+            ts = Math.min(0.72, (H * 0.2) / BH);
+          }
           trz = 0;
         } else {
           const u = phaseRef.current / (Math.PI * 2) + i / n;
@@ -282,6 +291,15 @@ export function OrbitView({
             const push = (1 - dist / (BW * 1.25)) * BW * 0.32;
             tx += (dx / dist) * push;
             ty += (dy / dist) * push;
+          }
+
+          if (mobile) {
+            const hx = tx - W / 2;
+            const hy = ty - H * 0.48;
+            if (Math.abs(hx) < W * 0.34 && Math.abs(hy) < 110) {
+              const pushY = hy >= 0 ? 110 - hy : -110 - hy;
+              ty += pushY * 0.65;
+            }
           }
         }
 
@@ -394,18 +412,18 @@ export function OrbitView({
           phaseVRef.current += e.deltaY * 0.00009;
         }
       }}
-      className="relative h-[calc(100vh-76px)] min-h-[520px] w-full overflow-hidden select-none sm:min-h-[560px]"
+      className="relative h-[calc(100dvh-104px)] min-h-[480px] w-full overflow-hidden select-none sm:h-[calc(100vh-76px)] sm:min-h-[560px]"
       style={{ perspective: "1900px", touchAction: "none" }}
     >
       {/* Center headline */}
       <div
-        className={`pointer-events-none absolute inset-x-0 z-20 mx-auto max-w-2xl px-6 text-center transition-all duration-500 ${
+        className={`pointer-events-none absolute inset-x-0 z-20 mx-auto max-w-[280px] px-4 text-center transition-all duration-500 sm:max-w-2xl sm:px-6 ${
           layoutMode === "grid"
-            ? "top-4 -translate-y-0 scale-[0.58] sm:top-6 sm:scale-[0.62]"
-            : "top-1/2 -translate-y-1/2"
+            ? "top-3 origin-top translate-y-0 scale-[0.58] sm:top-5 sm:scale-[0.62]"
+            : "top-[48%] -translate-y-1/2 sm:top-1/2"
         }`}
       >
-        <h1 className="font-display text-[clamp(30px,4vw,56px)] font-medium leading-[1.02] tracking-[-0.045em]">
+        <h1 className="font-display text-[28px] font-medium leading-[1.02] tracking-[-0.045em] sm:text-[clamp(30px,4vw,56px)]">
           One Map for
           <br />
           Every{" "}
@@ -423,9 +441,16 @@ export function OrbitView({
           AI Model.
         </h1>
         <p className="mx-auto mt-2 max-w-sm text-xs text-[var(--mute)] sm:text-sm">
-          Compare {allModelsCount} models across pricing, context, and verified benchmarks.
+          Compare models across pricing, context, and verified benchmarks.
         </p>
         <div className="pointer-events-auto mt-4 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+          <button
+            type="button"
+            onClick={onSwitchToList}
+            className="inline-flex h-10 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/85 px-4 text-xs font-medium text-[var(--ink)] backdrop-blur-sm transition-colors hover:border-[var(--ink)] sm:text-sm"
+          >
+            Company Table
+          </button>
           <button
             type="button"
             onClick={onSwitchToExplore}
@@ -433,13 +458,6 @@ export function OrbitView({
           >
             <span>Explore</span>
             <span aria-hidden="true">→</span>
-          </button>
-          <button
-            type="button"
-            onClick={onSwitchToList}
-            className="inline-flex h-10 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/85 px-4 text-xs font-medium text-[var(--ink)] backdrop-blur-sm transition-colors hover:border-[var(--ink)] sm:text-sm"
-          >
-            Company Table
           </button>
         </div>
       </div>
@@ -472,7 +490,7 @@ export function OrbitView({
             };
           }}
           aria-label={`${model.name} by ${model.companyName}. Click to inspect.`}
-          className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-2.5 text-left shadow-xl transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)] sm:p-3.5"
+          className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-2 text-left shadow-xl transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)] sm:p-3.5"
           style={{
             backgroundColor: model.cardBg,
             color: model.cardInk,
@@ -480,25 +498,29 @@ export function OrbitView({
             boxShadow: `0 18px 34px rgba(58,44,28,0.22), inset 4px 0 0 ${model.cardSpine}`,
           }}
         >
-          <div className="flex items-start justify-between gap-2">
-            <CompanyLogo slug={model.companySlug} size={20} />
-            <span className="font-mono text-[10px] opacity-75">
+          <div className="flex items-start justify-between gap-1.5 sm:gap-2">
+            <CompanyLogo slug={model.companySlug} size={16} className="sm:h-5 sm:w-5" />
+            <span className="font-mono text-[9px] opacity-75 sm:text-[10px]">
               {formatTokens(model.contextTokens)}
             </span>
           </div>
 
-          <div className="my-auto py-2">
-            <p className="text-[10px] uppercase tracking-wider opacity-70">{model.companyName}</p>
-            <p className="font-display mt-0.5 text-base font-bold leading-tight tracking-tight sm:text-lg">
+          <div className="my-auto py-1 sm:py-2">
+            <p className="truncate text-[9px] uppercase tracking-wider opacity-70 sm:text-[10px]">
+              {model.companyName}
+            </p>
+            <p className="font-display mt-0.5 line-clamp-2 text-[12px] font-bold leading-tight tracking-tight sm:text-lg">
               {model.name}
             </p>
           </div>
 
-          <div className="flex items-baseline justify-between border-t border-current/15 pt-2 font-mono text-[11px]">
-            <span>
+          <div className="flex items-baseline justify-between gap-1 border-t border-current/15 pt-1 font-mono text-[9px] sm:pt-2 sm:text-[11px]">
+            <span className="truncate">
               {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
             </span>
-            <span className="text-[10px] opacity-70">{model.openWeights ? "Open" : "API"}</span>
+            <span className="shrink-0 text-[9px] opacity-70 sm:text-[10px]">
+              {model.openWeights ? "Open" : "API"}
+            </span>
           </div>
         </button>
       ))}

@@ -67,7 +67,7 @@ export function SearchBox({
   };
 
   return (
-    <div className="relative w-full max-w-[360px]">
+    <div className="relative mx-auto w-full max-w-[360px]">
       <div className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)]/90 px-3.5 py-2 shadow-xs backdrop-blur-md transition-colors focus-within:border-[var(--ink)]">
         <svg
           width="15"

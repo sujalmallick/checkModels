@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
 import { formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -85,7 +86,7 @@ export function ModelRow({
         {/* Price In / Out */}
         <PriceCell inputPerMtok={model.inputPerMtok} outputPerMtok={model.outputPerMtok} />
 
-        {/* Compare toggle */}
+        {/* Compare toggle & Full page link */}
         <div className="flex items-center justify-end gap-3">
           <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--mute)] hover:text-[var(--ink)]">
             <input
@@ -98,6 +99,12 @@ export function ModelRow({
             />
             <span>{isCompared ? "Comparing" : "Compare"}</span>
           </label>
+          <Link
+            href={`/m/${model.slug}`}
+            className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+          >
+            Details &rarr;
+          </Link>
         </div>
       </div>
 

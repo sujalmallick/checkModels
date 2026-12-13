@@ -20,7 +20,6 @@ interface ListViewProps {
   onToggleNerd: () => void;
   onSelectModel: (slug: string) => void;
   onToggleCompare: (slug: string) => void;
-  onBackToOrbit?: () => void;
 }
 
 export function ListView({
@@ -36,7 +35,6 @@ export function ListView({
   onToggleNerd,
   onSelectModel,
   onToggleCompare,
-  onBackToOrbit,
 }: ListViewProps) {
   const isSearching = searchQuery.trim().length > 0;
   const company = companies.find((c) => c.slug === activeCompany) ?? companies[0];
@@ -46,17 +44,6 @@ export function ListView({
 
   return (
     <div className="mx-auto w-full max-w-5xl px-3 pb-24 pt-5 sm:px-6 sm:pt-6">
-      {onBackToOrbit && (
-        <div className="pb-3">
-          <button
-            type="button"
-            onClick={onBackToOrbit}
-            className="text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
-          >
-            &larr; Back to Orbit
-          </button>
-        </div>
-      )}
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
         <UsePicker presets={presets} activeQuery={searchQuery} onSelect={onSelectPreset} />
         <NerdToggle enabled={nerdStats} onToggle={onToggleNerd} />
@@ -67,29 +54,40 @@ export function ListView({
       )}
 
       {!isSearching && company && (
-        <section aria-labelledby={`heading-${company.slug}`} className="py-6">
+        <section
+          aria-labelledby={`heading-${company.slug}`}
+          className="my-5 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5"
+        >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id={`heading-${company.slug}`} className="font-display text-2xl font-semibold">
-              {company.name}
-            </h2>
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h2
+                id={`heading-${company.slug}`}
+                className="font-display text-xl font-semibold sm:text-2xl"
+              >
+                {company.name}
+              </h2>
+              <span className="text-xs text-[var(--mute)]">
+                {visibleModels.length} {visibleModels.length === 1 ? "model" : "models"}
+              </span>
+            </div>
             <a
               href={company.website}
               target="_blank"
               rel="noreferrer"
               className="text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
             >
-              Official site
+              Official site &rarr;
             </a>
           </div>
           <p className="mt-1 text-sm text-[var(--mute)]">{company.blurb}</p>
-          <div className="mt-4 border-l-2 border-[var(--line)] pl-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
-              Which one should I use?
-            </p>
-            <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[var(--ink)]/90">
+          {company.guide && (
+            <p className="mt-3 border-t border-[var(--line)] pt-3 text-xs leading-relaxed text-[var(--ink)]/90 sm:text-sm">
+              <span className="mr-1.5 font-medium uppercase tracking-wider text-[var(--mute)]">
+                Guide:
+              </span>
               {company.guide}
             </p>
-          </div>
+          )}
         </section>
       )}
 

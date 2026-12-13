@@ -42,25 +42,21 @@ export function CompanyLogo({ slug, size = 20, className = "" }: CompanyLogoProp
       );
 
     case "google": {
-      const maskId = `${uid}-gm`;
       const gradId = `${uid}-gg`;
       return (
-        <svg {...common} viewBox="0 0 296 298" fill="none">
+        <svg {...common} viewBox="0 0 24 24" fill="none">
           <defs>
             <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#FA4340" />
-              <stop offset="35%" stopColor="#F6C013" />
-              <stop offset="70%" stopColor="#14BB69" />
-              <stop offset="100%" stopColor="#3186FF" />
+              <stop offset="0%" stopColor="#1C69FF" />
+              <stop offset="45%" stopColor="#6E82FF" />
+              <stop offset="75%" stopColor="#9B72CB" />
+              <stop offset="100%" stopColor="#D96570" />
             </linearGradient>
-            <mask id={maskId} width="296" height="298" x="0" y="0" maskUnits="userSpaceOnUse">
-              <path
-                fill="#fff"
-                d="M141.201 4.886c2.282-6.17 11.042-6.071 13.184.148l5.985 17.37a184.004 184.004 0 0 0 111.257 113.049l19.304 6.997c6.143 2.227 6.156 10.91.02 13.155l-19.35 7.082a184.001 184.001 0 0 0-109.495 109.385l-7.573 20.629c-2.241 6.105-10.869 6.121-13.133.025l-7.908-21.296a184 184 0 0 0-109.02-108.658l-19.698-7.239c-6.102-2.243-6.118-10.867-.025-13.132l20.083-7.467A183.998 183.998 0 0 0 133.291 26.28l7.91-21.394Z"
-              />
-            </mask>
           </defs>
-          <rect width="296" height="298" fill={`url(#${gradId})`} mask={`url(#${maskId})`} />
+          <path
+            fill={`url(#${gradId})`}
+            d="M12 0C12 6.62742 17.3726 12 24 12C17.3726 12 12 17.3726 12 24C12 17.3726 6.62742 12 0 12C6.62742 12 12 6.62742 12 0Z"
+          />
         </svg>
       );
     }

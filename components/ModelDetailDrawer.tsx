@@ -106,9 +106,9 @@ export function ModelDetailDrawer({
 
           <Link
             href={`/m/${model.slug}`}
-            className="rounded-full border border-[var(--line)] px-3.5 py-2 text-xs hover:border-[var(--ink)]"
+            className="rounded-full border border-[var(--ink)] bg-[var(--paper)] px-4 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--ink)] hover:text-[var(--paper)]"
           >
-            Full page →
+            Open full page &rarr;
           </Link>
         </div>
 
