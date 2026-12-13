@@ -30,7 +30,9 @@ function scoreForTask(model: ModelItem, task: PickerTask): number {
   }
 
   if (task === "coding") {
-    if (model.useCases?.includes("coding-agents")) score += 25;
+    if (model.scores.some((s) => s.benchmarkSlug.includes("swe") || s.benchmarkSlug.includes("coding"))) {
+      score += 25;
+    }
     if (/code|coding|agent|swe|reason|opus|sonnet|gpt|deepseek/i.test(text)) score += 15;
   } else if (task === "long-docs") {
     if ((model.contextTokens ?? 0) >= 1_000_000) score += 35;
