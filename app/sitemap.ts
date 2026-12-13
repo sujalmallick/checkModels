@@ -1,9 +1,10 @@
 import type { MetadataRoute } from "next";
-import { COMPANIES, MODELS } from "@/lib/data/models";
+import { getCompanies, getModels } from "@/lib/data/repository";
 import { SITE_URL, USE_CASE_PAGES } from "@/lib/seo";
 
-export default function sitemap(): MetadataRoute.Sitemap {
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
+  const [companies, models] = await Promise.all([getCompanies(), getModels()]);
 
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: SITE_URL, lastModified: now, changeFrequency: "daily", priority: 1 },
@@ -12,16 +13,16 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE_URL}/benchmarks`, lastModified: now, changeFrequency: "weekly", priority: 0.7 },
   ];
 
-  const companyRoutes: MetadataRoute.Sitemap = COMPANIES.map((c) => ({
+  const companyRoutes: MetadataRoute.Sitemap = companies.map((c) => ({
     url: `${SITE_URL}/c/${c.slug}`,
     lastModified: now,
     changeFrequency: "daily",
     priority: 0.8,
   }));
 
-  const modelRoutes: MetadataRoute.Sitemap = MODELS.map((m) => ({
+  const modelRoutes: MetadataRoute.Sitemap = models.map((m) => ({
     url: `${SITE_URL}/m/${m.slug}`,
-    lastModified: new Date(m.priceCheckedAt),
+    lastModified: Number.isNaN(Date.parse(m.priceCheckedAt)) ? now : new Date(m.priceCheckedAt),
     changeFrequency: "daily",
     priority: 0.9,
   }));

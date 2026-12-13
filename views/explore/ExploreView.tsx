@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AA_FIXTURE_DATE,
   AA_INDEX_NAME,
   AA_INDEX_VERSION,
   computeBlendedPricePerMtok,
@@ -49,35 +48,31 @@ export function ExploreView({
 }: ExploreViewProps) {
   const allPoints = useMemo(() => {
     if (initialPoints) return initialPoints;
-    const fixture = getExploreFixturePoints();
-    if (!models || models.length === 0) return fixture;
+    if (!models || models.length === 0) return getExploreFixturePoints();
 
-    const fixtureBySlug = new Map(fixture.map((f) => [f.slug, f]));
     return models.map((m): ChartPoint => {
-      const fx = fixtureBySlug.get(m.slug);
       return {
         slug: m.slug,
-        externalSlug: fx?.externalSlug ?? m.slug,
+        externalSlug: m.slug,
         name: m.name,
         companySlug: m.companySlug,
         companyName: m.companyName,
         inputPerMtok: m.inputPerMtok,
         outputPerMtok: m.outputPerMtok,
         blendedPerMtok: computeBlendedPricePerMtok(m.inputPerMtok, m.outputPerMtok),
-        intelligenceIndex: m.intelligenceIndex ?? fx?.intelligenceIndex ?? null,
-        intelligenceIndexName:
-          m.intelligenceIndexName ?? fx?.intelligenceIndexName ?? AA_INDEX_NAME,
-        intelligenceIndexVersion: fx?.intelligenceIndexVersion ?? AA_INDEX_VERSION,
-        highestEffortVariant: fx?.highestEffortVariant ?? "standard",
-        speedTokensPerSec: fx?.speedTokensPerSec ?? null,
+        intelligenceIndex: m.intelligenceIndex ?? null,
+        intelligenceIndexName: m.intelligenceIndexName ?? AA_INDEX_NAME,
+        intelligenceIndexVersion: AA_INDEX_VERSION,
+        highestEffortVariant: "standard",
+        speedTokensPerSec: null,
         contextTokens: m.contextTokens,
-        benchmarkCostUsd: fx?.benchmarkCostUsd ?? null,
+        benchmarkCostUsd: null,
         openWeights: m.openWeights,
         modalitiesIn: m.modalitiesIn,
         releasedAt: m.releasedAt,
-        measuredAt: m.intelligenceIndexDate ?? fx?.measuredAt ?? AA_FIXTURE_DATE,
+        measuredAt: m.intelligenceIndexDate ?? m.priceCheckedAt ?? "—",
         bestFor: m.bestFor || m.description || m.companyName,
-        sourceUrl: m.priceSourceUrl || "https://artificialanalysis.ai/",
+        sourceUrl: m.priceSourceUrl || "https://checkmodels.dev",
       };
     });
   }, [initialPoints, models]);

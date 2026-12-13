@@ -56,16 +56,23 @@ export function buildPublicModelsPayload(filters?: {
         sourceUrl: m.priceSourceUrl,
         checkedAt: m.priceCheckedAt,
       },
-      scores: m.scores.map((s) => ({
-        benchmarkSlug: s.benchmarkSlug,
-        benchmarkName: s.benchmarkName,
-        kind: s.kind,
-        valueText: s.valueText,
-        valueNum: s.valueNum,
-        unit: s.unit,
-        measuredAt: s.measuredAt,
-        sourceUrl: s.sourceUrl,
-      })),
+      scores: m.scores
+        .filter(
+          (s) =>
+            s.benchmarkSlug !== "aa-intelligence-index" &&
+            !s.benchmarkSlug.startsWith("aa-") &&
+            !s.publisher.toLowerCase().includes("artificial analysis"),
+        )
+        .map((s) => ({
+          benchmarkSlug: s.benchmarkSlug,
+          benchmarkName: s.benchmarkName,
+          kind: s.kind,
+          valueText: s.valueText,
+          valueNum: s.valueNum,
+          unit: s.unit,
+          measuredAt: s.measuredAt,
+          sourceUrl: s.sourceUrl,
+        })),
     })),
   };
 }

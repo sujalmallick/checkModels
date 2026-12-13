@@ -205,10 +205,11 @@ export function CheckModelsApp({
     }
     const picked: ModelItem[] = [];
     const queues = Array.from(byCompany.values());
+    const maxOrbit = Math.max(14, queues.length);
     let round = 0;
-    while (picked.length < 14 && queues.some((q) => round < q.length)) {
+    while (picked.length < maxOrbit && queues.some((q) => round < q.length)) {
       for (const q of queues) {
-        if (round < q.length && picked.length < 14) {
+        if (round < q.length && picked.length < maxOrbit) {
           picked.push(q[round]!);
         }
       }

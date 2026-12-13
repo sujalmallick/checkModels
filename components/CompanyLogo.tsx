@@ -173,6 +173,7 @@ export function CompanyLogo({ slug, size = 20, className = "" }: CompanyLogoProp
         </svg>
       );
 
+    case "alibaba-qwen":
     case "qwen":
       return (
         <svg {...common} viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
@@ -184,6 +185,46 @@ export function CompanyLogo({ slug, size = 20, className = "" }: CompanyLogoProp
       return (
         <svg {...common} viewBox="0 0 24 24" fill="#1FB8CD">
           <path d="M22.3977 7.0896h-2.3106V.0676l-7.5094 6.3542V.1577h-1.1554v6.1966L4.4904 0v7.0896H1.6023v10.3976h2.8882V24l6.932-6.3591v6.2005h1.1554v-6.0469l6.9318 6.1807v-6.4879h2.8882V7.0896zm-3.4657-4.531v4.531h-5.355l5.355-4.531zm-13.2862.0676 4.8691 4.4634H5.6458V2.6262zM2.7576 16.332V8.245h7.8476l-6.1149 6.1147v1.9723H2.7576zm2.8882 5.0404v-3.8852h.0001v-2.6488l5.7763-5.7764v7.0111l-5.7764 5.2993zm12.7086.0248-5.7766-5.1509V9.0618l5.7766 5.7766v6.5588zm2.8882-5.0652h-1.733v-1.9723L13.3948 8.245h7.8478v8.087z" />
+        </svg>
+      );
+
+    case "microsoft":
+      return (
+        <svg {...common} viewBox="0 0 24 24">
+          <rect x="2" y="2" width="9.2" height="9.2" fill="#F25022" />
+          <rect x="12.8" y="2" width="9.2" height="9.2" fill="#7FBA00" />
+          <rect x="2" y="12.8" width="9.2" height="9.2" fill="#00A4EF" />
+          <rect x="12.8" y="12.8" width="9.2" height="9.2" fill="#FFB900" />
+        </svg>
+      );
+
+    case "moonshot":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="currentColor">
+          <path d="M14.5 3.5A8.5 8.5 0 1 0 20.5 18a7 7 0 0 1-6-14.5Z" />
+          <circle cx="17.5" cy="7.5" r="1.8" />
+        </svg>
+      );
+
+    case "z-ai":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M5 6h14L5 18h14" />
+        </svg>
+      );
+
+    case "minimax":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M4 18V7l4.5 6L12 8l3.5 5L20 7v11" />
+        </svg>
+      );
+
+    default:
+      return (
+        <svg {...common} viewBox="0 0 24 24">
+          <rect x="2" y="2" width="20" height="20" rx="6" fill="currentColor" fillOpacity="0.14" />
+          <circle cx="12" cy="12" r="4" fill="currentColor" />
         </svg>
       );
   }

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { COMPANIES } from "@/lib/data/models";
 import { getCompanies, getModelsByCompany } from "@/lib/data/repository";
 import { formatTokens } from "@/lib/pricing";
 import { buildCompanySeoMetadata } from "@/lib/seo";
@@ -13,8 +12,9 @@ interface CompanyPageProps {
   params: Promise<{ company: string }>;
 }
 
-export function generateStaticParams() {
-  return COMPANIES.map((c) => ({ company: c.slug }));
+export async function generateStaticParams() {
+  const all = await getCompanies();
+  return all.map((c) => ({ company: c.slug }));
 }
 
 export async function generateMetadata({ params }: CompanyPageProps): Promise<Metadata> {

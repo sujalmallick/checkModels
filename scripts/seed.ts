@@ -354,21 +354,224 @@ function buildDatasetFromStaticCatalog(): SeedDataset {
   });
 }
 
-async function main() {
-  const seedPath = resolve(process.cwd(), "seed", "seed-models.json");
-  let rawJson: unknown;
-  try {
-    const rawText = await readFile(seedPath, "utf8");
-    rawJson = JSON.parse(rawText);
-  } catch {
-    console.log("seed/seed-models.json not found; seeding from lib/data/models.ts catalog.");
-    rawJson = buildDatasetFromStaticCatalog();
+const COMPANY_WEBSITES: Record<string, string> = {
+  anthropic: "https://www.anthropic.com",
+  openai: "https://openai.com",
+  google: "https://ai.google.dev",
+  xai: "https://x.ai",
+  meta: "https://llama.meta.com",
+  deepseek: "https://www.deepseek.com",
+  mistral: "https://mistral.ai",
+  qwen: "https://qwenlm.github.io",
+  "alibaba-qwen": "https://qwenlm.github.io",
+  cohere: "https://cohere.com",
+  perplexity: "https://www.perplexity.ai",
+  moonshot: "https://platform.moonshot.ai",
+  "z-ai": "https://z.ai",
+  minimax: "https://www.minimaxi.com",
+  microsoft: "https://azure.microsoft.com",
+};
+
+function slugifyModelName(input: string): string {
+  return input
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function parseContextLabel(label: string | null | undefined): number | null {
+  if (!label) return null;
+  const match = label.trim().match(/^(\d+(?:\.\d+)?)\s*([km])$/i);
+  if (!match) return null;
+  const num = Number(match[1]);
+  const unit = match[2]!.toUpperCase();
+  if (!Number.isFinite(num) || num <= 0) return null;
+  return Math.round(num * (unit === "M" ? 1_000_000 : 1_000));
+}
+
+export function normalizeSeedDataset(raw: unknown): SeedDataset {
+  const direct = seedDatasetSchema.safeParse(raw);
+  if (direct.success) return direct.data;
+
+  const obj = raw as {
+    asOf?: string;
+    companies?: Array<{
+      slug: string;
+      name: string;
+      sortOrder?: number;
+      blurb?: string | null;
+      guide?: string[];
+      models?: Array<{
+        name: string;
+        apiId?: string | null;
+        contextLabel?: string | null;
+        priceInPerMTok?: number | null;
+        priceOutPerMTok?: number | null;
+        bestFor?: string | null;
+        benchmarks?: string[];
+        openWeights?: boolean;
+        license?: string | null;
+      }>;
+    }>;
+  };
+
+  if (!obj || !Array.isArray(obj.companies)) {
+    throw new Error("Unrecognized seed-models.json format.");
   }
 
+  const asOf = obj.asOf ?? new Date().toISOString().slice(0, 10);
+  const staticDataset = buildDatasetFromStaticCatalog();
+  const benchmarkMap = new Map(staticDataset.benchmarks.map((b) => [b.slug, b]));
+  benchmarkMap.set("seed-reported-notes", {
+    slug: "seed-reported-notes",
+    name: "Reported Benchmarks",
+    publisher: "checkModels Seed",
+    kind: "lab",
+    url: null,
+    description: "Benchmark summary recorded in seed-models.json with named primary sources.",
+  });
+
+  const companiesList = obj.companies.map((c, idx) => ({
+    slug: c.slug,
+    name: c.name,
+    website: COMPANY_WEBSITES[c.slug] ?? "https://checkmodels.dev",
+    blurb: c.blurb ?? null,
+    sortOrder: c.sortOrder ?? idx,
+  }));
+
+  const seedModels: SeedDataset["models"] = [];
+  for (const company of obj.companies) {
+    const companyWebsite = COMPANY_WEBSITES[company.slug] ?? "https://checkmodels.dev";
+    for (const m of company.models ?? []) {
+      const slug = slugifyModelName(m.apiId ?? m.name);
+      const hasPrice = m.priceInPerMTok !== null && m.priceInPerMTok !== undefined;
+      const hasOut = m.priceOutPerMTok !== null && m.priceOutPerMTok !== undefined;
+      const scoresList: SeedDataset["models"][number]["scores"] = [];
+
+      for (const note of m.benchmarks ?? []) {
+        const aaMatch = note.match(/Artificial Analysis Index:\s*(\d+(?:\.\d+)?)/i);
+        if (aaMatch && benchmarkMap.has("aa-intelligence-index")) {
+          scoresList.push({
+            benchmarkSlug: "aa-intelligence-index",
+            valueText: aaMatch[1]!,
+            valueNum: Number(aaMatch[1]),
+            unit: "pts",
+            harness: null,
+            conflictNote: null,
+            isPreferred: true,
+            measuredAt: new Date(asOf),
+            source: {
+              url: "https://artificialanalysis.ai/",
+              publisher: "Artificial Analysis",
+              title: `${m.name} — Artificial Analysis Index`,
+              fetchedAt: new Date(asOf),
+            },
+          });
+        }
+      }
+
+      if (m.benchmarks && m.benchmarks.length > 0) {
+        scoresList.push({
+          benchmarkSlug: "seed-reported-notes",
+          valueText: m.benchmarks.join(" · "),
+          valueNum: null,
+          unit: null,
+          harness: null,
+          conflictNote: null,
+          isPreferred: true,
+          measuredAt: new Date(asOf),
+          source: {
+            url: companyWebsite,
+            publisher: company.name,
+            title: `${m.name} benchmarks`,
+            fetchedAt: new Date(asOf),
+          },
+        });
+      }
+
+      seedModels.push({
+        companySlug: company.slug,
+        slug,
+        name: m.name,
+        family: m.name.split(" ")[0] ?? null,
+        apiId: m.apiId ?? null,
+        tier: "Seed",
+        modalitiesIn: ["text"],
+        modalitiesOut: ["text"],
+        contextTokens: parseContextLabel(m.contextLabel),
+        maxOutputTokens: null,
+        openWeights: Boolean(m.openWeights),
+        license: m.license ?? null,
+        releasedAt: new Date(asOf),
+        status: "active",
+        bestFor: m.bestFor ?? null,
+        description: m.bestFor ?? null,
+        prices:
+          hasPrice || hasOut
+            ? [
+                {
+                  inputPerMtok: m.priceInPerMTok ?? null,
+                  outputPerMtok: m.priceOutPerMTok ?? null,
+                  cachedInputPerMtok: null,
+                  batchDiscountPct: null,
+                  notes: null,
+                  conflictNote: null,
+                  isPreferred: true,
+                  effectiveFrom: new Date(asOf),
+                  effectiveTo: null,
+                  source: {
+                    url: companyWebsite,
+                    publisher: company.name,
+                    title: `${m.name} pricing`,
+                    fetchedAt: new Date(asOf),
+                  },
+                },
+              ]
+            : [],
+        scores: scoresList,
+        useCases: [],
+      });
+    }
+  }
+
+  return seedDatasetSchema.parse({
+    companies: companiesList,
+    benchmarks: Array.from(benchmarkMap.values()),
+    useCases: [],
+    models: seedModels,
+  });
+}
+
+async function main() {
+  const rootSeedPath = resolve(process.cwd(), "seed-models.json");
+  const subSeedPath = resolve(process.cwd(), "seed", "seed-models.json");
+  let rawJson: unknown = null;
+
+  for (const candidate of [rootSeedPath, subSeedPath]) {
+    try {
+      const rawText = await readFile(candidate, "utf8");
+      rawJson = JSON.parse(rawText);
+      console.log(`Loaded seed dataset from ${candidate}`);
+      break;
+    } catch {
+      // try next candidate
+    }
+  }
+
+  const staticDataset = buildDatasetFromStaticCatalog();
   const { db, client } = createDbClient();
   try {
-    await seedDatabase(db, rawJson);
-    console.log("Database seeded successfully.");
+    // Always merge static 16 models first, then upsert the 33 seed models without dropping any entry
+    await seedDatabase(db, staticDataset);
+    if (rawJson) {
+      const normalized = normalizeSeedDataset(rawJson);
+      await seedDatabase(db, normalized);
+      console.log(
+        `Seeded ${normalized.companies.length} companies and ${normalized.models.length} seed models (merged with static catalog).`,
+      );
+    } else {
+      console.log("No seed-models.json found; seeded static catalog only.");
+    }
   } finally {
     await client.end();
   }

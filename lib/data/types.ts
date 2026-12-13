@@ -1,14 +1,4 @@
-export type CompanySlug =
-  | "openai"
-  | "anthropic"
-  | "google"
-  | "deepseek"
-  | "meta"
-  | "mistral"
-  | "xai"
-  | "cohere"
-  | "qwen"
-  | "perplexity";
+export type CompanySlug = string;
 
 export interface CompanyItem {
   slug: CompanySlug;

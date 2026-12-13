@@ -10,6 +10,9 @@ import { maybeTriggerBackgroundSync } from "@/lib/sync/live-sync";
 const FALLBACK_COMPANY_META = new Map(COMPANIES.map((c) => [c.slug, c]));
 const FALLBACK_MODEL_META = new Map(MODELS.map((m) => [m.slug, m]));
 
+let lastGoodCompanies: CompanyItem[] | null = null;
+let lastGoodModels: ModelItem[] | null = null;
+
 function hasDatabaseConfigured(): boolean {
   const url = process.env.DATABASE_URL;
   return Boolean(url && !url.includes("replace-with"));
@@ -24,10 +27,13 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
   try {
     const rows = await db.select().from(companies).orderBy(asc(companies.sortOrder));
     if (rows.length === 0) {
-      return COMPANIES;
+      console.error(
+        "[repository] DATABASE_URL is configured but companies table is empty; serving fallback.",
+      );
+      return lastGoodCompanies ?? COMPANIES;
     }
 
-    return rows.map((row) => {
+    const result = rows.map((row) => {
       const slug = row.slug as CompanySlug;
       const meta = FALLBACK_COMPANY_META.get(slug);
       return {
@@ -42,12 +48,14 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
         sortOrder: row.sortOrder,
       };
     });
+    lastGoodCompanies = result;
+    return result;
   } catch (err) {
-    console.warn(
-      "fetchCompaniesFromDb failed; using static fallback:",
+    console.error(
+      "[repository] fetchCompaniesFromDb failed while DATABASE_URL is configured; serving last good cache or fallback:",
       err instanceof Error ? err.message : err,
     );
-    return COMPANIES;
+    return lastGoodCompanies ?? COMPANIES;
   } finally {
     await client.end();
   }
@@ -64,7 +72,10 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
   try {
     const modelRows = await db.select().from(models).orderBy(desc(models.releasedAt));
     if (modelRows.length === 0) {
-      return MODELS;
+      console.error(
+        "[repository] DATABASE_URL is configured but models table is empty; serving fallback.",
+      );
+      return lastGoodModels ?? MODELS;
     }
 
     const companyRows = await db.select().from(companies);
@@ -121,7 +132,7 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
       scoresByModelId.set(s.modelId, list);
     }
 
-    return modelRows.map((row) => {
+    const result = modelRows.map((row) => {
       const comp = companyById.get(row.companyId);
       const compSlug = (comp?.slug ?? "openai") as CompanySlug;
       const compMeta = FALLBACK_COMPANY_META.get(compSlug);
@@ -151,11 +162,9 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         inputPerMtok: price?.inputPerMtok ? Number(price.inputPerMtok) : null,
         outputPerMtok: price?.outputPerMtok ? Number(price.outputPerMtok) : null,
         cachedInputPerMtok: price?.cachedInputPerMtok ? Number(price.cachedInputPerMtok) : null,
-        intelligenceIndex: modelMeta?.intelligenceIndex ?? aaIndexScore?.valueNum ?? null,
-        intelligenceIndexName:
-          modelMeta?.intelligenceIndexName ?? (aaIndexScore ? aaIndexScore.benchmarkName : null),
-        intelligenceIndexDate:
-          modelMeta?.intelligenceIndexDate ?? (aaIndexScore ? aaIndexScore.measuredAt : null),
+        intelligenceIndex: aaIndexScore?.valueNum ?? null,
+        intelligenceIndexName: aaIndexScore ? aaIndexScore.benchmarkName : null,
+        intelligenceIndexDate: aaIndexScore ? aaIndexScore.measuredAt : null,
         priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "https://checkmodels.dev",
         priceCheckedAt: price
           ? price.effectiveFrom.toISOString().slice(0, 10)
@@ -168,12 +177,14 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         scores: modelScores,
       };
     });
+    lastGoodModels = result;
+    return result;
   } catch (err) {
-    console.warn(
-      "fetchModelsFromDb failed; using static fallback:",
+    console.error(
+      "[repository] fetchModelsFromDb failed while DATABASE_URL is configured; serving last good cache or fallback:",
       err instanceof Error ? err.message : err,
     );
-    return MODELS;
+    return lastGoodModels ?? MODELS;
   } finally {
     await client.end();
   }
