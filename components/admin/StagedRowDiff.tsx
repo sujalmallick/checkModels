@@ -29,11 +29,19 @@ export function StagedRowDiff({ entity, payload, live }: StagedRowDiffProps) {
 
   const isPriceJump = payload.reason === "price_jump_guardrail";
 
+  const hasFlatScore =
+    entity === "score" && (payload.benchmarkSlug != null || payload.valueText != null || payload.valueNum != null);
+
   return (
     <div className="mt-3 space-y-2.5">
       {isPriceJump && (
         <p className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
           Flagged by guardrail: price changed by more than 3&times; compared to live value.
+        </p>
+      )}
+      {typeof payload.policyNote === "string" && payload.policyNote.trim() && (
+        <p className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-1.5 text-xs text-amber-200">
+          {payload.policyNote}
         </p>
       )}
 
@@ -104,6 +112,34 @@ export function StagedRowDiff({ entity, payload, live }: StagedRowDiffProps) {
                   <td className="px-3 py-2 text-[var(--mute)]">—</td>
                   <td className="px-3 py-2 text-[var(--ink)]">
                     {payload.openWeights ? "Open weights" : "API / closed"}
+                  </td>
+                </tr>
+              </>
+            )}
+
+            {hasFlatScore && (
+              <>
+                <tr>
+                  <td className="px-3 py-2 font-sans text-[var(--mute)]">Benchmark</td>
+                  <td className="px-3 py-2 text-[var(--mute)]">Staged only</td>
+                  <td className="px-3 py-2 text-[var(--ink)]">
+                    {String(payload.benchmarkSlug ?? "—")}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2 font-sans text-[var(--mute)]">Score</td>
+                  <td className="px-3 py-2 text-[var(--mute)]">Not published</td>
+                  <td className="px-3 py-2 text-[var(--ink)]">
+                    {String(payload.valueText ?? payload.valueNum ?? "—")}
+                  </td>
+                </tr>
+                <tr>
+                  <td className="px-3 py-2 font-sans text-[var(--mute)]">Measured date</td>
+                  <td className="px-3 py-2 text-[var(--mute)]">—</td>
+                  <td className="px-3 py-2 text-[var(--ink)]">
+                    {payload.measuredAt
+                      ? new Date(String(payload.measuredAt)).toISOString().slice(0, 10)
+                      : "—"}
                   </td>
                 </tr>
               </>
