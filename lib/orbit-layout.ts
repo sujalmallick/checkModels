@@ -13,8 +13,6 @@ export interface OrbitLayoutMetrics {
   gridScale: number;
 }
 
-const MAX_TILT_RAD = (18 * Math.PI) / 180;
-
 function clamp(val: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, val));
 }
