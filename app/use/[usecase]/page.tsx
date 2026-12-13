@@ -7,6 +7,7 @@ import { buildBreadcrumbJsonLd, USE_CASE_PAGES } from "@/lib/seo";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { PriceCell } from "@/components/PriceCell";
 import { SubpageHeader } from "@/components/SubpageHeader";
+import { UseCasePickerHelper } from "@/components/UseCasePickerHelper";
 
 interface UseCasePageProps {
   params: Promise<{ usecase: string }>;
@@ -55,7 +56,9 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
           <p className="max-w-2xl text-base text-[var(--mute)]">{entry.summary}</p>
         </header>
 
-        <div className="mt-4 divide-y divide-[var(--line)]">
+        <UseCasePickerHelper models={allModels} initialUseCase={entry.slug} />
+
+        <div className="mt-6 divide-y divide-[var(--line)]">
           {matchingModels.map((model) => (
             <article
               key={model.slug}

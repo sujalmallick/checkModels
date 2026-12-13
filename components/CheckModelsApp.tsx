@@ -199,6 +199,8 @@ export function CheckModelsApp({
 
     if (parsedQuery.openWeights === true) {
       result = result.filter((m) => m.openWeights);
+    } else if (parsedQuery.openWeights === false) {
+      result = result.filter((m) => !m.openWeights);
     }
     if (parsedQuery.maxOutputPrice !== null) {
       const cap = parsedQuery.maxOutputPrice;
@@ -212,12 +214,36 @@ export function CheckModelsApp({
       const mod = parsedQuery.modality;
       result = result.filter((m) => m.modalitiesIn.includes(mod));
     }
+    if (parsedQuery.capability === "reasoning") {
+      const re = /reason|think|o3|o4|opus|r1|mai/i;
+      result = result.filter(
+        (m) =>
+          m.family === "reasoning" ||
+          re.test(m.name) ||
+          re.test(m.tier) ||
+          re.test(m.bestFor) ||
+          re.test(m.description),
+      );
+    }
     if (parsedQuery.textTerms && searchProvider) {
       const hits = searchProvider.search(parsedQuery.textTerms);
       const hitOrder = new Map(hits.map((h, i) => [h.slug, i]));
       result = result
         .filter((m) => hitOrder.has(m.slug))
         .sort((a, b) => (hitOrder.get(a.slug) ?? 999) - (hitOrder.get(b.slug) ?? 999));
+    }
+    if (parsedQuery.sortBy === "cheapest") {
+      const blended = (m: ModelItem) =>
+        m.inputPerMtok !== null && m.outputPerMtok !== null
+          ? (3 * m.inputPerMtok + m.outputPerMtok) / 4
+          : Number.POSITIVE_INFINITY;
+      result = [...result].sort((a, b) => blended(a) - blended(b));
+    } else if (parsedQuery.sortBy === "fastest") {
+      result = [...result].sort(
+        (a, b) => (b.speedTokensPerSec ?? -1) - (a.speedTokensPerSec ?? -1),
+      );
+    } else if (parsedQuery.sortBy === "context") {
+      result = [...result].sort((a, b) => (b.contextTokens ?? -1) - (a.contextTokens ?? -1));
     }
 
     return result;

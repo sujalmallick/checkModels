@@ -1,3 +1,6 @@
+export type QuerySortBy = "cheapest" | "fastest" | "context" | null;
+export type QueryCapability = "reasoning" | null;
+
 export interface ParsedQuery {
   raw: string;
   textTerms: string;
@@ -5,6 +8,8 @@ export interface ParsedQuery {
   maxOutputPrice: number | null;
   minContextTokens: number | null;
   modality: string | null;
+  sortBy: QuerySortBy;
+  capability: QueryCapability;
   activeDescriptions: string[];
 }
 
@@ -14,10 +19,15 @@ export function parseQuery(raw: string): ParsedQuery {
 
   let openWeights: boolean | null = null;
   const openWeightsRegex = /\bopen[\s-]?weights?\b/gi;
+  const apiOnlyRegex = /\b(?:api[\s-]?only|closed[\s-]?weights?)\b/gi;
   if (openWeightsRegex.test(working)) {
     openWeights = true;
     activeDescriptions.push("Open weights");
     working = working.replace(openWeightsRegex, " ");
+  } else if (apiOnlyRegex.test(working)) {
+    openWeights = false;
+    activeDescriptions.push("API only");
+    working = working.replace(apiOnlyRegex, " ");
   }
 
   let maxOutputPrice: number | null = null;
@@ -55,6 +65,32 @@ export function parseQuery(raw: string): ParsedQuery {
     working = working.replace(modalityMatch[0], " ");
   }
 
+  let capability: QueryCapability = null;
+  const reasoningRegex = /\b(?:reasoning|thinking)\b/gi;
+  if (reasoningRegex.test(working)) {
+    capability = "reasoning";
+    activeDescriptions.push("Reasoning");
+    working = working.replace(reasoningRegex, " ");
+  }
+
+  let sortBy: QuerySortBy = null;
+  const cheapestRegex = /\b(?:cheapest|lowest\s+price|budget)\b/gi;
+  const fastestRegex = /\b(?:fastest|lowest\s+latency)\b/gi;
+  const largestCtxRegex = /\b(?:longest\s+context|largest\s+context)\b/gi;
+  if (cheapestRegex.test(working)) {
+    sortBy = "cheapest";
+    activeDescriptions.push("Sort: Cheapest");
+    working = working.replace(cheapestRegex, " ");
+  } else if (fastestRegex.test(working)) {
+    sortBy = "fastest";
+    activeDescriptions.push("Sort: Fastest");
+    working = working.replace(fastestRegex, " ");
+  } else if (largestCtxRegex.test(working)) {
+    sortBy = "context";
+    activeDescriptions.push("Sort: Largest context");
+    working = working.replace(largestCtxRegex, " ");
+  }
+
   const textTerms = working.replace(/\s+/g, " ").trim();
 
   return {
@@ -64,6 +100,8 @@ export function parseQuery(raw: string): ParsedQuery {
     maxOutputPrice,
     minContextTokens,
     modality,
+    sortBy,
+    capability,
     activeDescriptions,
   };
 }
