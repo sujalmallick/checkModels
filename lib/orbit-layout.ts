@@ -35,15 +35,15 @@ export function computeOrbitLayout(width: number, height: number): OrbitLayoutMe
 
   const narrow = safeW < 760;
   const cardWidth = narrow
-    ? Math.min(safeW * 0.25, 112)
+    ? Math.min(safeW * 0.3, 140)
     : Math.min(Math.max(safeW * 0.128, 130), 210);
   const cardHeight = cardWidth * 1.32;
 
   const padBottom = isCompactLandscape ? 46 : 56;
   const ringCx = safeW / 2;
   const ringCy = safeH * (narrow ? 0.48 : 0.51);
-  const ringRx = narrow ? safeW * 0.39 : safeW * 0.43;
-  const ringRy = narrow ? safeH * 0.39 : safeH * 0.44;
+  const ringRx = narrow ? safeW * 0.45 : safeW * 0.43;
+  const ringRy = narrow ? safeH * 0.41 : safeH * 0.44;
 
   const gridCols = safeW < 760 ? 3 : 6;
   const gridRows = Math.ceil(12 / gridCols);

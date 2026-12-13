@@ -635,18 +635,18 @@ export function OrbitView({
       }
       style={{ perspective: "1900px", touchAction: "pan-y" }}
     >
-      {/* Center headline layered above cards (z-30) with dark scrim for >=4.5:1 contrast */}
+      {/* Center headline layered above cards (z-30) */}
       {showHero && (
       <div
         ref={heroRef}
-        className={`pointer-events-none absolute inset-x-0 z-30 mx-auto max-w-[288px] rounded-3xl px-4 text-center transition-all duration-500 sm:max-w-2xl sm:px-6 ${
+        className={`pointer-events-none absolute inset-x-0 z-30 mx-auto max-w-[288px] px-4 text-center transition-all duration-500 sm:max-w-2xl sm:px-6 ${
           layoutMode === "grid"
             ? "top-2 origin-top translate-y-0 scale-[0.58] py-2 sm:top-5 sm:scale-[0.62]"
             : isStackedProto
               ? "top-2.5 translate-y-0 py-1"
               : isCompactLandscape
-                ? "top-[44%] -translate-y-1/2 bg-[radial-gradient(closest-side,rgba(18,18,17,0.92)_68%,rgba(18,18,17,0.65)_88%,transparent)] py-2"
-                : "top-[47%] -translate-y-1/2 bg-[radial-gradient(closest-side,rgba(18,18,17,0.92)_68%,rgba(18,18,17,0.65)_88%,transparent)] py-4 sm:top-1/2 sm:bg-transparent sm:py-0"
+                ? "top-[44%] -translate-y-1/2 py-2"
+                : "top-[48%] -translate-y-1/2 sm:top-1/2"
         }`}
       >
         <h1

@@ -35,6 +35,6 @@ describe("computeOrbitLayout", () => {
   it("keeps original mobile card sizing on portrait screens", () => {
     const m = computeOrbitLayout(360, 636);
     expect(m.isPortrait).toBe(true);
-    expect(m.cardWidth).toBe(90);
+    expect(m.cardWidth).toBe(108);
   });
 });
