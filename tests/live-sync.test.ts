@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { GET as cronSyncGet } from "@/app/api/cron/sync/route";
 import { POST as revalidatePost } from "@/app/api/revalidate/route";
-import { parseArtificialAnalysisPayload, parseOpenRouterPayload } from "@/lib/sync/live-sync";
+import {
+  isSafeAutoPriceChange,
+  parseArtificialAnalysisPayload,
+  parseOpenRouterPayload,
+} from "@/lib/sync/live-sync";
 
 describe("live-sync payload validation", () => {
   it("parses valid OpenRouter models with extra fields and skips malformed rows", () => {
@@ -86,5 +90,48 @@ describe("live-sync payload validation", () => {
     } finally {
       process.env.REVALIDATE_SECRET = prev;
     }
+  });
+
+  it("enforces the 3x sanity guardrail for hybrid auto-published price updates", () => {
+    // Missing current price: safe to fill
+    expect(isSafeAutoPriceChange(null, { inputPerMtok: 2, outputPerMtok: 10 })).toBe(true);
+
+    // Within 3x: safe to auto-publish
+    expect(
+      isSafeAutoPriceChange(
+        { inputPerMtok: 3, outputPerMtok: 15 },
+        { inputPerMtok: 2, outputPerMtok: 10 },
+      ),
+    ).toBe(true);
+    expect(
+      isSafeAutoPriceChange(
+        { inputPerMtok: 2, outputPerMtok: 6 },
+        { inputPerMtok: 6, outputPerMtok: 18 },
+      ),
+    ).toBe(true);
+
+    // >3x jump or drop: stage for manual review
+    expect(
+      isSafeAutoPriceChange(
+        { inputPerMtok: 1, outputPerMtok: 5 },
+        { inputPerMtok: 4, outputPerMtok: 5 },
+      ),
+    ).toBe(false);
+    expect(
+      isSafeAutoPriceChange(
+        { inputPerMtok: 10, outputPerMtok: 30 },
+        { inputPerMtok: 2, outputPerMtok: 30 },
+      ),
+    ).toBe(false);
+
+    // Zero, negative, or non-finite values: never auto-publish
+    expect(
+      isSafeAutoPriceChange(
+        { inputPerMtok: 1, outputPerMtok: 5 },
+        { inputPerMtok: 0, outputPerMtok: 5 },
+      ),
+    ).toBe(false);
+    expect(isSafeAutoPriceChange(null, { inputPerMtok: -1, outputPerMtok: 5 })).toBe(false);
+    expect(isSafeAutoPriceChange(null, { inputPerMtok: null, outputPerMtok: null })).toBe(false);
   });
 });

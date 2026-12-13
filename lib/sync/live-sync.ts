@@ -1,8 +1,44 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { createDbClient, type DbClient } from "@/lib/db";
-import { models, prices, sources, stagingChanges } from "@/lib/db/schema";
+import { auditLog, changelog, models, prices, sources, stagingChanges } from "@/lib/db/schema";
 import { stripControlChars, validateIngestionUrl } from "@/lib/security/sanitize";
+
+export const MAX_AUTO_PRICE_RATIO = 3;
+
+/**
+ * Pure guardrail deciding whether an OpenRouter price update for an existing model
+ * is safe to auto-publish (append-only) or must be staged for manual review.
+ */
+export function isSafeAutoPriceChange(
+  current: { inputPerMtok: number | null; outputPerMtok: number | null } | null,
+  next: { inputPerMtok: number | null; outputPerMtok: number | null },
+): boolean {
+  const nextIn = next.inputPerMtok;
+  const nextOut = next.outputPerMtok;
+  if (nextIn === null && nextOut === null) return false;
+
+  for (const val of [nextIn, nextOut]) {
+    if (val !== null && (!Number.isFinite(val) || val <= 0)) {
+      return false;
+    }
+  }
+
+  if (!current) return true;
+
+  const pairs: Array<[number | null, number | null]> = [
+    [current.inputPerMtok, nextIn],
+    [current.outputPerMtok, nextOut],
+  ];
+  for (const [oldVal, newVal] of pairs) {
+    if (oldVal !== null && oldVal > 0 && newVal !== null && newVal > 0) {
+      const ratio = Math.max(newVal / oldVal, oldVal / newVal);
+      if (ratio > MAX_AUTO_PRICE_RATIO) return false;
+    }
+  }
+
+  return true;
+}
 
 const SYNC_ALLOWED_HOSTS = new Set<string>(["openrouter.ai", "artificialanalysis.ai"]);
 const SYNC_FETCH_TIMEOUT_MS = 15_000;
@@ -97,6 +133,8 @@ export interface LiveSyncResult {
   stagedModels: number;
   stagedPrices: number;
   stagedScores: number;
+  autoUpdatedPrices: number;
+  autoFilledSpecs: number;
   aaMatched: number;
   aaVersion: string | null;
   syncedAt: string;
@@ -328,9 +366,15 @@ function selectTrackedOpenRouterModels(allModels: OpenRouterModel[]): Array<{
 }
 
 /**
- * Fetches latest models from OpenRouter and benchmarks from Artificial Analysis
- * (when AA_API_KEY is configured) and writes proposals ONLY to staging_changes.
- * Never writes directly to companies, models, prices, benchmarks, scores, or sources.
+ * Hybrid sync:
+ * - Auto-publishes safe, reversible updates for existing models:
+ *   1) missing contextTokens / maxOutputTokens (only when currently null)
+ *   2) OpenRouter price updates within the 3x sanity guardrail (append-only + audit_log)
+ * - Stages everything else in staging_changes for manual review in /admin:
+ *   1) new models
+ *   2) unusual price swings (>3x or $0)
+ *   3) Artificial Analysis scores (pending license confirmation)
+ * Never overwrites curated fields (bestFor, descriptions, guides, tier, family, status).
  */
 export async function syncLiveModels(): Promise<LiveSyncResult> {
   const now = new Date();
@@ -362,13 +406,20 @@ export async function syncLiveModels(): Promise<LiveSyncResult> {
     const aaSourceId = (await findSourceId(db, AA_SOURCE_URL)) ?? orSourceId;
 
     const existingModels = await db
-      .select({ id: models.id, slug: models.slug })
+      .select({
+        id: models.id,
+        slug: models.slug,
+        contextTokens: models.contextTokens,
+        maxOutputTokens: models.maxOutputTokens,
+      })
       .from(models);
-    const modelIdBySlug = new Map(existingModels.map((m) => [m.slug, m.id]));
+    const modelBySlug = new Map(existingModels.map((m) => [m.slug, m]));
 
     let stagedModels = 0;
     let stagedPrices = 0;
     let stagedScores = 0;
+    let autoUpdatedPrices = 0;
+    let autoFilledSpecs = 0;
     let aaMatched = 0;
 
     for (const { companyMeta, model } of selected) {
@@ -403,7 +454,8 @@ export async function syncLiveModels(): Promise<LiveSyncResult> {
           }
         : null;
 
-      const existingModelId = modelIdBySlug.get(slug) ?? null;
+      const existingModel = modelBySlug.get(slug) ?? null;
+      const existingModelId = existingModel?.id ?? null;
 
       if (!existingModelId) {
         const alreadyStaged = await hasPendingStagingChange(db, "model", slug);
@@ -439,6 +491,23 @@ export async function syncLiveModels(): Promise<LiveSyncResult> {
         continue;
       }
 
+      // Auto-fill missing contextTokens / maxOutputTokens ONLY when currently null
+      if (
+        existingModel &&
+        ((existingModel.contextTokens === null && contextTokens !== null) ||
+          (existingModel.maxOutputTokens === null && maxOutputTokens !== null))
+      ) {
+        const patch: Partial<{ contextTokens: number; maxOutputTokens: number }> = {};
+        if (existingModel.contextTokens === null && contextTokens !== null) {
+          patch.contextTokens = contextTokens;
+        }
+        if (existingModel.maxOutputTokens === null && maxOutputTokens !== null) {
+          patch.maxOutputTokens = maxOutputTokens;
+        }
+        await db.update(models).set(patch).where(eq(models.id, existingModel.id));
+        autoFilledSpecs += 1;
+      }
+
       if (inputPerMtok !== null || outputPerMtok !== null) {
         const activePrice = await db
           .select({
@@ -454,25 +523,78 @@ export async function syncLiveModels(): Promise<LiveSyncResult> {
           Number(activePrice[0].inputPerMtok ?? -1) !== Number(inputPerMtok ?? -1) ||
           Number(activePrice[0].outputPerMtok ?? -1) !== Number(outputPerMtok ?? -1);
 
-        if (changed && !(await hasPendingStagingChange(db, "price", slug))) {
-          await db.insert(stagingChanges).values({
-            entity: "price",
-            entityId: existingModelId,
-            payload: {
-              slug,
-              name: displayName,
+        if (changed) {
+          const currentPair = activePrice[0]
+            ? {
+                inputPerMtok:
+                  activePrice[0].inputPerMtok !== null
+                    ? Number(activePrice[0].inputPerMtok)
+                    : null,
+                outputPerMtok:
+                  activePrice[0].outputPerMtok !== null
+                    ? Number(activePrice[0].outputPerMtok)
+                    : null,
+              }
+            : null;
+          const nextPair = {
+            inputPerMtok: inputPerMtok !== null ? Number(inputPerMtok) : null,
+            outputPerMtok: outputPerMtok !== null ? Number(outputPerMtok) : null,
+          };
+
+          if (isSafeAutoPriceChange(currentPair, nextPair)) {
+            await db
+              .update(prices)
+              .set({ effectiveTo: now })
+              .where(and(eq(prices.modelId, existingModelId), isNull(prices.effectiveTo)));
+
+            await db.insert(prices).values({
+              modelId: existingModelId,
               inputPerMtok,
               outputPerMtok,
               cachedInputPerMtok,
-              sourceUrl: OPENROUTER_SOURCE_URL,
-              sourcePublisher: "OpenRouter",
-              fetchedAt: now.toISOString(),
-            },
-            sourceId: orSourceId,
-            confidence: "0.900",
-            state: "pending",
-          });
-          stagedPrices += 1;
+              isPreferred: true,
+              effectiveFrom: now,
+              effectiveTo: null,
+              sourceId: orSourceId,
+            });
+
+            await db.insert(changelog).values({
+              modelId: existingModelId,
+              kind: "price",
+              summary: `Auto-updated pricing for ${displayName} (OpenRouter)`,
+              happenedAt: now,
+            });
+
+            await db.insert(auditLog).values({
+              actorGithubId: "auto-sync",
+              action: "auto_approve_price",
+              targetType: "model",
+              targetId: String(existingModelId),
+              details: { slug, previous: currentPair, next: nextPair, source: "OpenRouter" },
+            });
+
+            autoUpdatedPrices += 1;
+          } else if (!(await hasPendingStagingChange(db, "price", slug))) {
+            await db.insert(stagingChanges).values({
+              entity: "price",
+              entityId: existingModelId,
+              payload: {
+                slug,
+                name: displayName,
+                inputPerMtok,
+                outputPerMtok,
+                cachedInputPerMtok,
+                reason: "price_jump_guardrail",
+                sourceUrl: OPENROUTER_SOURCE_URL,
+                sourcePublisher: "OpenRouter",
+                fetchedAt: now.toISOString(),
+              },
+              sourceId: orSourceId,
+              confidence: "0.750",
+              state: "pending",
+            });
+            stagedPrices += 1;
+          }
         }
       }
 
@@ -500,6 +622,8 @@ export async function syncLiveModels(): Promise<LiveSyncResult> {
       stagedModels,
       stagedPrices,
       stagedScores,
+      autoUpdatedPrices,
+      autoFilledSpecs,
       aaMatched,
       aaVersion,
       syncedAt: now.toISOString(),
