@@ -1,4 +1,3 @@
-import { Suspense } from "react";
 import Link from "next/link";
 import { CheckModelsApp } from "@/components/CheckModelsApp";
 import { USE_PICKER_PRESETS } from "@/lib/data/models";
@@ -66,15 +65,14 @@ export default async function HomePage() {
           </div>
         </div>
       </noscript>
-      <Suspense fallback={<main className="min-h-screen bg-[var(--paper)]">{noJsDirectory}</main>}>
-        <CheckModelsApp
-          companies={companies}
-          models={models}
-          presets={USE_PICKER_PRESETS}
-          lastUpdatedLabel={lastUpdatedLabel}
-          githubStars={githubStars}
-        />
-      </Suspense>
+      {noJsDirectory}
+      <CheckModelsApp
+        companies={companies}
+        models={models}
+        presets={USE_PICKER_PRESETS}
+        lastUpdatedLabel={lastUpdatedLabel}
+        githubStars={githubStars}
+      />
     </>
   );
 }

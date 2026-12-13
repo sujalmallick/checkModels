@@ -17,7 +17,7 @@ import { MiniSearchProvider } from "@/lib/search";
 import { Logo } from "@/components/Logo";
 import { Footer } from "@/components/Footer";
 import { SearchBox } from "@/components/SearchBox";
-import { OrbitView } from "@/views/orbit/OrbitView";
+import { OrbitStage } from "@/views/orbit/OrbitStage";
 
 const ListView = dynamic(
   () => import("@/views/list/ListView").then((m) => m.ListView),
@@ -84,36 +84,39 @@ export function CheckModelsApp({
   // Hydrate URL query params on mount so initial SSR HTML renders the hero without Suspense bailout
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const rawM = params.get("m");
-    if (rawM === "a" || rawM === "b") setMobilePrototype(rawM);
-
-    const v = params.get("view");
-    if (v === "orbit" || v === "list" || v === "explore") setView(v);
-
-    const c = params.get("company") as CompanySlug | null;
-    if (c && companies.some((comp) => comp.slug === c)) setActiveCompany(c);
-
-    const q = params.get("q");
-    if (q) setSearchQuery(q);
-
-    const m = params.get("model");
-    if (m && models.some((mod) => mod.slug === m)) setSelectedSlug(m);
-
-    const cmp = params.get("compare");
-    if (cmp) {
-      setCompareSlugs(
-        cmp
-          .split(",")
-          .filter((slug) => models.some((mod) => mod.slug === slug))
-          .slice(0, 3),
-      );
+    if (!params.toString()) {
+      didInitFromUrlRef.current = true;
+      return;
     }
+    queueMicrotask(() => {
+      const rawM = params.get("m");
+      if (rawM === "a" || rawM === "b") setMobilePrototype(rawM);
 
-    if (params.toString()) {
+      const v = params.get("view");
+      if (v === "orbit" || v === "list" || v === "explore") setView(v);
+
+      const c = params.get("company") as CompanySlug | null;
+      if (c && companies.some((comp) => comp.slug === c)) setActiveCompany(c);
+
+      const q = params.get("q");
+      if (q) setSearchQuery(q);
+
+      const m = params.get("model");
+      if (m && models.some((mod) => mod.slug === m)) setSelectedSlug(m);
+
+      const cmp = params.get("compare");
+      if (cmp) {
+        setCompareSlugs(
+          cmp
+            .split(",")
+            .filter((slug) => models.some((mod) => mod.slug === slug))
+            .slice(0, 3),
+        );
+      }
+
       setExploreFilters(parseFilterStateFromSearchParams(params));
-    }
-
-    didInitFromUrlRef.current = true;
+      didInitFromUrlRef.current = true;
+    });
   }, [companies, models]);
 
   const handleSearchChange = useCallback((nextQuery: string) => {
@@ -318,7 +321,7 @@ export function CheckModelsApp({
       {/* Active View Plugin */}
       <main className="flex-1">
         {view === "orbit" && (
-          <OrbitView
+          <OrbitStage
             models={orbitModels}
             onSelectModel={(slug) => setSelectedSlug(slug)}
             onSwitchToList={() => setView("list")}
