@@ -24,7 +24,7 @@ export function UsePicker({ presets, activeQuery, onSelect }: UsePickerProps) {
               aria-pressed={isActive}
               onClick={() => onSelect(isActive ? "" : preset.query)}
               title={preset.description}
-              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+              className={`touch-target-44 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
                 isActive
                   ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
                   : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"

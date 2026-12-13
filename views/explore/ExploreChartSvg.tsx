@@ -647,12 +647,12 @@ export function ExploreChartSvg({
       className="relative select-none rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
     >
       {/* Zoom controls */}
-      <div className="absolute right-4 top-4 z-10 flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--paper)]/90 p-1 text-xs backdrop-blur-sm">
+      <div className="absolute right-4 top-4 z-10 flex items-center gap-4 rounded-lg border border-[var(--line)] bg-[var(--paper)]/90 p-1 text-xs backdrop-blur-sm">
         <button
           type="button"
           aria-label="Zoom in"
           onClick={() => handleZoomBy(1.35)}
-          className="h-7 w-7 rounded hover:bg-[var(--surface)]"
+          className="touch-target-44 h-7 w-7 rounded hover:bg-[var(--surface)]"
         >
           +
         </button>
@@ -660,7 +660,7 @@ export function ExploreChartSvg({
           type="button"
           aria-label="Zoom out"
           onClick={() => handleZoomBy(0.75)}
-          className="h-7 w-7 rounded hover:bg-[var(--surface)]"
+          className="touch-target-44 h-7 w-7 rounded hover:bg-[var(--surface)]"
         >
           &minus;
         </button>
@@ -668,7 +668,7 @@ export function ExploreChartSvg({
           type="button"
           aria-label="Reset zoom"
           onClick={handleResetZoom}
-          className="rounded px-2 py-1 text-[11px] text-[var(--mute)] hover:text-[var(--ink)]"
+          className="touch-target-44 rounded px-2 py-1 text-[11px] text-[var(--mute)] hover:text-[var(--ink)]"
         >
           Reset
         </button>

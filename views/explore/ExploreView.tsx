@@ -178,7 +178,7 @@ export function ExploreView({
             <button
               type="button"
               onClick={onBackToList}
-              className="mb-2 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+              className="touch-target-44 mb-2 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
             >
               &larr; Back to Model list
             </button>
@@ -194,7 +194,7 @@ export function ExploreView({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-5 text-xs">
           {/* Lens selector */}
           <div
             role="group"
@@ -207,7 +207,7 @@ export function ExploreView({
                 type="button"
                 aria-pressed={lens === id}
                 onClick={() => setLens(id)}
-                className={`rounded-full px-3 py-1.5 transition-colors ${
+                className={`touch-target-44 rounded-full px-3 py-1.5 transition-colors ${
                   lens === id
                     ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
                     : "text-[var(--mute)] hover:text-[var(--ink)]"
@@ -219,7 +219,7 @@ export function ExploreView({
           </div>
 
           {lens === "value" && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[var(--ink)]">
+            <label className="touch-target-44 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[var(--ink)]">
               <input
                 type="checkbox"
                 checked={fadeNonFrontier}
@@ -240,7 +240,7 @@ export function ExploreView({
             type="button"
             aria-pressed={viewAsTable}
             onClick={() => setViewAsTable((prev) => !prev)}
-            className={`rounded-full border px-3 py-1.5 font-medium transition-colors ${
+            className={`touch-target-44 rounded-full border px-3 py-1.5 font-medium transition-colors ${
               viewAsTable
                 ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
                 : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"

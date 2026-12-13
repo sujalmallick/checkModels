@@ -56,7 +56,7 @@ export function ListView({
             <button
               type="button"
               onClick={onBackToOrbit}
-              className="text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+              className="touch-target-44 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
             >
               &larr; Back to Orbit
             </button>
@@ -67,7 +67,7 @@ export function ListView({
             <button
               type="button"
               onClick={onOpenAnalytics}
-              className="inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+              className="touch-target-44 inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
             >
               Analytics
             </button>

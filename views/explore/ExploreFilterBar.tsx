@@ -54,7 +54,7 @@ export function ExploreFilterBar({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--line)] pb-3">
         {/* Company logo toggles */}
         <div
-          className="flex flex-wrap items-center gap-1.5"
+          className="flex flex-wrap items-center gap-3 sm:gap-1.5"
           role="group"
           aria-label="Filter by lab"
         >
@@ -67,7 +67,7 @@ export function ExploreFilterBar({
                 aria-pressed={selected}
                 title={c.name}
                 onClick={() => toggleCompany(c.slug)}
-                className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors ${
+                className={`touch-target-44 inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs transition-colors ${
                   selected
                     ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
                     : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--ink)]"
@@ -90,7 +90,7 @@ export function ExploreFilterBar({
             <button
               type="button"
               onClick={onClear}
-              className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
+              className="touch-target-44 underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
             >
               Clear all
             </button>
@@ -106,7 +106,7 @@ export function ExploreFilterBar({
           <div
             role="group"
             aria-label="Open weights filter"
-            className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--paper)] p-0.5"
+            className="inline-flex gap-1 rounded-lg border border-[var(--line)] bg-[var(--paper)] p-0.5"
           >
             {(
               [
@@ -120,7 +120,7 @@ export function ExploreFilterBar({
                 type="button"
                 aria-pressed={state.openWeights === opt.id}
                 onClick={() => onChange({ ...state, openWeights: opt.id as OpenWeightsFilter })}
-                className={`rounded-md px-2.5 py-1 transition-colors ${
+                className={`touch-target-44 rounded-md px-2.5 py-1 transition-colors ${
                   state.openWeights === opt.id
                     ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
                     : "text-[var(--mute)] hover:text-[var(--ink)]"
@@ -143,7 +143,7 @@ export function ExploreFilterBar({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => toggleInputType(mod)}
-                className={`rounded-md border px-2 py-1 capitalize transition-colors ${
+                className={`touch-target-44 rounded-md border px-2 py-1 capitalize transition-colors ${
                   selected
                     ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
                     : "border-[var(--line)] bg-[var(--paper)] text-[var(--mute)] hover:text-[var(--ink)]"
@@ -244,7 +244,7 @@ export function ExploreFilterBar({
         </label>
 
         {/* Has score */}
-        <label className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--mute)]">
+        <label className="touch-target-44 inline-flex cursor-pointer items-center gap-1.5 text-[var(--mute)]">
           <input
             type="checkbox"
             checked={state.hasScore}

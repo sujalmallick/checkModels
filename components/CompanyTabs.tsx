@@ -37,7 +37,7 @@ export function CompanyTabs({ companies, activeSlug, onSelect }: CompanyTabsProp
         ref={listRef}
         role="tablist"
         aria-label="AI model companies"
-        className="flex items-center gap-1 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="-my-1 flex items-center gap-1 overflow-x-auto py-1 pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {companies.map((company, index) => {
           const selected = company.slug === activeSlug;
@@ -51,7 +51,7 @@ export function CompanyTabs({ companies, activeSlug, onSelect }: CompanyTabsProp
               tabIndex={selected ? 0 : -1}
               onClick={() => onSelect(company.slug)}
               onKeyDown={(e) => handleKeyDown(e, index)}
-              className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+              className={`touch-target-44 inline-flex shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
                 selected
                   ? "border-[var(--ink)] font-semibold text-[var(--ink)]"
                   : "border-transparent text-[var(--mute)] hover:text-[var(--ink)]"

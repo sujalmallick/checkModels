@@ -478,9 +478,23 @@ export function OrbitView({
     };
 
     document.addEventListener("visibilitychange", onVisibilityChange);
-    raf = requestAnimationFrame(step);
+    let idleId: number | null = null;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    const startLoop = () => {
+      if (!isHidden && raf === 0) {
+        last = performance.now();
+        raf = requestAnimationFrame(step);
+      }
+    };
+    if ("requestIdleCallback" in window) {
+      idleId = window.requestIdleCallback(startLoop, { timeout: 600 });
+    } else {
+      timerId = setTimeout(startLoop, 150);
+    }
     return () => {
       document.removeEventListener("visibilitychange", onVisibilityChange);
+      if (idleId !== null && "cancelIdleCallback" in window) window.cancelIdleCallback(idleId);
+      if (timerId !== null) clearTimeout(timerId);
       if (raf) cancelAnimationFrame(raf);
     };
   }, [reducedMotion]);
@@ -719,11 +733,11 @@ export function OrbitView({
         Drag to throw · Scroll to spin · Click to inspect
       </p>
 
-      <div className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/90 p-1 text-xs backdrop-blur-sm md:bottom-5 md:left-auto md:right-6 md:translate-x-0">
+      <div className="absolute bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)]/90 p-1 text-xs backdrop-blur-sm md:bottom-5 md:left-auto md:right-6 md:translate-x-0">
         <button
           type="button"
           onClick={() => switchLayout("orbit")}
-          className={`rounded-full px-3 py-1 transition-colors ${
+          className={`touch-target-44 rounded-full px-3 py-1 transition-colors ${
             layoutMode === "orbit"
               ? "bg-[var(--ink)] text-[var(--paper)]"
               : "text-[var(--mute)] hover:text-[var(--ink)]"
@@ -734,7 +748,7 @@ export function OrbitView({
         <button
           type="button"
           onClick={() => switchLayout("grid")}
-          className={`rounded-full px-3 py-1 transition-colors ${
+          className={`touch-target-44 rounded-full px-3 py-1 transition-colors ${
             layoutMode === "grid"
               ? "bg-[var(--ink)] text-[var(--paper)]"
               : "text-[var(--mute)] hover:text-[var(--ink)]"
@@ -745,7 +759,7 @@ export function OrbitView({
         <button
           type="button"
           onClick={onSwitchToList}
-          className="rounded-full px-3 py-1 text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+          className="touch-target-44 rounded-full px-3 py-1 text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
         >
           List
         </button>

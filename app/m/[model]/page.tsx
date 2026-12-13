@@ -74,7 +74,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
         <div className="mb-6 text-xs text-[var(--mute)]">
           <Link
             href={`/?view=list&company=${model.companySlug}`}
-            className="inline-flex items-center gap-1.5 font-medium text-[var(--ink)] hover:underline underline-offset-4"
+            className="touch-target-44 inline-flex items-center gap-1.5 font-medium text-[var(--ink)] hover:underline underline-offset-4"
           >
             &larr; Back to {model.companyName} in Model list
           </Link>
@@ -83,7 +83,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
         <header className="space-y-4 border-b border-[var(--line)] pb-8">
           <div className="flex items-center gap-2.5 text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
             <CompanyLogo slug={model.companySlug} size={20} />
-            <Link href={`/c/${model.companySlug}`} className="hover:text-[var(--ink)]">
+            <Link href={`/c/${model.companySlug}`} className="touch-target-44 hover:text-[var(--ink)]">
               {model.companyName}
             </Link>
             <span aria-hidden="true">·</span>
@@ -101,13 +101,13 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               href={model.providerDocsUrl}
               target="_blank"
               rel="noreferrer"
-              className="rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-medium text-[var(--paper)] transition-opacity hover:opacity-90"
+              className="touch-target-44 rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-medium text-[var(--paper)] transition-opacity hover:opacity-90"
             >
               Provider docs ↗
             </a>
             <Link
               href={`/compare?models=${model.slug}`}
-              className="rounded-full border border-[var(--line)] px-3.5 py-1.5 text-xs hover:border-[var(--ink)]"
+              className="touch-target-44 rounded-full border border-[var(--line)] px-3.5 py-1.5 text-xs hover:border-[var(--ink)]"
             >
               Compare model &rarr;
             </Link>

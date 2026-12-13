@@ -88,7 +88,7 @@ export function ModelRow({
 
         {/* Compare toggle & Full page link */}
         <div className="flex items-center justify-end gap-3">
-          <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--mute)] hover:text-[var(--ink)]">
+          <label className="touch-target-44 inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--mute)] hover:text-[var(--ink)]">
             <input
               type="checkbox"
               checked={isCompared}
@@ -101,7 +101,7 @@ export function ModelRow({
           </label>
           <Link
             href={`/m/${model.slug}`}
-            className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+            className="touch-target-44 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
           >
             Details &rarr;
           </Link>
