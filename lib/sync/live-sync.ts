@@ -1,10 +1,27 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
+import { revalidateTag } from "next/cache";
 import { z } from "zod";
-import { createDbClient, type DbClient } from "@/lib/db";
+import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
+import { createWriteDbClient, type DbClient } from "@/lib/db";
 import { auditLog, changelog, models, prices, sources, stagingChanges } from "@/lib/db/schema";
 import { stripControlChars, validateIngestionUrl } from "@/lib/security/sanitize";
 
 export const MAX_AUTO_PRICE_RATIO = 3;
+export const SCHEMA_DRIFT_MAX_DROP_RATIO = 0.5;
+const TRANSIENT_HTTP_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
+
+export class SchemaDriftError extends Error {
+  constructor(
+    public readonly sourceName: string,
+    public readonly validCount: number,
+    public readonly totalCount: number,
+  ) {
+    super(
+      `Schema drift detected in ${sourceName}: ${validCount}/${totalCount} rows matched schema`,
+    );
+    this.name = "SchemaDriftError";
+  }
+}
 
 /**
  * Pure guardrail deciding whether an OpenRouter price update for an existing model
@@ -40,9 +57,11 @@ export function isSafeAutoPriceChange(
   return true;
 }
 
-const SYNC_ALLOWED_HOSTS = new Set<string>(["openrouter.ai", "artificialanalysis.ai"]);
+export const SYNC_ALLOWED_HOSTS = new Set<string>(["openrouter.ai", "artificialanalysis.ai"]);
 const SYNC_FETCH_TIMEOUT_MS = 15_000;
 const MAX_SYNC_RESPONSE_BYTES = 15 * 1024 * 1024;
+const DEFAULT_MAX_RETRIES = 2;
+const DEFAULT_RETRY_DELAY_MS = 250;
 
 export const OpenRouterModelSchema = z
   .object({
@@ -104,21 +123,36 @@ export const AaModelSchema = z
 export type OpenRouterModel = z.infer<typeof OpenRouterModelSchema>;
 export type AaModel = z.infer<typeof AaModelSchema>;
 
-export function parseOpenRouterPayload(raw: unknown): OpenRouterModel[] {
+export function parseOpenRouterPayloadWithStats(raw: unknown): {
+  models: OpenRouterModel[];
+  droppedCount: number;
+  totalCount: number;
+} {
   if (!raw || typeof raw !== "object" || !Array.isArray((raw as { data?: unknown }).data)) {
     throw new Error("OpenRouter API payload missing data array");
   }
+  const rows = (raw as { data: unknown[] }).data;
   const valid: OpenRouterModel[] = [];
-  for (const item of (raw as { data: unknown[] }).data) {
+  for (const item of rows) {
     const parsed = OpenRouterModelSchema.safeParse(item);
     if (parsed.success) valid.push(parsed.data);
   }
-  return valid;
+  return {
+    models: valid,
+    droppedCount: rows.length - valid.length,
+    totalCount: rows.length,
+  };
 }
 
-export function parseArtificialAnalysisPayload(raw: unknown): {
+export function parseOpenRouterPayload(raw: unknown): OpenRouterModel[] {
+  return parseOpenRouterPayloadWithStats(raw).models;
+}
+
+export function parseArtificialAnalysisPayloadWithStats(raw: unknown): {
   models: AaModel[];
   version: string;
+  droppedCount: number;
+  totalCount: number;
 } {
   if (!raw || typeof raw !== "object" || !Array.isArray((raw as { data?: unknown }).data)) {
     throw new Error("Artificial Analysis API payload missing data array");
@@ -133,7 +167,28 @@ export function parseArtificialAnalysisPayload(raw: unknown): {
     typeof obj.intelligence_index_version === "string" && obj.intelligence_index_version.trim()
       ? stripControlChars(obj.intelligence_index_version.trim()).slice(0, 32)
       : "v3.0";
+  return {
+    models: valid,
+    version,
+    droppedCount: obj.data.length - valid.length,
+    totalCount: obj.data.length,
+  };
+}
+
+export function parseArtificialAnalysisPayload(raw: unknown): {
+  models: AaModel[];
+  version: string;
+} {
+  const { models: valid, version } = parseArtificialAnalysisPayloadWithStats(raw);
   return { models: valid, version };
+}
+
+export function assertNoSchemaDrift(sourceName: string, validCount: number, totalCount: number): void {
+  if (totalCount === 0) return;
+  const dropRatio = (totalCount - validCount) / totalCount;
+  if (validCount === 0 || dropRatio > SCHEMA_DRIFT_MAX_DROP_RATIO) {
+    throw new SchemaDriftError(sourceName, validCount, totalCount);
+  }
 }
 
 export interface LiveSyncResult {
@@ -144,6 +199,10 @@ export interface LiveSyncResult {
   autoFilledSpecs: number;
   aaMatched: number;
   aaVersion: string | null;
+  droppedOpenRouter: number;
+  droppedAa: number;
+  warnings: string[];
+  revalidated: boolean;
   syncedAt: string;
 }
 
@@ -329,49 +388,91 @@ async function hasPendingStagingChange(
   return Boolean(existing[0]);
 }
 
-async function fetchJsonBounded(
-  urlString: string,
-  headers: Record<string, string>,
-): Promise<unknown> {
-  const safeUrl = validateIngestionUrl(urlString, SYNC_ALLOWED_HOSTS);
-  const res = await fetch(safeUrl.toString(), {
-    headers,
-    cache: "no-store",
-    redirect: "manual",
-    signal: AbortSignal.timeout(SYNC_FETCH_TIMEOUT_MS),
-  });
-  if (!res.ok) {
-    throw new Error(`Sync API ${safeUrl.hostname} failed with HTTP ${res.status}`);
-  }
-  const contentLength = Number(res.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > MAX_SYNC_RESPONSE_BYTES) {
-    throw new Error(`Sync API ${safeUrl.hostname} exceeded max response size`);
-  }
-  const text = await res.text();
-  if (Buffer.byteLength(text, "utf8") > MAX_SYNC_RESPONSE_BYTES) {
-    throw new Error(`Sync API ${safeUrl.hostname} body exceeded max response size`);
-  }
-  return JSON.parse(text) as unknown;
+export interface FetchRetryOptions {
+  maxRetries?: number;
+  retryDelayMs?: number;
+  fetchImpl?: typeof fetch;
 }
 
-async function fetchOpenRouterModels(): Promise<OpenRouterModel[]> {
-  const json = await fetchJsonBounded(OPENROUTER_SOURCE_URL, {
+export async function fetchJsonWithRetry(
+  urlString: string,
+  headers: Record<string, string>,
+  options: FetchRetryOptions = {},
+): Promise<unknown> {
+  const safeUrl = validateIngestionUrl(urlString, SYNC_ALLOWED_HOSTS);
+  const maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
+  const baseDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
+  const fetchFn = options.fetchImpl ?? fetch;
+
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await fetchFn(safeUrl.toString(), {
+        headers,
+        cache: "no-store",
+        redirect: "manual",
+        signal: AbortSignal.timeout(SYNC_FETCH_TIMEOUT_MS),
+      });
+
+      if (!res.ok) {
+        const err = new Error(`Sync API ${safeUrl.hostname} failed with HTTP ${res.status}`);
+        if (TRANSIENT_HTTP_STATUSES.has(res.status) && attempt < maxRetries) {
+          lastError = err;
+          await new Promise((r) => setTimeout(r, baseDelayMs * Math.pow(2, attempt)));
+          continue;
+        }
+        throw err;
+      }
+
+      const contentLength = Number(res.headers.get("content-length") ?? 0);
+      if (Number.isFinite(contentLength) && contentLength > MAX_SYNC_RESPONSE_BYTES) {
+        throw new Error(`Sync API ${safeUrl.hostname} exceeded max response size`);
+      }
+      const text = await res.text();
+      if (Buffer.byteLength(text, "utf8") > MAX_SYNC_RESPONSE_BYTES) {
+        throw new Error(`Sync API ${safeUrl.hostname} body exceeded max response size`);
+      }
+      return JSON.parse(text) as unknown;
+    } catch (err) {
+      lastError = err;
+      const msg = err instanceof Error ? err.message : "";
+      const isNonRetryableHttp = /failed with HTTP 4\d\d/.test(msg) && !/HTTP (408|429)/.test(msg);
+      const isSizeError = /exceeded max response size/.test(msg);
+      if (isNonRetryableHttp || isSizeError || attempt >= maxRetries) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, baseDelayMs * Math.pow(2, attempt)));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Sync fetch failed");
+}
+
+async function fetchOpenRouterModels(): Promise<{
+  models: OpenRouterModel[];
+  droppedCount: number;
+}> {
+  const json = await fetchJsonWithRetry(OPENROUTER_SOURCE_URL, {
     Accept: "application/json",
     "User-Agent": "checkModelsSync/1.0",
   });
-  return parseOpenRouterPayload(json);
+  const parsed = parseOpenRouterPayloadWithStats(json);
+  assertNoSchemaDrift("OpenRouter", parsed.models.length, parsed.totalCount);
+  return { models: parsed.models, droppedCount: parsed.droppedCount };
 }
 
 async function fetchArtificialAnalysisModels(apiKey: string): Promise<{
   models: AaModel[];
   version: string;
+  droppedCount: number;
 }> {
-  const json = await fetchJsonBounded(AA_SOURCE_URL, {
+  const json = await fetchJsonWithRetry(AA_SOURCE_URL, {
     Accept: "application/json",
     "User-Agent": "checkModelsSync/1.0",
     "x-api-key": apiKey,
   });
-  return parseArtificialAnalysisPayload(json);
+  const parsed = parseArtificialAnalysisPayloadWithStats(json);
+  assertNoSchemaDrift("Artificial Analysis", parsed.models.length, parsed.totalCount);
+  return { models: parsed.models, version: parsed.version, droppedCount: parsed.droppedCount };
 }
 
 function selectTrackedOpenRouterModels(allModels: OpenRouterModel[]): Array<{
@@ -418,18 +519,58 @@ function selectTrackedOpenRouterModels(allModels: OpenRouterModel[]): Array<{
  *   3) Artificial Analysis scores (pending license confirmation)
  * Never overwrites curated fields (bestFor, descriptions, guides, tier, family, status).
  */
-export async function syncLiveModels(): Promise<LiveSyncResult> {
+export interface SyncLiveModelsOptions {
+  source?: "all" | "openrouter" | "artificialanalysis";
+}
+
+export async function syncLiveModels(
+  options: SyncLiveModelsOptions = {},
+): Promise<LiveSyncResult> {
+  const sourceMode = options.source ?? "all";
   const now = new Date();
-  const orModels = await fetchOpenRouterModels();
-  const selected = selectTrackedOpenRouterModels(orModels);
+  const warnings: string[] = [];
+
+  let selected: Array<{
+    companyMeta: (typeof TRACKED_COMPANIES)[string];
+    model: OpenRouterModel;
+  }> = [];
+  let droppedOpenRouter = 0;
+
+  if (sourceMode === "all" || sourceMode === "openrouter") {
+    const orResult = await fetchOpenRouterModels();
+    selected = selectTrackedOpenRouterModels(orResult.models);
+    droppedOpenRouter = orResult.droppedCount;
+    if (droppedOpenRouter > 0) {
+      warnings.push(`OpenRouter skipped ${droppedOpenRouter} malformed rows`);
+    }
+  }
 
   let aaModels: AaModel[] = [];
   let aaVersion: string | null = null;
+  let droppedAa = 0;
   const aaKey = process.env.AA_API_KEY?.trim();
-  if (aaKey) {
-    const aaResult = await fetchArtificialAnalysisModels(aaKey);
-    aaModels = aaResult.models;
-    aaVersion = aaResult.version;
+
+  if (sourceMode === "artificialanalysis" && !aaKey) {
+    throw new Error("AA_API_KEY is required when syncing Artificial Analysis only.");
+  }
+
+  if (aaKey && (sourceMode === "all" || sourceMode === "artificialanalysis")) {
+    try {
+      const aaResult = await fetchArtificialAnalysisModels(aaKey);
+      aaModels = aaResult.models;
+      aaVersion = aaResult.version;
+      droppedAa = aaResult.droppedCount;
+      if (droppedAa > 0) {
+        warnings.push(`Artificial Analysis skipped ${droppedAa} malformed rows`);
+      }
+    } catch (err) {
+      if (sourceMode === "artificialanalysis") {
+        throw err;
+      }
+      warnings.push(
+        `Artificial Analysis fetch skipped: ${err instanceof Error ? err.message : "unknown error"}`,
+      );
+    }
   }
 
   const aaByNormName = new Map<string, AaModel>();
@@ -439,315 +580,336 @@ export async function syncLiveModels(): Promise<LiveSyncResult> {
     aaBySlug.set(aa.slug.toLowerCase(), aa);
   }
 
-  const { db, client } = createDbClient();
+  const { db, client } = createWriteDbClient();
+  let stagedModels = 0;
+  let stagedPrices = 0;
+  let stagedScores = 0;
+  let autoUpdatedPrices = 0;
+  let autoFilledSpecs = 0;
+  let aaMatched = 0;
+
   try {
-    const orSourceId = await findSourceId(db, OPENROUTER_SOURCE_URL);
-    if (!orSourceId) {
-      throw new Error("No source row found in sources table; seed initial sources first.");
-    }
-    let aaSourceId = await findSourceId(db, AA_SOURCE_URL);
-    if (aaKey) {
-      const [exactAaSource] = await db
-        .select({ id: sources.id })
-        .from(sources)
-        .where(eq(sources.url, AA_SOURCE_URL))
-        .limit(1);
-      if (exactAaSource) {
-        aaSourceId = exactAaSource.id;
-      } else {
-        const [insertedAaSource] = await db
-          .insert(sources)
-          .values({
-            url: AA_SOURCE_URL,
-            publisher: "Artificial Analysis",
-            title: "Artificial Analysis Free Language Models API v2",
-            fetchedAt: now,
-          })
-          .returning({ id: sources.id });
-        if (insertedAaSource) aaSourceId = insertedAaSource.id;
+    await db.transaction(async (tx) => {
+      const txDb = tx as unknown as DbClient;
+      const orSourceId = await findSourceId(txDb, OPENROUTER_SOURCE_URL);
+      if (!orSourceId) {
+        throw new Error("No source row found in sources table; seed initial sources first.");
       }
-    }
-    aaSourceId = aaSourceId ?? orSourceId;
-
-    const existingModels = await db
-      .select({
-        id: models.id,
-        slug: models.slug,
-        name: models.name,
-        contextTokens: models.contextTokens,
-        maxOutputTokens: models.maxOutputTokens,
-      })
-      .from(models);
-    const modelBySlug = new Map(existingModels.map((m) => [m.slug, m]));
-    const handledAaSlugs = new Set<string>();
-
-    let stagedModels = 0;
-    let stagedPrices = 0;
-    let stagedScores = 0;
-    let autoUpdatedPrices = 0;
-    let autoFilledSpecs = 0;
-    let aaMatched = 0;
-
-    for (const { companyMeta, model } of selected) {
-      const slug = toModelSlug(model.id);
-      const displayName = cleanDisplayName(model.name, companyMeta.name);
-      const releasedAt = model.created ? new Date(model.created * 1000).toISOString() : null;
-      const modalitiesIn = model.architecture?.input_modalities ?? ["text"];
-      const modalitiesOut = model.architecture?.output_modalities ?? ["text"];
-      const contextTokens =
-        model.context_length && model.context_length > 0 ? model.context_length : null;
-      const maxOutputTokens =
-        model.top_provider?.max_completion_tokens && model.top_provider.max_completion_tokens > 0
-          ? model.top_provider.max_completion_tokens
-          : null;
-
-      const inputPerMtok = toPerMtokString(model.pricing?.prompt);
-      const outputPerMtok = toPerMtokString(model.pricing?.completion);
-      const cachedInputPerMtok = toPerMtokString(model.pricing?.input_cache_read);
-
-      const aaBySlugMatch = aaBySlug.get(slug);
-      const aaByNameMatch = aaByNormName.get(normalizeMatchKey(displayName));
-      const aaMatch = aaBySlugMatch ?? aaByNameMatch;
-      if (aaMatch) aaMatched += 1;
-
-      const aaScores =
-        aaMatch && (aaMatch.evaluations || aaMatch.performance_v3)
-          ? {
-              intelligenceIndex: aaMatch.evaluations?.artificial_analysis_intelligence_index ?? null,
-              codingIndex: aaMatch.evaluations?.artificial_analysis_coding_index ?? null,
-              agenticIndex: aaMatch.evaluations?.artificial_analysis_agentic_index ?? null,
-              outputTokensPerSec: aaMatch.performance_v3?.mean_output_tokens_per_second ?? null,
-              ttftSeconds: aaMatch.performance_v3?.mean_time_to_first_token_seconds ?? null,
-              aaVersion,
-              measuredAt: aaMatch.release_date ?? now.toISOString(),
-            }
-          : null;
-
-      const existingModel = modelBySlug.get(slug) ?? null;
-      const existingModelId = existingModel?.id ?? null;
-
-      if (!existingModelId) {
-        const alreadyStaged = await hasPendingStagingChange(db, "model", slug);
-        if (!alreadyStaged) {
-          await db.insert(stagingChanges).values({
-            entity: "model",
-            entityId: null,
-            payload: {
-              slug,
-              companySlug: companyMeta.slug,
-              name: displayName,
-              apiId: model.id,
-              modalitiesIn,
-              modalitiesOut,
-              contextTokens,
-              maxOutputTokens,
-              openWeights: Boolean(model.is_open_weight),
-              releasedAt,
-              inputPerMtok,
-              outputPerMtok,
-              cachedInputPerMtok,
-              aaScores,
-              sourceUrl: OPENROUTER_SOURCE_URL,
-              sourcePublisher: "OpenRouter",
-              fetchedAt: now.toISOString(),
-            },
-            sourceId: orSourceId,
-            confidence: "0.850",
-            state: "pending",
-          });
-          stagedModels += 1;
-        }
-        continue;
-      }
-
-      // Auto-fill missing contextTokens / maxOutputTokens ONLY when currently null
-      if (
-        existingModel &&
-        ((existingModel.contextTokens === null && contextTokens !== null) ||
-          (existingModel.maxOutputTokens === null && maxOutputTokens !== null))
-      ) {
-        const patch: Partial<{ contextTokens: number; maxOutputTokens: number }> = {};
-        if (existingModel.contextTokens === null && contextTokens !== null) {
-          patch.contextTokens = contextTokens;
-        }
-        if (existingModel.maxOutputTokens === null && maxOutputTokens !== null) {
-          patch.maxOutputTokens = maxOutputTokens;
-        }
-        await db.update(models).set(patch).where(eq(models.id, existingModel.id));
-        autoFilledSpecs += 1;
-      }
-
-      if (inputPerMtok !== null || outputPerMtok !== null) {
-        const activePrice = await db
-          .select({
-            inputPerMtok: prices.inputPerMtok,
-            outputPerMtok: prices.outputPerMtok,
-          })
-          .from(prices)
-          .where(and(eq(prices.modelId, existingModelId), isNull(prices.effectiveTo)))
+      let aaSourceId = await findSourceId(txDb, AA_SOURCE_URL);
+      if (aaModels.length > 0) {
+        const [exactAaSource] = await txDb
+          .select({ id: sources.id })
+          .from(sources)
+          .where(eq(sources.url, AA_SOURCE_URL))
           .limit(1);
+        if (exactAaSource) {
+          aaSourceId = exactAaSource.id;
+        } else {
+          const [insertedAaSource] = await txDb
+            .insert(sources)
+            .values({
+              url: AA_SOURCE_URL,
+              publisher: "Artificial Analysis",
+              title: "Artificial Analysis Free Language Models API v2",
+              fetchedAt: now,
+            })
+            .returning({ id: sources.id });
+          if (insertedAaSource) aaSourceId = insertedAaSource.id;
+        }
+      }
+      aaSourceId = aaSourceId ?? orSourceId;
 
-        const changed =
-          !activePrice[0] ||
-          Number(activePrice[0].inputPerMtok ?? -1) !== Number(inputPerMtok ?? -1) ||
-          Number(activePrice[0].outputPerMtok ?? -1) !== Number(outputPerMtok ?? -1);
+      const existingModels = await txDb
+        .select({
+          id: models.id,
+          slug: models.slug,
+          name: models.name,
+          contextTokens: models.contextTokens,
+          maxOutputTokens: models.maxOutputTokens,
+        })
+        .from(models);
+      const modelBySlug = new Map(existingModels.map((m) => [m.slug, m]));
+      const handledAaSlugs = new Set<string>();
 
-        if (changed) {
-          const currentPair = activePrice[0]
+      for (const { companyMeta, model } of selected) {
+        const slug = toModelSlug(model.id);
+        const displayName = cleanDisplayName(model.name, companyMeta.name);
+        const releasedAt = model.created ? new Date(model.created * 1000).toISOString() : null;
+        const modalitiesIn = model.architecture?.input_modalities ?? ["text"];
+        const modalitiesOut = model.architecture?.output_modalities ?? ["text"];
+        const contextTokens =
+          model.context_length && model.context_length > 0 ? model.context_length : null;
+        const maxOutputTokens =
+          model.top_provider?.max_completion_tokens &&
+          model.top_provider.max_completion_tokens > 0
+            ? model.top_provider.max_completion_tokens
+            : null;
+
+        const inputPerMtok = toPerMtokString(model.pricing?.prompt);
+        const outputPerMtok = toPerMtokString(model.pricing?.completion);
+        const cachedInputPerMtok = toPerMtokString(model.pricing?.input_cache_read);
+
+        const aaBySlugMatch = aaBySlug.get(slug);
+        const aaByNameMatch = aaByNormName.get(normalizeMatchKey(displayName));
+        const aaMatch = aaBySlugMatch ?? aaByNameMatch;
+        if (aaMatch) aaMatched += 1;
+
+        const aaScores =
+          aaMatch && (aaMatch.evaluations || aaMatch.performance_v3)
             ? {
-                inputPerMtok:
-                  activePrice[0].inputPerMtok !== null
-                    ? Number(activePrice[0].inputPerMtok)
-                    : null,
-                outputPerMtok:
-                  activePrice[0].outputPerMtok !== null
-                    ? Number(activePrice[0].outputPerMtok)
-                    : null,
+                intelligenceIndex:
+                  aaMatch.evaluations?.artificial_analysis_intelligence_index ?? null,
+                codingIndex: aaMatch.evaluations?.artificial_analysis_coding_index ?? null,
+                agenticIndex: aaMatch.evaluations?.artificial_analysis_agentic_index ?? null,
+                outputTokensPerSec:
+                  aaMatch.performance_v3?.mean_output_tokens_per_second ?? null,
+                ttftSeconds: aaMatch.performance_v3?.mean_time_to_first_token_seconds ?? null,
+                aaVersion,
+                measuredAt: aaMatch.release_date ?? now.toISOString(),
               }
             : null;
-          const nextPair = {
-            inputPerMtok: inputPerMtok !== null ? Number(inputPerMtok) : null,
-            outputPerMtok: outputPerMtok !== null ? Number(outputPerMtok) : null,
-          };
 
-          if (isSafeAutoPriceChange(currentPair, nextPair)) {
-            await db
-              .update(prices)
-              .set({ effectiveTo: now })
-              .where(and(eq(prices.modelId, existingModelId), isNull(prices.effectiveTo)));
+        const existingModel = modelBySlug.get(slug) ?? null;
+        const existingModelId = existingModel?.id ?? null;
 
-            await db.insert(prices).values({
-              modelId: existingModelId,
-              inputPerMtok,
-              outputPerMtok,
-              cachedInputPerMtok,
-              isPreferred: true,
-              effectiveFrom: now,
-              effectiveTo: null,
-              sourceId: orSourceId,
-            });
-
-            const deltaText =
-              currentPair?.inputPerMtok != null &&
-              currentPair.outputPerMtok != null &&
-              nextPair.inputPerMtok !== null &&
-              nextPair.outputPerMtok !== null
-                ? `: $${currentPair.inputPerMtok} / $${currentPair.outputPerMtok} → $${nextPair.inputPerMtok} / $${nextPair.outputPerMtok}`
-                : "";
-
-            await db.insert(changelog).values({
-              modelId: existingModelId,
-              kind: "price",
-              summary: `Auto-updated pricing for ${displayName}${deltaText} (OpenRouter)`,
-              happenedAt: now,
-            });
-
-            await db.insert(auditLog).values({
-              actorGithubId: "auto-sync",
-              action: "auto_approve_price",
-              targetType: "model",
-              targetId: String(existingModelId),
-              details: { slug, previous: currentPair, next: nextPair, source: "OpenRouter" },
-            });
-
-            autoUpdatedPrices += 1;
-          } else if (!(await hasPendingStagingChange(db, "price", slug))) {
-            await db.insert(stagingChanges).values({
-              entity: "price",
-              entityId: existingModelId,
+        if (!existingModelId) {
+          const alreadyStaged = await hasPendingStagingChange(txDb, "model", slug);
+          if (!alreadyStaged) {
+            await txDb.insert(stagingChanges).values({
+              entity: "model",
+              entityId: null,
               payload: {
                 slug,
+                companySlug: companyMeta.slug,
                 name: displayName,
+                apiId: model.id,
+                modalitiesIn,
+                modalitiesOut,
+                contextTokens,
+                maxOutputTokens,
+                openWeights: Boolean(model.is_open_weight),
+                releasedAt,
                 inputPerMtok,
                 outputPerMtok,
                 cachedInputPerMtok,
-                reason: "price_jump_guardrail",
+                aaScores,
                 sourceUrl: OPENROUTER_SOURCE_URL,
                 sourcePublisher: "OpenRouter",
                 fetchedAt: now.toISOString(),
               },
               sourceId: orSourceId,
-              confidence: "0.750",
+              confidence: "0.850",
               state: "pending",
             });
-            stagedPrices += 1;
+            stagedModels += 1;
           }
+          continue;
+        }
+
+        // Auto-fill missing contextTokens / maxOutputTokens ONLY when currently null
+        if (
+          existingModel &&
+          ((existingModel.contextTokens === null && contextTokens !== null) ||
+            (existingModel.maxOutputTokens === null && maxOutputTokens !== null))
+        ) {
+          const patch: Partial<{ contextTokens: number; maxOutputTokens: number }> = {};
+          if (existingModel.contextTokens === null && contextTokens !== null) {
+            patch.contextTokens = contextTokens;
+          }
+          if (existingModel.maxOutputTokens === null && maxOutputTokens !== null) {
+            patch.maxOutputTokens = maxOutputTokens;
+          }
+          await txDb.update(models).set(patch).where(eq(models.id, existingModel.id));
+          autoFilledSpecs += 1;
+        }
+
+        if (inputPerMtok !== null || outputPerMtok !== null) {
+          const activePrice = await txDb
+            .select({
+              inputPerMtok: prices.inputPerMtok,
+              outputPerMtok: prices.outputPerMtok,
+            })
+            .from(prices)
+            .where(and(eq(prices.modelId, existingModelId), isNull(prices.effectiveTo)))
+            .limit(1);
+
+          const changed =
+            !activePrice[0] ||
+            Number(activePrice[0].inputPerMtok ?? -1) !== Number(inputPerMtok ?? -1) ||
+            Number(activePrice[0].outputPerMtok ?? -1) !== Number(outputPerMtok ?? -1);
+
+          if (changed) {
+            const currentPair = activePrice[0]
+              ? {
+                  inputPerMtok:
+                    activePrice[0].inputPerMtok !== null
+                      ? Number(activePrice[0].inputPerMtok)
+                      : null,
+                  outputPerMtok:
+                    activePrice[0].outputPerMtok !== null
+                      ? Number(activePrice[0].outputPerMtok)
+                      : null,
+                }
+              : null;
+            const nextPair = {
+              inputPerMtok: inputPerMtok !== null ? Number(inputPerMtok) : null,
+              outputPerMtok: outputPerMtok !== null ? Number(outputPerMtok) : null,
+            };
+
+            if (isSafeAutoPriceChange(currentPair, nextPair)) {
+              await txDb
+                .update(prices)
+                .set({ effectiveTo: now })
+                .where(and(eq(prices.modelId, existingModelId), isNull(prices.effectiveTo)));
+
+              await txDb.insert(prices).values({
+                modelId: existingModelId,
+                inputPerMtok,
+                outputPerMtok,
+                cachedInputPerMtok,
+                isPreferred: true,
+                effectiveFrom: now,
+                effectiveTo: null,
+                sourceId: orSourceId,
+              });
+
+              const deltaText =
+                currentPair?.inputPerMtok != null &&
+                currentPair.outputPerMtok != null &&
+                nextPair.inputPerMtok !== null &&
+                nextPair.outputPerMtok !== null
+                  ? `: $${currentPair.inputPerMtok} / $${currentPair.outputPerMtok} → $${nextPair.inputPerMtok} / $${nextPair.outputPerMtok}`
+                  : "";
+
+              await txDb.insert(changelog).values({
+                modelId: existingModelId,
+                kind: "price",
+                summary: `Auto-updated pricing for ${displayName}${deltaText} (OpenRouter)`,
+                happenedAt: now,
+              });
+
+              await txDb.insert(auditLog).values({
+                actorGithubId: "auto-sync",
+                action: "auto_approve_price",
+                targetType: "model",
+                targetId: String(existingModelId),
+                details: { slug, previous: currentPair, next: nextPair, source: "OpenRouter" },
+              });
+
+              autoUpdatedPrices += 1;
+            } else if (!(await hasPendingStagingChange(txDb, "price", slug))) {
+              await txDb.insert(stagingChanges).values({
+                entity: "price",
+                entityId: existingModelId,
+                payload: {
+                  slug,
+                  name: displayName,
+                  inputPerMtok,
+                  outputPerMtok,
+                  cachedInputPerMtok,
+                  reason: "price_jump_guardrail",
+                  sourceUrl: OPENROUTER_SOURCE_URL,
+                  sourcePublisher: "OpenRouter",
+                  fetchedAt: now.toISOString(),
+                },
+                sourceId: orSourceId,
+                confidence: "0.750",
+                state: "pending",
+              });
+              stagedPrices += 1;
+            }
+          }
+        }
+
+        if (aaScores && !(await hasPendingStagingChange(txDb, "score", slug))) {
+          handledAaSlugs.add(slug);
+          await txDb.insert(stagingChanges).values({
+            entity: "score",
+            entityId: existingModelId,
+            payload: {
+              slug,
+              name: displayName,
+              aaScores,
+              sourceUrl: AA_SOURCE_URL,
+              sourcePublisher: "Artificial Analysis",
+              fetchedAt: now.toISOString(),
+            },
+            sourceId: aaSourceId,
+            confidence: aaBySlugMatch ? "0.900" : "0.750",
+            state: "pending",
+          });
+          stagedScores += 1;
         }
       }
 
-      if (aaScores && !(await hasPendingStagingChange(db, "score", slug))) {
-        handledAaSlugs.add(slug);
-        await db.insert(stagingChanges).values({
-          entity: "score",
-          entityId: existingModelId,
-          payload: {
-            slug,
-            name: displayName,
-            aaScores,
-            sourceUrl: AA_SOURCE_URL,
-            sourcePublisher: "Artificial Analysis",
-            fetchedAt: now.toISOString(),
-          },
-          sourceId: aaSourceId,
-          confidence: aaBySlugMatch ? "0.900" : "0.750",
-          state: "pending",
-        });
-        stagedScores += 1;
+      // Match AA metrics against existing catalog models outside the top-5 recent OpenRouter slice
+      if (aaModels.length > 0) {
+        for (const existing of existingModels) {
+          if (handledAaSlugs.has(existing.slug)) continue;
+          const aaBySlugMatch = aaBySlug.get(existing.slug);
+          const aaByNameMatch = aaByNormName.get(normalizeMatchKey(existing.name));
+          const aaMatch = aaBySlugMatch ?? aaByNameMatch;
+          if (!aaMatch || (!aaMatch.evaluations && !aaMatch.performance_v3)) continue;
+
+          aaMatched += 1;
+          if (await hasPendingStagingChange(txDb, "score", existing.slug)) continue;
+
+          const aaScores = {
+            intelligenceIndex:
+              aaMatch.evaluations?.artificial_analysis_intelligence_index ?? null,
+            codingIndex: aaMatch.evaluations?.artificial_analysis_coding_index ?? null,
+            agenticIndex: aaMatch.evaluations?.artificial_analysis_agentic_index ?? null,
+            outputTokensPerSec: aaMatch.performance_v3?.mean_output_tokens_per_second ?? null,
+            ttftSeconds: aaMatch.performance_v3?.mean_time_to_first_token_seconds ?? null,
+            aaVersion,
+            measuredAt: aaMatch.release_date ?? now.toISOString(),
+          };
+
+          await txDb.insert(stagingChanges).values({
+            entity: "score",
+            entityId: existing.id,
+            payload: {
+              slug: existing.slug,
+              name: existing.name,
+              aaScores,
+              sourceUrl: AA_SOURCE_URL,
+              sourcePublisher: "Artificial Analysis",
+              fetchedAt: now.toISOString(),
+            },
+            sourceId: aaSourceId,
+            confidence: aaBySlugMatch ? "0.900" : "0.750",
+            state: "pending",
+          });
+          stagedScores += 1;
+        }
       }
-    }
-
-    // Match AA metrics against existing catalog models outside the top-5 recent OpenRouter slice
-    if (aaModels.length > 0) {
-      for (const existing of existingModels) {
-        if (handledAaSlugs.has(existing.slug)) continue;
-        const aaBySlugMatch = aaBySlug.get(existing.slug);
-        const aaByNameMatch = aaByNormName.get(normalizeMatchKey(existing.name));
-        const aaMatch = aaBySlugMatch ?? aaByNameMatch;
-        if (!aaMatch || (!aaMatch.evaluations && !aaMatch.performance_v3)) continue;
-
-        aaMatched += 1;
-        if (await hasPendingStagingChange(db, "score", existing.slug)) continue;
-
-        const aaScores = {
-          intelligenceIndex: aaMatch.evaluations?.artificial_analysis_intelligence_index ?? null,
-          codingIndex: aaMatch.evaluations?.artificial_analysis_coding_index ?? null,
-          agenticIndex: aaMatch.evaluations?.artificial_analysis_agentic_index ?? null,
-          outputTokensPerSec: aaMatch.performance_v3?.mean_output_tokens_per_second ?? null,
-          ttftSeconds: aaMatch.performance_v3?.mean_time_to_first_token_seconds ?? null,
-          aaVersion,
-          measuredAt: aaMatch.release_date ?? now.toISOString(),
-        };
-
-        await db.insert(stagingChanges).values({
-          entity: "score",
-          entityId: existing.id,
-          payload: {
-            slug: existing.slug,
-            name: existing.name,
-            aaScores,
-            sourceUrl: AA_SOURCE_URL,
-            sourcePublisher: "Artificial Analysis",
-            fetchedAt: now.toISOString(),
-          },
-          sourceId: aaSourceId,
-          confidence: aaBySlugMatch ? "0.900" : "0.750",
-          state: "pending",
-        });
-        stagedScores += 1;
-      }
-    }
-
-    return {
-      stagedModels,
-      stagedPrices,
-      stagedScores,
-      autoUpdatedPrices,
-      autoFilledSpecs,
-      aaMatched,
-      aaVersion,
-      syncedAt: now.toISOString(),
-    };
+    });
   } finally {
     await client.end();
   }
+
+  let revalidated = false;
+  if (autoUpdatedPrices > 0 || autoFilledSpecs > 0) {
+    try {
+      revalidateTag(MODELS_PUBLIC_TAG, "max");
+      revalidated = true;
+    } catch {
+      // No incremental cache in unit-test environment
+    }
+  }
+
+  return {
+    stagedModels,
+    stagedPrices,
+    stagedScores,
+    autoUpdatedPrices,
+    autoFilledSpecs,
+    aaMatched,
+    aaVersion,
+    droppedOpenRouter,
+    droppedAa,
+    warnings,
+    revalidated,
+    syncedAt: now.toISOString(),
+  };
 }
