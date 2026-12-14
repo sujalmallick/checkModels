@@ -189,7 +189,8 @@ export function ExploreView({
           <p className="mt-1 text-sm text-[var(--mute)]">
             Compare overall capability (Intelligence Index
             <TermHint termId="intelligence-index" />) against blended price
-            <TermHint termId="blended-price" />, output speed, and context window
+            <TermHint termId="blended-price" />, output speed
+            <TermHint termId="tokens-per-second" />, and context window
             <TermHint termId="context-window" />. Click any dot to pin up to 3 models.
           </p>
         </div>

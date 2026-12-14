@@ -1,4 +1,5 @@
 import type { ModelItem } from "@/lib/data/types";
+import { formatTokens } from "@/lib/pricing";
 
 export type PickerTask = "coding" | "chat" | "long-docs" | "cheap-bulk";
 export type PickerPrivacy = "any" | "api" | "open";
@@ -67,4 +68,42 @@ export function recommendModels(models: ModelItem[], input: UseCasePickerInput):
   return [...pool]
     .sort((a, b) => scoreForTask(b, input.task) - scoreForTask(a, input.task))
     .slice(0, 3);
+}
+
+/**
+ * Generates a short plain-language summary explaining why a recommended model
+ * matches the user's picker selections using only verified model attributes.
+ */
+export function explainModelPick(model: ModelItem, input: UseCasePickerInput): string {
+  const facts: string[] = [];
+
+  if (model.intelligenceIndex !== null && model.intelligenceIndex !== undefined) {
+    facts.push(`Intelligence ${model.intelligenceIndex}`);
+  }
+  if (
+    input.task === "long-docs" ||
+    (model.contextTokens !== null && model.contextTokens >= 200_000)
+  ) {
+    if (model.contextTokens !== null) {
+      facts.push(`${formatTokens(model.contextTokens)} window`);
+    }
+  }
+  if (model.speedTokensPerSec !== null && model.speedTokensPerSec !== undefined) {
+    facts.push(`${Math.round(model.speedTokensPerSec)} tok/s`);
+  }
+  if (model.openWeights) {
+    facts.push(model.license ? `Open weights (${model.license})` : "Open weights");
+  } else if (input.privacy === "api") {
+    facts.push("Managed API");
+  }
+  if (
+    facts.length < 3 &&
+    model.inputPerMtok !== null &&
+    model.outputPerMtok !== null &&
+    (input.task === "cheap-bulk" || input.budget !== "any")
+  ) {
+    facts.push(`$${model.inputPerMtok} / $${model.outputPerMtok} per 1M`);
+  }
+
+  return facts.length > 0 ? facts.slice(0, 3).join(" · ") : model.bestFor;
 }

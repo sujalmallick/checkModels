@@ -47,6 +47,7 @@ export function OrbitStage({
   const [orbitReady, setOrbitReady] = useState(false);
   const [miniIndex, setMiniIndex] = useState(0);
   const [shuffleSignal, setShuffleSignal] = useState(0);
+  const [layoutMode, setLayoutMode] = useState<"orbit" | "grid">("orbit");
   const reducedMotion = useSyncExternalStore(
     subscribeReducedMotion,
     getReducedMotionSnapshot,
@@ -76,10 +77,13 @@ export function OrbitStage({
     <div className="relative h-[calc(100dvh-104px)] min-h-[240px] w-full overflow-hidden pb-[env(safe-area-inset-bottom)] select-none sm:h-[calc(100dvh-76px)]">
       {/* Center headline layered above cards (z-30) */}
       <div
-        className={`pointer-events-none absolute inset-x-0 z-30 mx-auto max-w-[288px] px-4 text-center sm:top-1/2 sm:max-w-2xl sm:px-6 ${
-          mobilePrototype === "a" || mobilePrototype === "b"
-            ? "top-[48%] -translate-y-1/2 max-[479px]:portrait:top-2.5 max-[479px]:portrait:translate-y-0"
-            : "top-[48%] -translate-y-1/2"
+        data-stage-hero="true"
+        className={`pointer-events-none absolute inset-x-0 z-30 mx-auto max-w-[288px] px-4 text-center transition-all duration-500 sm:max-w-2xl sm:px-6 ${
+          layoutMode === "grid"
+            ? "top-2 origin-top translate-y-0 scale-[0.58] py-1 sm:top-3 sm:scale-[0.64]"
+            : mobilePrototype === "a" || mobilePrototype === "b"
+              ? "top-[48%] -translate-y-1/2 max-[479px]:portrait:top-2.5 max-[479px]:portrait:translate-y-0 sm:top-1/2"
+              : "top-[48%] -translate-y-1/2 sm:top-1/2"
         }`}
       >
         <h1 className="font-display text-[26px] font-medium leading-[1.02] tracking-[-0.045em] sm:text-[clamp(30px,4vw,56px)]">
@@ -135,6 +139,7 @@ export function OrbitStage({
           mobilePrototype={mobilePrototype}
           showHero={false}
           shuffleSignal={shuffleSignal}
+          onLayoutModeChange={setLayoutMode}
         />
       )}
     </div>

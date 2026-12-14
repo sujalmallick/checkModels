@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
-import { computeOrbitLayout } from "@/lib/orbit-layout";
+import { computeGridSlotLayout, computeOrbitLayout } from "@/lib/orbit-layout";
 import { formatPrice, formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
 
@@ -15,6 +15,7 @@ interface OrbitViewProps {
   mobilePrototype?: "a" | "b";
   showHero?: boolean;
   shuffleSignal?: number;
+  onLayoutModeChange?: (mode: "orbit" | "grid") => void;
 }
 
 interface SpringState {
@@ -101,6 +102,7 @@ export function OrbitView({
   mobilePrototype,
   showHero = true,
   shuffleSignal = 0,
+  onLayoutModeChange,
 }: OrbitViewProps) {
   const stageRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
@@ -233,6 +235,7 @@ export function OrbitView({
 
   const switchLayout = (next: "orbit" | "grid") => {
     setLayoutMode(next);
+    onLayoutModeChange?.(next);
     physicsRef.current.forEach((st) => {
       st.v.rz += (Math.random() - 0.5) * 120;
       st.v.z += 90;
@@ -311,8 +314,29 @@ export function OrbitView({
       const {
         isMobile: mobile,
         gridCols: cols,
-        gridScale,
       } = metrics;
+
+      let gridLayout: ReturnType<typeof computeGridSlotLayout> | null = null;
+      if (layoutModeRef.current === "grid") {
+        const stageHeroEl = stage.parentElement?.querySelector("[data-stage-hero]") as HTMLElement | null;
+        const localHeroEl = heroRef.current ?? stageHeroEl;
+        const heroScale = W < 640 ? 0.58 : 0.64;
+        const heroTop = W < 640 ? 8 : 12;
+        const heroBottom = localHeroEl
+          ? heroTop + localHeroEl.offsetHeight * heroScale
+          : mobile
+            ? 124
+            : 156;
+        gridLayout = computeGridSlotLayout({
+          width: W,
+          height: H,
+          cardWidth: BW,
+          cardHeight: BH,
+          cols,
+          count: Math.max(modelsRef.current.length, 1),
+          heroBottom,
+        });
+      }
 
       if (proto === "a") {
         const heroH = heroRef.current?.offsetHeight ?? 172;
@@ -390,27 +414,12 @@ export function OrbitView({
           trz = 0;
           ts = Math.max(0.7, 1 - absD * 0.14);
           to = absD > 2.6 ? 0.12 : Math.max(0.45, 1 - absD * 0.22);
-        } else if (layoutModeRef.current === "grid") {
-          const rows = Math.ceil(n / cols);
-          const col = i % cols;
-          const row = Math.floor(i / cols);
-          if (mobile) {
-            const topSafe = metrics.heroCompact ? 110 : 148;
-            const bottomSafe = 68;
-            const availH = Math.max(120, H - topSafe - bottomSafe);
-            const cellW = (W - 28) / cols;
-            const cellH = availH / rows;
-            tx = 14 + col * cellW + cellW / 2 + (mx - 0.5) * -6;
-            ty = topSafe + row * cellH + cellH / 2 + (my - 0.5) * -4;
-            ts = gridScale;
-          } else {
-            const cellW = Math.min((W - 48) / cols, BW * 1.15);
-            const cellH = BH * 0.88;
-            const gridW = Math.min(n, cols) * cellW;
-            const gridH = rows * cellH;
-            tx = (W - gridW) / 2 + col * cellW + cellW / 2 + (mx - 0.5) * -12;
-            ty = H * 0.65 - gridH / 2 + row * cellH + cellH / 2 + (my - 0.5) * -8;
-            ts = Math.min(0.72, (H * 0.2) / BH);
+        } else if (layoutModeRef.current === "grid" && gridLayout) {
+          const slot = gridLayout.slots[i];
+          if (slot) {
+            tx = slot.x + (mx - 0.5) * (mobile ? -6 : -10);
+            ty = slot.y + (my - 0.5) * (mobile ? -4 : -6);
+            ts = slot.scale;
           }
           trz = 0;
         } else {

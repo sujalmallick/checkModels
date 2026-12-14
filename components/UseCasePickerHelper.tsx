@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
 import {
+  explainModelPick,
   mapUseCaseSlugToTask,
   recommendModels,
   type PickerBudget,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/use-picker";
 import { formatPrice, formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { TermHint } from "@/components/TermHint";
 
 interface UseCasePickerHelperProps {
   models: ModelItem[];
@@ -104,6 +106,7 @@ export function UseCasePickerHelper({ models, initialUseCase }: UseCasePickerHel
         <div>
           <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)]">
             2. Privacy / Hosting
+            <TermHint termId="open-weights" />
           </p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Privacy">
             {PRIVACY_OPTIONS.map((opt) => (
@@ -127,6 +130,7 @@ export function UseCasePickerHelper({ models, initialUseCase }: UseCasePickerHel
         <div>
           <p className="mb-2 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)]">
             3. Output budget
+            <TermHint termId="input-vs-output-price" />
           </p>
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Budget">
             {BUDGET_OPTIONS.map((opt) => (
@@ -182,6 +186,9 @@ export function UseCasePickerHelper({ models, initialUseCase }: UseCasePickerHel
                     <span className="truncate font-display text-sm font-semibold">{m.name}</span>
                   </div>
                   <p className="mt-1 line-clamp-2 text-xs text-[var(--mute)]">{m.bestFor}</p>
+                  <p className="mt-1.5 text-[11px] text-[var(--ink)]/85">
+                    {explainModelPick(m, { task, privacy, budget })}
+                  </p>
                 </div>
                 <div className="mt-3 flex items-center justify-between border-t border-[var(--line)] pt-2 font-mono text-[11px] text-[var(--mute)]">
                   <span>{formatTokens(m.contextTokens)}</span>

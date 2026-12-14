@@ -1,4 +1,5 @@
 import type { BenchmarkScoreItem } from "@/lib/data/types";
+import { TermHint } from "@/components/TermHint";
 
 interface BenchmarkListProps {
   scores: BenchmarkScoreItem[];
@@ -10,7 +11,12 @@ export function BenchmarkList({ scores }: BenchmarkListProps) {
   }
 
   return (
-    <ul className="space-y-1.5 text-xs">
+    <div className="space-y-1.5">
+      <p className="text-[11px] text-[var(--mute)]">
+        Source provenance
+        <TermHint termId="lab-vs-independent-score" />
+      </p>
+      <ul className="space-y-1.5 text-xs">
       {scores.map((score) => (
         <li
           key={`${score.benchmarkSlug}-${score.measuredAt}`}
@@ -33,6 +39,7 @@ export function BenchmarkList({ scores }: BenchmarkListProps) {
           </span>
         </li>
       ))}
-    </ul>
+      </ul>
+    </div>
   );
 }

@@ -7,6 +7,7 @@ import { formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { PriceCell } from "@/components/PriceCell";
 import { BenchmarkList } from "@/components/BenchmarkList";
+import { TermHint } from "@/components/TermHint";
 
 interface ModelRowProps {
   model: ModelItem;
@@ -109,7 +110,38 @@ export function ModelRow({
       </div>
 
       {nerdStats && (
-        <div className="mt-3 border-t border-dashed border-[var(--line)] pt-2.5 pl-6">
+        <div className="mt-3 space-y-2.5 border-t border-dashed border-[var(--line)] pt-2.5 pl-6">
+          {(model.intelligenceIndex !== null && model.intelligenceIndex !== undefined) ||
+          (model.speedTokensPerSec !== null && model.speedTokensPerSec !== undefined) ||
+          (model.ttftSeconds !== null && model.ttftSeconds !== undefined) ? (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[var(--mute)]">
+              {model.intelligenceIndex !== null && model.intelligenceIndex !== undefined && (
+                <span>
+                  Intelligence Index
+                  <TermHint termId="intelligence-index" />:{" "}
+                  <span className="font-mono text-[var(--ink)]">{model.intelligenceIndex}</span>
+                </span>
+              )}
+              {model.speedTokensPerSec !== null && model.speedTokensPerSec !== undefined && (
+                <span>
+                  Speed
+                  <TermHint termId="tokens-per-second" />:{" "}
+                  <span className="font-mono text-[var(--ink)]">
+                    {Math.round(model.speedTokensPerSec)} tok/s
+                  </span>
+                </span>
+              )}
+              {model.ttftSeconds !== null && model.ttftSeconds !== undefined && (
+                <span>
+                  TTFT
+                  <TermHint termId="ttft" />:{" "}
+                  <span className="font-mono text-[var(--ink)]">
+                    {model.ttftSeconds.toFixed(2)}s
+                  </span>
+                </span>
+              )}
+            </div>
+          ) : null}
           <BenchmarkList scores={model.scores} />
         </div>
       )}

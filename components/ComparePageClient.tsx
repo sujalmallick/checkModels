@@ -208,7 +208,10 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                 ))}
               </tr>
               <tr>
-                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Max output</td>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                  Max output
+                  <TermHint termId="tokens" label="Tokens" />
+                </td>
                 {selectedModels.map((m) => (
                   <td key={m.slug} className="py-3 pr-4 font-mono">
                     {formatTokens(m.maxOutputTokens)}
@@ -216,7 +219,49 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                 ))}
               </tr>
               <tr>
-                <td className="py-3 pr-4 text-xs text-[var(--mute)]">Access & license</td>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                  Intelligence Index
+                  <TermHint termId="intelligence-index" />
+                </td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4 font-mono">
+                    {m.intelligenceIndex !== null && m.intelligenceIndex !== undefined
+                      ? m.intelligenceIndex
+                      : "No score"}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                  Output speed
+                  <TermHint termId="tokens-per-second" />
+                </td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4 font-mono">
+                    {m.speedTokensPerSec !== null && m.speedTokensPerSec !== undefined
+                      ? `${Math.round(m.speedTokensPerSec)} tok/s`
+                      : "No score"}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                  First-token latency
+                  <TermHint termId="ttft" />
+                </td>
+                {selectedModels.map((m) => (
+                  <td key={m.slug} className="py-3 pr-4 font-mono">
+                    {m.ttftSeconds !== null && m.ttftSeconds !== undefined
+                      ? `${m.ttftSeconds.toFixed(2)}s`
+                      : "No score"}
+                  </td>
+                ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                  Access & license
+                  <TermHint termId="open-weights" />
+                </td>
                 {selectedModels.map((m) => (
                   <td key={m.slug} className="py-3 pr-4">
                     {m.openWeights ? `Open weights (${m.license ?? "Unknown"})` : "API only"}
