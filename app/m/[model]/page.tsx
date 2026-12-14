@@ -235,7 +235,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                         <tr key={row.id} className="border-b border-[var(--line)]">
                           <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs">
                             <span>{row.effectiveFrom}</span>
-                            {row.effectiveTo === null && (
+                            {idx === 0 && row.effectiveTo === null && (
                               <span className="ml-2 rounded border border-[var(--line)] px-1.5 py-0.5 text-[10px] text-[var(--mute)]">
                                 Current
                               </span>

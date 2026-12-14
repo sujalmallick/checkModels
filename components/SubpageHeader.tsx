@@ -3,29 +3,13 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { GITHUB_REPO_URL } from "@/lib/github/stars";
+import { getSubpageNavItems } from "@/lib/navigation";
 import { Logo } from "@/components/Logo";
-
-const NAV_ITEMS = [
-  {
-    href: "/benchmarks",
-    label: "Benchmarks",
-    match: (p: string) => p.startsWith("/benchmarks"),
-  },
-  {
-    href: "/compare",
-    label: "Compare",
-    match: (p: string) => p.startsWith("/compare"),
-  },
-  {
-    href: "/changelog",
-    label: "Changelog",
-    match: (p: string) => p.startsWith("/changelog"),
-  },
-];
 
 export function SubpageHeader() {
   const pathname = usePathname();
   const router = useRouter();
+  const navItems = getSubpageNavItems(pathname);
 
   const handleBack = () => {
     if (typeof window !== "undefined" && window.history.length > 1) {
@@ -47,7 +31,7 @@ export function SubpageHeader() {
 
         <nav
           aria-label="Primary navigation"
-          className="order-last flex w-full flex-nowrap items-center justify-center gap-1 overflow-x-auto whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--surface)]/80 p-1 text-[11px] sm:order-none sm:w-auto sm:justify-start sm:text-xs"
+          className="order-last flex w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--surface)]/80 p-1 text-[11px] max-sm:overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:w-auto sm:justify-start sm:text-xs"
         >
           <button
             type="button"
@@ -57,7 +41,7 @@ export function SubpageHeader() {
             &larr; Back
           </button>
           <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-[var(--line)]" />
-          {NAV_ITEMS.map((item) => {
+          {navItems.map((item) => {
             const active = item.match(pathname);
             return (
               <Link

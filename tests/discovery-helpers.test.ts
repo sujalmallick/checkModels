@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { MODELS } from "@/lib/data/models";
 import { parseQuery } from "@/lib/query";
+import { getSubpageNavItems } from "@/lib/navigation";
 import { recommendModels } from "@/lib/use-picker";
 
 describe("Enhanced SearchBox query shortcuts", () => {
@@ -43,6 +44,22 @@ describe("recommendModels 3-question picker", () => {
       expect(p.openWeights).toBe(true);
       expect(p.outputPerMtok).not.toBeNull();
       expect(p.outputPerMtok!).toBeLessThanOrEqual(5);
+    }
+  });
+});
+
+describe("getSubpageNavItems", () => {
+  it("hides Benchmarks, Compare, and Changelog on glossary and use-case picker pages", () => {
+    for (const path of ["/glossary", "/use/coding-agents", "/use/long-context"]) {
+      const labels = getSubpageNavItems(path).map((item) => item.label);
+      expect(labels).toEqual(["Model Picker", "Glossary"]);
+    }
+  });
+
+  it("keeps Benchmarks, Compare, and Changelog on model and other subpages", () => {
+    for (const path of ["/m/claude-sonnet-4", "/benchmarks", "/compare", "/changelog"]) {
+      const labels = getSubpageNavItems(path).map((item) => item.label);
+      expect(labels).toEqual(["Benchmarks", "Compare", "Changelog"]);
     }
   });
 });

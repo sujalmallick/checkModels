@@ -220,7 +220,10 @@ export function OrbitView({
     }
     showToast("Models shuffled");
   };
-  shuffleRingRef.current = shuffleRing;
+
+  useEffect(() => {
+    shuffleRingRef.current = shuffleRing;
+  });
 
   useEffect(() => {
     if (shuffleSignal > 0) {

@@ -4,7 +4,9 @@ import { notFound } from "next/navigation";
 import { getModels } from "@/lib/data/repository";
 import { formatTokens } from "@/lib/pricing";
 import { buildBreadcrumbJsonLd, USE_CASE_PAGES } from "@/lib/seo";
+import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { Footer } from "@/components/Footer";
 import { PriceCell } from "@/components/PriceCell";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { UseCasePickerHelper } from "@/components/UseCasePickerHelper";
@@ -44,7 +46,7 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
     <div className="min-h-screen">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(breadcrumbLd) }}
       />
       <SubpageHeader />
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
@@ -89,6 +91,7 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
           ))}
         </div>
       </main>
+      <Footer />
     </div>
   );
 }

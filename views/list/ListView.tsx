@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import type { CompanyItem, CompanySlug, ModelItem, UsePickerPreset } from "@/lib/data/types";
 import { CompanyTabs } from "@/components/CompanyTabs";
 import { ModelRow } from "@/components/ModelRow";
@@ -50,19 +51,31 @@ export function ListView({
   return (
     <div className="mx-auto w-full max-w-5xl px-3 pb-24 pt-5 sm:px-6 sm:pt-6">
       <h1 className="sr-only">AI Model List</h1>
-      {(onBackToOrbit || onOpenAnalytics) && (
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
-          {onBackToOrbit ? (
-            <button
-              type="button"
-              onClick={onBackToOrbit}
-              className="touch-target-44 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
-            >
-              &larr; Back to Orbit
-            </button>
-          ) : (
-            <span />
-          )}
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
+        {onBackToOrbit ? (
+          <button
+            type="button"
+            onClick={onBackToOrbit}
+            className="touch-target-44 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+          >
+            &larr; Back to Orbit
+          </button>
+        ) : (
+          <span />
+        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/use/coding-agents"
+            className="touch-target-44 inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+          >
+            Model Picker
+          </Link>
+          <Link
+            href="/glossary"
+            className="touch-target-44 inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+          >
+            Glossary
+          </Link>
           {onOpenAnalytics && (
             <button
               type="button"
@@ -73,7 +86,7 @@ export function ListView({
             </button>
           )}
         </div>
-      )}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
         <UsePicker presets={presets} activeQuery={searchQuery} onSelect={onSelectPreset} />
         <NerdToggle enabled={nerdStats} onToggle={onToggleNerd} />
