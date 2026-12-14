@@ -13,7 +13,8 @@ import {
 import { formatStarCount, GITHUB_REPO_URL } from "@/lib/github/stars";
 import { pickOrbitModels } from "@/lib/orbit";
 import { parseQuery } from "@/lib/query";
-import { MiniSearchProvider } from "@/lib/search";
+import { filterAndSortModels } from "@/lib/query/filter-models";
+import type { SearchProvider } from "@/lib/search";
 import { Logo } from "@/components/Logo";
 import { Footer } from "@/components/Footer";
 import { SearchBox } from "@/components/SearchBox";
@@ -174,80 +175,48 @@ export function CheckModelsApp({
     return () => window.removeEventListener("keydown", onKey);
   }, [compareSlugs.length]);
 
+  const [searchState, setSearchState] = useState<{
+    models: ModelItem[];
+    provider: SearchProvider;
+  } | null>(null);
+
   const parsedQuery = useMemo(() => parseQuery(searchQuery), [searchQuery]);
+  const searchProvider = searchState?.models === models ? searchState.provider : null;
 
-  const searchProvider = useMemo(
+  useEffect(() => {
+    if (!parsedQuery.textTerms || searchProvider) return;
+    let cancelled = false;
+    void import("@/lib/search").then(({ MiniSearchProvider }) => {
+      if (cancelled) return;
+      setSearchState({
+        models,
+        provider: new MiniSearchProvider(
+          models.map((m) => ({
+            slug: m.slug,
+            name: m.name,
+            apiId: m.apiId ?? "",
+            companyName: m.companyName,
+            companySlug: m.companySlug,
+            bestFor: m.bestFor,
+            family: m.family,
+          })),
+        ),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [models, parsedQuery.textTerms, searchProvider]);
+
+  const filteredModels = useMemo(
     () =>
-      parsedQuery.textTerms
-        ? new MiniSearchProvider(
-            models.map((m) => ({
-              slug: m.slug,
-              name: m.name,
-              apiId: m.apiId ?? "",
-              companyName: m.companyName,
-              companySlug: m.companySlug,
-              bestFor: m.bestFor,
-              family: m.family,
-            })),
-          )
-        : null,
-    [models, parsedQuery.textTerms],
+      filterAndSortModels(models, {
+        parsedQuery,
+        searchProvider,
+        allowAaMetrics: true,
+      }),
+    [models, parsedQuery, searchProvider],
   );
-
-  const filteredModels = useMemo(() => {
-    let result = models;
-
-    if (parsedQuery.openWeights === true) {
-      result = result.filter((m) => m.openWeights);
-    } else if (parsedQuery.openWeights === false) {
-      result = result.filter((m) => !m.openWeights);
-    }
-    if (parsedQuery.maxOutputPrice !== null) {
-      const cap = parsedQuery.maxOutputPrice;
-      result = result.filter((m) => m.outputPerMtok !== null && m.outputPerMtok <= cap);
-    }
-    if (parsedQuery.minContextTokens !== null) {
-      const minCtx = parsedQuery.minContextTokens;
-      result = result.filter((m) => m.contextTokens !== null && m.contextTokens >= minCtx);
-    }
-    if (parsedQuery.modality !== null) {
-      const mod = parsedQuery.modality;
-      result = result.filter((m) => m.modalitiesIn.includes(mod));
-    }
-    if (parsedQuery.capability === "reasoning") {
-      const re = /reason|think|o3|o4|opus|r1|mai/i;
-      result = result.filter(
-        (m) =>
-          m.family === "reasoning" ||
-          re.test(m.name) ||
-          re.test(m.tier) ||
-          re.test(m.bestFor) ||
-          re.test(m.description),
-      );
-    }
-    if (parsedQuery.textTerms && searchProvider) {
-      const hits = searchProvider.search(parsedQuery.textTerms);
-      const hitOrder = new Map(hits.map((h, i) => [h.slug, i]));
-      result = result
-        .filter((m) => hitOrder.has(m.slug))
-        .sort((a, b) => (hitOrder.get(a.slug) ?? 999) - (hitOrder.get(b.slug) ?? 999));
-    }
-    if (parsedQuery.sortBy === "cheapest") {
-      const blended = (m: ModelItem) =>
-        m.inputPerMtok !== null && m.outputPerMtok !== null
-          ? (3 * m.inputPerMtok + m.outputPerMtok) / 4
-          : Number.POSITIVE_INFINITY;
-      result = [...result].sort((a, b) => blended(a) - blended(b));
-    } else if (parsedQuery.sortBy === "fastest") {
-      result = [...result].sort(
-        (a, b) => (b.speedTokensPerSec ?? -1) - (a.speedTokensPerSec ?? -1),
-      );
-    } else if (parsedQuery.sortBy === "context") {
-      result = [...result].sort((a, b) => (b.contextTokens ?? -1) - (a.contextTokens ?? -1));
-    }
-
-    return result;
-  }, [models, parsedQuery, searchProvider]);
 
   const toggleCompare = useCallback((slug: string) => {
     setCompareSlugs((prev) => {

@@ -62,6 +62,54 @@ describe("Phase 4 public JSON API & caching", () => {
     expect(body.models[0]?.pricing.inputPerMtok).toBeNull();
   });
 
+  it("supports q, max_output_price, min_context, and sort without exposing AA metrics", async () => {
+    const res = await getV1Models(
+      new Request("http://localhost:3000/api/v1/models?min_context=1000000&sort=cheapest", {
+        headers: { "x-forwarded-for": "203.0.113.15" },
+      }),
+    );
+    expect(res.status).toBe(200);
+    const json = (await res.json()) as {
+      count: number;
+      models: Array<{
+        contextTokens: number | null;
+        pricing: { blendedPerMtok: number | null };
+        scores: Array<{ benchmarkSlug: string }>;
+      }>;
+    };
+    expect(json.count).toBeGreaterThan(0);
+    for (const m of json.models) {
+      expect(m.contextTokens).toBeGreaterThanOrEqual(1_000_000);
+      for (const s of m.scores) {
+        expect(s.benchmarkSlug.startsWith("aa-")).toBe(false);
+      }
+    }
+
+    const qRes = await getV1Models(
+      new Request("http://localhost:3000/api/v1/models?q=claude", {
+        headers: { "x-forwarded-for": "203.0.113.16" },
+      }),
+    );
+    expect(qRes.status).toBe(200);
+    const qJson = (await qRes.json()) as { count: number };
+    expect(qJson.count).toBeGreaterThan(0);
+
+    // Invalid params and AA-backed sort="fastest" must be rejected with 400
+    const badPrice = await getV1Models(
+      new Request("http://localhost:3000/api/v1/models?max_output_price=-5", {
+        headers: { "x-forwarded-for": "203.0.113.17" },
+      }),
+    );
+    expect(badPrice.status).toBe(400);
+
+    const badSort = await getV1Models(
+      new Request("http://localhost:3000/api/v1/models?sort=fastest", {
+        headers: { "x-forwarded-for": "203.0.113.18" },
+      }),
+    );
+    expect(badSort.status).toBe(400);
+  });
+
   it("allows 60 requests per minute per IP and returns 429 on the 61st request", async () => {
     const ip = "198.51.100.77";
     for (let i = 0; i < 60; i++) {

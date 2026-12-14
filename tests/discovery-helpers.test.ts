@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { MODELS } from "@/lib/data/models";
 import { parseQuery } from "@/lib/query";
+import { filterAndSortModels } from "@/lib/query/filter-models";
 import { getSubpageNavItems } from "@/lib/navigation";
-import { recommendModels } from "@/lib/use-picker";
+import { explainModelPick, recommendModels } from "@/lib/use-picker";
 
 describe("Enhanced SearchBox query shortcuts", () => {
   it("parses 'vision under $2'", () => {
@@ -60,6 +61,32 @@ describe("getSubpageNavItems", () => {
     for (const path of ["/m/claude-sonnet-4", "/benchmarks", "/compare", "/changelog"]) {
       const labels = getSubpageNavItems(path).map((item) => item.label);
       expect(labels).toEqual(["Benchmarks", "Compare", "Changelog"]);
+    }
+  });
+});
+
+describe("explainModelPick", () => {
+  it("returns a concise plain-language summary using real model fields", () => {
+    const sample = MODELS[0]!;
+    const reason = explainModelPick(sample, {
+      task: "coding",
+      privacy: "any",
+      budget: "any",
+    });
+    expect(reason.length).toBeGreaterThan(5);
+  });
+});
+
+describe("filterAndSortModels shared engine", () => {
+  it("filters by query shortcuts and respects allowAaMetrics=false", () => {
+    const cheapOpen = filterAndSortModels(MODELS, {
+      rawQuery: "open weights 128k",
+      allowAaMetrics: false,
+    });
+    expect(cheapOpen.length).toBeGreaterThan(0);
+    for (const m of cheapOpen) {
+      expect(m.openWeights).toBe(true);
+      expect(m.contextTokens).toBeGreaterThanOrEqual(128_000);
     }
   });
 });

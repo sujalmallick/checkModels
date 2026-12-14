@@ -4,6 +4,7 @@ import { USE_PICKER_PRESETS } from "@/lib/data/models";
 import { getCompanies, getLastUpdatedLabel, getModels } from "@/lib/data/repository";
 import { getGitHubStars } from "@/lib/github/stars";
 import { buildWebSiteJsonLd } from "@/lib/seo";
+import { safeJsonLdStringify } from "@/lib/security/sanitize";
 
 export const revalidate = 300;
 
@@ -14,6 +15,11 @@ export default async function HomePage() {
     getGitHubStars(),
     getLastUpdatedLabel(),
   ]);
+
+  const clientModels = models.map((m) => ({
+    ...m,
+    scores: m.scores.map((s) => ({ ...s, glossaryNote: "" })),
+  }));
 
   const noJsDirectory = (
     <div className="sr-only">
@@ -45,7 +51,7 @@ export default async function HomePage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(buildWebSiteJsonLd()) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(buildWebSiteJsonLd()) }}
       />
       <noscript>
         <div className="mx-auto max-w-3xl px-6 py-8">
@@ -68,7 +74,7 @@ export default async function HomePage() {
       {noJsDirectory}
       <CheckModelsApp
         companies={companies}
-        models={models}
+        models={clientModels}
         presets={USE_PICKER_PRESETS}
         lastUpdatedLabel={lastUpdatedLabel}
         githubStars={githubStars}

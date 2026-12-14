@@ -2,23 +2,46 @@ import { createHash } from "node:crypto";
 import { COMPANIES, LAST_UPDATED_LABEL, MODELS } from "@/lib/data/models";
 import type { CompanyItem, ModelItem } from "@/lib/data/types";
 import { computeBlendedPrice } from "@/lib/pricing";
+import { filterAndSortModels } from "@/lib/query/filter-models";
 
 export const PUBLIC_CACHE_CONTROL = "public, s-maxage=3600, stale-while-revalidate=86400";
 
 export function buildPublicModelsPayload(filters?: {
   company?: string | null;
   openWeightsOnly?: boolean;
+  openWeights?: boolean;
+  q?: string | null;
+  maxOutputPrice?: number | null;
+  minContextTokens?: number | null;
+  sort?: "default" | "cheapest" | "context";
   models?: ModelItem[];
   companies?: CompanyItem[];
 }) {
-  let filtered = filters?.models ?? MODELS;
+  const baseModels = filters?.models ?? MODELS;
   const companyList = filters?.companies ?? COMPANIES;
-  if (filters?.company) {
-    const c = filters.company.trim().toLowerCase();
-    filtered = filtered.filter((m) => m.companySlug === c);
-  }
-  if (filters?.openWeightsOnly) {
-    filtered = filtered.filter((m) => m.openWeights);
+  const hasAnyFilter =
+    Boolean(filters?.company) ||
+    Boolean(filters?.openWeightsOnly) ||
+    filters?.openWeights !== undefined ||
+    Boolean(filters?.q) ||
+    filters?.maxOutputPrice != null ||
+    filters?.minContextTokens != null ||
+    (filters?.sort && filters.sort !== "default");
+
+  let filtered = hasAnyFilter
+    ? filterAndSortModels(baseModels, {
+        company: filters?.company ?? null,
+        openWeightsOnly: filters?.openWeightsOnly,
+        rawQuery: filters?.q ?? "",
+        maxOutputPrice: filters?.maxOutputPrice ?? null,
+        minContextTokens: filters?.minContextTokens ?? null,
+        sort: filters?.sort ?? "default",
+        allowAaMetrics: false,
+      })
+    : baseModels;
+
+  if (filters?.openWeights === false) {
+    filtered = filtered.filter((m) => !m.openWeights);
   }
 
   return {
