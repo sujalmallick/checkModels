@@ -8,15 +8,18 @@ import {
   estimateWorkloadCost,
   findCheaperAlternatives,
   formatUsd,
+  getModalityCategory,
   type WorkloadParams,
   type WorkloadPresetId,
 } from "@/lib/calculator";
+import { formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
 
 interface WorkloadCostCalculatorProps {
   models: ModelItem[];
   allModels?: ModelItem[];
   headingId?: string;
+  defaultExpanded?: boolean;
 }
 
 const PRESET_LIST = [WORKLOAD_PRESETS.chat, WORKLOAD_PRESETS.coding, WORKLOAD_PRESETS.bulk];
@@ -31,7 +34,9 @@ export function WorkloadCostCalculator({
   models,
   allModels,
   headingId = "cost-calculator-heading",
+  defaultExpanded = false,
 }: WorkloadCostCalculatorProps) {
+  const [expanded, setExpanded] = useState(defaultExpanded);
   const [activePreset, setActivePreset] = useState<WorkloadPresetId | null>("chat");
   const [params, setParams] = useState<WorkloadParams>({
     inputTokensPerReq: WORKLOAD_PRESETS.chat.inputTokensPerReq,
@@ -41,6 +46,7 @@ export function WorkloadCostCalculator({
   });
 
   const baseId = useId();
+  const panelId = `${baseId}-panel`;
   const requestsId = `${baseId}-requests`;
   const inputTokensId = `${baseId}-input-tokens`;
   const outputTokensId = `${baseId}-output-tokens`;
@@ -105,10 +111,66 @@ export function WorkloadCostCalculator({
   if (models.length === 0) return null;
 
   const cachePct = Math.round(params.cacheHitRatio * 100);
+  const collapsedPreview =
+    singleModel && singleEstimate
+      ? singleEstimate.hasPricing && singleEstimate.monthlyUsd !== null
+        ? activePreset === "chat"
+          ? `Chat preset: ${formatUsd(singleEstimate.monthlyUsd)}/mo`
+          : activePreset
+            ? `${WORKLOAD_PRESETS[activePreset].label}: ${formatUsd(singleEstimate.monthlyUsd)}/mo`
+            : `Custom workload: ${formatUsd(singleEstimate.monthlyUsd)}/mo`
+        : "Price not published"
+      : `Compare monthly spend across ${models.length} models`;
+
+  const alternativesCategory =
+    alternatives[0]?.modalityCategory ??
+    (singleModel ? getModalityCategory(singleModel) : "text");
+
+  const toggleButton = (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      aria-controls={expanded ? panelId : undefined}
+      onClick={() => setExpanded((prev) => !prev)}
+      className="min-h-[36px] touch-target-44 inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--paper)] px-3.5 py-1.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+    >
+      <span>{expanded ? "Hide" : "Calculate cost"}</span>
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 16 16"
+        fill="none"
+        className={`h-3.5 w-3.5 transition-transform ${expanded ? "rotate-180" : ""}`}
+      >
+        <path
+          d="M4 6l4 4 4-4"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </button>
+  );
+
+  if (!expanded) {
+    return (
+      <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 sm:px-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h2 id={headingId} className="font-display text-lg font-semibold text-[var(--ink)]">
+              Workload cost calculator
+            </h2>
+            <p className="mt-0.5 truncate text-xs text-[var(--mute)]">{collapsedPreview}</p>
+          </div>
+          {toggleButton}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 id={headingId} className="font-display text-xl font-semibold text-[var(--ink)]">
             Workload cost calculator
@@ -117,10 +179,15 @@ export function WorkloadCostCalculator({
             Estimate per-request, daily, 30-day monthly, and annual API spend for your traffic.
           </p>
         </div>
-        <span className="font-mono text-xs text-[var(--mute)]">
-          {(params.requestsPerDay * 30).toLocaleString("en-US")} req / 30d
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="font-mono text-xs text-[var(--mute)]">
+            {(params.requestsPerDay * 30).toLocaleString("en-US")} req / 30d
+          </span>
+          {toggleButton}
+        </div>
       </div>
+
+      <div id={panelId}>
 
       {/* Preset buttons */}
       <div
@@ -285,29 +352,54 @@ export function WorkloadCostCalculator({
                 <h3 className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
                   Cheaper alternatives for this workload
                 </h3>
-                <span className="text-[11px] text-[var(--mute)]">Monthly (30d) comparison</span>
+                <span className="text-[11px] text-[var(--mute)]">
+                  Active {alternativesCategory} alternatives · verified pricing
+                </span>
               </div>
               <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 {alternatives.map((alt) => (
                   <Link
                     key={alt.model.slug}
                     href={`/m/${alt.model.slug}`}
-                    className="flex min-h-[44px] items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                    className="flex min-h-[44px] flex-col justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
                   >
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <CompanyLogo slug={alt.model.companySlug} size={14} />
-                        <span className="truncate text-xs font-medium text-[var(--ink)]">
-                          {alt.model.name}
-                        </span>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <CompanyLogo slug={alt.model.companySlug} size={14} />
+                          <span className="truncate text-xs font-medium text-[var(--ink)]">
+                            {alt.model.name}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 font-mono text-xs tabular-nums text-[var(--mute)]">
+                          {formatUsd(alt.monthlyUsd)} / mo
+                        </p>
                       </div>
-                      <p className="mt-0.5 font-mono text-xs tabular-nums text-[var(--mute)]">
-                        {formatUsd(alt.monthlyUsd)} / mo
-                      </p>
+                      <span className="shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-emerald-300">
+                        -{Math.round(alt.savingsPct)}%
+                      </span>
                     </div>
-                    <span className="shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-emerald-300">
-                      -{Math.round(alt.savingsPct)}%
-                    </span>
+                    {(alt.contextTokens !== null ||
+                      alt.intelligenceIndex !== null ||
+                      alt.priceCheckedAt !== null) && (
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] text-[var(--mute)]">
+                        {alt.contextTokens !== null && (
+                          <span className="rounded border border-[var(--line)] px-1.5 py-0.5">
+                            {formatTokens(alt.contextTokens)} ctx
+                          </span>
+                        )}
+                        {alt.intelligenceIndex !== null && (
+                          <span className="rounded border border-[var(--line)] px-1.5 py-0.5">
+                            II {alt.intelligenceIndex}
+                          </span>
+                        )}
+                        {alt.priceCheckedAt !== null && (
+                          <span className="rounded border border-[var(--line)] px-1.5 py-0.5">
+                            {alt.priceCheckedAt}
+                          </span>
+                        )}
+                      </div>
+                    )}
                   </Link>
                 ))}
               </div>
@@ -427,6 +519,7 @@ export function WorkloadCostCalculator({
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

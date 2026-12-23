@@ -428,6 +428,12 @@ function toPerMtokString(perTokenRaw: string | undefined): string | null {
   return perMtok.toString();
 }
 
+function cleanModelDescription(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null;
+  const cleaned = stripControlChars(raw).trim().slice(0, 2000).trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
 function cleanDisplayName(rawName: string, companyName: string): string {
   const safeName = stripControlChars(rawName);
   const prefix = `${companyName}: `;
@@ -728,12 +734,12 @@ export function selectTrackedOpenRouterModels(
  * Hybrid sync:
  * - Auto-publishes new OpenRouter models (when safe) and safe, reversible updates for existing models:
  *   1) new OpenRouter models (with safe initial pricing; price anomalies stage for review)
- *   2) missing contextTokens / maxOutputTokens (only when currently null)
+ *   2) missing contextTokens / maxOutputTokens / description (only when currently null or empty)
  *   3) OpenRouter price updates within the 3x sanity guardrail (append-only + audit_log)
  * - Stages everything else in staging_changes for manual review in /admin:
  *   1) unusual price swings (>3x or partial-$0)
  *   2) Artificial Analysis scores (pending license confirmation)
- * Never overwrites curated fields (bestFor, descriptions, guides, tier, family, status) on existing models.
+ * Never overwrites curated fields (bestFor, non-empty descriptions, guides, tier, family, status) on existing models.
  */
 export interface SyncLiveModelsOptions {
   source?: "all" | "openrouter" | "artificialanalysis";
@@ -843,6 +849,7 @@ export async function syncLiveModels(
           status: models.status,
           contextTokens: models.contextTokens,
           maxOutputTokens: models.maxOutputTokens,
+          description: models.description,
         })
         .from(models);
       const modelBySlug = new Map(existingModels.map((m) => [m.slug, m]));
@@ -989,6 +996,7 @@ export async function syncLiveModels(
           model.top_provider.max_completion_tokens > 0
             ? model.top_provider.max_completion_tokens
             : null;
+        const description = cleanModelDescription(model.description);
 
         const inputPerMtok = toPerMtokString(model.pricing?.prompt);
         const outputPerMtok = toPerMtokString(model.pricing?.completion);
@@ -1039,7 +1047,7 @@ export async function syncLiveModels(
               license: model.is_open_weight ? "Open weights" : null,
               releasedAt: releasedAt ? new Date(releasedAt) : null,
               bestFor: null,
-              description: null,
+              description,
             })
             .returning({ id: models.id });
 
@@ -1056,6 +1064,7 @@ export async function syncLiveModels(
             status: "active",
             contextTokens,
             maxOutputTokens,
+            description,
           };
           modelBySlug.set(slug, newModelEntry);
           modelByApiId.set(model.id, newModelEntry);
@@ -1135,21 +1144,36 @@ export async function syncLiveModels(
           continue;
         }
 
-        // Auto-fill missing contextTokens / maxOutputTokens ONLY when currently null
-        if (
-          existingModel &&
-          ((existingModel.contextTokens === null && contextTokens !== null) ||
-            (existingModel.maxOutputTokens === null && maxOutputTokens !== null))
-        ) {
-          const patch: Partial<{ contextTokens: number; maxOutputTokens: number }> = {};
-          if (existingModel.contextTokens === null && contextTokens !== null) {
-            patch.contextTokens = contextTokens;
+        // Auto-fill missing contextTokens / maxOutputTokens / description ONLY when null or empty
+        if (existingModel) {
+          const shouldFillContext = existingModel.contextTokens === null && contextTokens !== null;
+          const shouldFillMaxOutput =
+            existingModel.maxOutputTokens === null && maxOutputTokens !== null;
+          const shouldFillDescription =
+            (!existingModel.description || existingModel.description.trim().length === 0) &&
+            description !== null;
+
+          if (shouldFillContext || shouldFillMaxOutput || shouldFillDescription) {
+            const patch: Partial<{
+              contextTokens: number;
+              maxOutputTokens: number;
+              description: string;
+            }> = {};
+            if (shouldFillContext) {
+              patch.contextTokens = contextTokens;
+            }
+            if (shouldFillMaxOutput) {
+              patch.maxOutputTokens = maxOutputTokens;
+            }
+            if (shouldFillDescription) {
+              patch.description = description;
+            }
+            await txDb.update(models).set(patch).where(eq(models.id, existingModel.id));
+            existingModel.contextTokens = patch.contextTokens ?? existingModel.contextTokens;
+            existingModel.maxOutputTokens = patch.maxOutputTokens ?? existingModel.maxOutputTokens;
+            existingModel.description = patch.description ?? existingModel.description;
+            autoFilledSpecs += 1;
           }
-          if (existingModel.maxOutputTokens === null && maxOutputTokens !== null) {
-            patch.maxOutputTokens = maxOutputTokens;
-          }
-          await txDb.update(models).set(patch).where(eq(models.id, existingModel.id));
-          autoFilledSpecs += 1;
         }
 
         if (inputPerMtok !== null || outputPerMtok !== null) {

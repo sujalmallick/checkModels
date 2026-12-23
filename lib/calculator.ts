@@ -54,12 +54,18 @@ export interface WorkloadCostEstimate {
   annualUsd: number | null;
 }
 
+export type ModalityCategory = "image" | "video" | "audio" | "text";
+
 export interface CheaperAlternative {
   model: ModelItem;
   estimate: WorkloadCostEstimate;
   monthlyUsd: number;
   savingsUsd: number;
   savingsPct: number;
+  modalityCategory: ModalityCategory;
+  priceCheckedAt: string | null;
+  contextTokens: number | null;
+  intelligenceIndex: number | null;
 }
 
 export interface ApiSnippets {
@@ -139,9 +145,90 @@ export function estimateWorkloadCost(
   };
 }
 
+const LEGACY_GENERATION_SLUGS = new Set([
+  "claude-sonnet-4",
+  "claude-opus-4",
+  "claude-3-7-sonnet",
+  "claude-3-5-sonnet",
+  "claude-3-5-haiku",
+  "gpt-4-1",
+  "gpt-4-1-mini",
+  "gpt-4-1-nano",
+  "gpt-4o",
+  "gpt-4o-mini",
+  "o3",
+  "o1",
+  "o1-mini",
+  "gemini-2-5-pro",
+  "gemini-2-5-flash",
+  "gemini-2-5-flash-lite",
+  "gemini-2-0-flash",
+  "gemini-1-5-pro",
+  "gemini-1-5-flash",
+  "deepseek-r1",
+  "deepseek-v3",
+  "llama-4-maverick",
+  "llama-3-3-70b",
+  "llama-3-1-405b",
+  "llama-3-1-70b",
+  "llama-3-1-8b",
+  "mistral-small-3-1",
+  "grok-3",
+  "grok-2",
+  "qwen3-235b",
+  "qwen-2-5-coder-32b",
+]);
+
+const LEGACY_SLUG_PATTERNS = [
+  /^gpt-3(?:[.-]|$)/,
+  /^gpt-4(?:o|-\d|-turbo|$)/,
+  /^claude-(?:2|3)(?:-|$)/,
+  /^gemini-1(?:[.-]|$)/,
+  /^gemini-2(?:[.-]0|-0)/,
+  /^llama-3(?:[.-]|$)/,
+  /^qwen-?2(?:[.-]|$)/,
+  /^mistral-(?:7b|8x7b|8x22b)(?:-|$)/,
+];
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000;
+const MAX_ALTERNATIVE_AGE_LAG_DAYS = 365;
+
+export function getModalityCategory(
+  model: Pick<ModelItem, "modalitiesOut">,
+): ModalityCategory {
+  const outs = (model.modalitiesOut ?? []).map((m) => m.trim().toLowerCase());
+  if (outs.includes("image")) return "image";
+  if (outs.includes("video")) return "video";
+  if (outs.includes("audio") && !outs.includes("text")) return "audio";
+  return "text";
+}
+
+export function isLegacyGenerationSlug(slug: string): boolean {
+  const normalized = slug.trim().toLowerCase();
+  if (!normalized) return false;
+  if (LEGACY_GENERATION_SLUGS.has(normalized)) return true;
+  return LEGACY_SLUG_PATTERNS.some((pattern) => pattern.test(normalized));
+}
+
+function parseReleaseTimestamp(releasedAt: string | null | undefined): number | null {
+  if (!releasedAt) return null;
+  const trimmed = releasedAt.trim();
+  if (!trimmed || trimmed === "—") return null;
+  const ms = Date.parse(trimmed);
+  return Number.isFinite(ms) ? ms : null;
+}
+
 function isActiveModel(model: Pick<ModelItem, "status">): boolean {
   const normalized = model.status?.trim().toLowerCase();
   return !normalized || normalized === "active";
+}
+
+function hasVerifiedPrice(model: Pick<ModelItem, "priceCheckedAt">): boolean {
+  return Boolean(model.priceCheckedAt && model.priceCheckedAt.trim().length > 0);
+}
+
+function hasScoredIntelligence(model: Pick<ModelItem, "intelligenceIndex">): boolean {
+  return model.intelligenceIndex !== null && Number.isFinite(model.intelligenceIndex);
 }
 
 export function findCheaperAlternatives(
@@ -162,12 +249,16 @@ export function findCheaperAlternatives(
     return [];
   }
 
+  const targetCategory = getModalityCategory(model);
+  const targetReleaseMs = parseReleaseTimestamp(model.releasedAt);
   const currentMonthly = currentEstimate.monthlyUsd;
-  const candidates: CheaperAlternative[] = [];
+  const eligible: CheaperAlternative[] = [];
 
   for (const candidate of allModels) {
     if (candidate.slug === model.slug) continue;
     if (!isActiveModel(candidate)) continue;
+    if (isLegacyGenerationSlug(candidate.slug)) continue;
+    if (getModalityCategory(candidate) !== targetCategory) continue;
 
     const estimate = estimateWorkloadCost(candidate, params);
     if (!estimate.hasPricing || estimate.monthlyUsd === null) continue;
@@ -176,18 +267,45 @@ export function findCheaperAlternatives(
     const savingsUsd = currentMonthly - estimate.monthlyUsd;
     const savingsPct = (savingsUsd / currentMonthly) * 100;
 
-    candidates.push({
+    eligible.push({
       model: candidate,
       estimate,
       monthlyUsd: estimate.monthlyUsd,
       savingsUsd,
       savingsPct,
+      modalityCategory: targetCategory,
+      priceCheckedAt: candidate.priceCheckedAt ?? null,
+      contextTokens: candidate.contextTokens ?? null,
+      intelligenceIndex: candidate.intelligenceIndex ?? null,
     });
   }
 
+  // Exclude candidates > 365 days older than the target model when newer valid alternatives exist.
+  let candidates = eligible;
+  if (targetReleaseMs !== null && eligible.length > 0) {
+    const newerValid = eligible.filter((alt) => {
+      const altReleaseMs = parseReleaseTimestamp(alt.model.releasedAt);
+      if (altReleaseMs === null) return true;
+      return (targetReleaseMs - altReleaseMs) / MS_PER_DAY <= MAX_ALTERNATIVE_AGE_LAG_DAYS;
+    });
+    if (newerValid.length > 0) {
+      candidates = newerValid;
+    }
+  }
+
   candidates.sort((a, b) => {
-    const aIntel = a.model.intelligenceIndex ?? -Infinity;
-    const bIntel = b.model.intelligenceIndex ?? -Infinity;
+    if (targetCategory === "text") {
+      const aScored = hasScoredIntelligence(a.model) ? 1 : 0;
+      const bScored = hasScoredIntelligence(b.model) ? 1 : 0;
+      if (bScored !== aScored) return bScored - aScored;
+    }
+
+    const aVerified = hasVerifiedPrice(a.model) ? 1 : 0;
+    const bVerified = hasVerifiedPrice(b.model) ? 1 : 0;
+    if (bVerified !== aVerified) return bVerified - aVerified;
+
+    const aIntel = a.intelligenceIndex ?? -Infinity;
+    const bIntel = b.intelligenceIndex ?? -Infinity;
     if (bIntel !== aIntel) return bIntel - aIntel;
 
     if (b.monthlyUsd !== a.monthlyUsd) return b.monthlyUsd - a.monthlyUsd;

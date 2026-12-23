@@ -810,4 +810,150 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       else process.env.DATABASE_WRITE_URL = prevWriteUrl;
     }
   });
+
+  it("captures cleaned OpenRouter descriptions on new models and backfills only empty descriptions on existing models", async () => {
+    const insertedModels: Array<Record<string, unknown>> = [];
+    const updatedModels: Array<{ values: Record<string, unknown> }> = [];
+    const longDescription = "x".repeat(2100);
+
+    const makeChain = (rows: unknown[]) => {
+      const chain = {
+        where: () => chain,
+        innerJoin: () => chain,
+        orderBy: () => chain,
+        limit: async () => rows,
+        then: (resolve: (value: unknown[]) => unknown) => Promise.resolve(rows).then(resolve),
+      };
+      return chain;
+    };
+
+    const mockTx = {
+      select: () => ({
+        from: (table: unknown) => {
+          if (table === sources) return makeChain([{ id: 1 }]);
+          if (table === companies) return makeChain([{ id: 1 }]);
+          if (table === models) {
+            return makeChain([
+              {
+                id: 31,
+                slug: "nano-banana-3",
+                name: "Nano Banana 3",
+                apiId: "google/nano-banana-3",
+                status: "active",
+                contextTokens: 131072,
+                maxOutputTokens: 8192,
+                description: null,
+              },
+              {
+                id: 32,
+                slug: "empty-desc-model",
+                name: "Empty Desc Model",
+                apiId: "openai/empty-desc-model",
+                status: "active",
+                contextTokens: 128000,
+                maxOutputTokens: 16384,
+                description: "",
+              },
+              {
+                id: 33,
+                slug: "curated-model",
+                name: "Curated Model",
+                apiId: "anthropic/curated-model",
+                status: "active",
+                contextTokens: 200000,
+                maxOutputTokens: 8192,
+                description: "Curated hand-written description",
+              },
+            ]);
+          }
+          if (table === scores) return makeChain([]);
+          if (table === prices) {
+            return makeChain([{ inputPerMtok: "1", outputPerMtok: "2" }]);
+          }
+          if (table === stagingChanges) return makeChain([]);
+          return makeChain([]);
+        },
+      }),
+      update: (table: unknown) => ({
+        set: (values: Record<string, unknown>) => ({
+          where: async () => {
+            if (table === models) {
+              updatedModels.push({ values });
+            }
+          },
+        }),
+      }),
+      insert: (table: unknown) => ({
+        values: (vals: Record<string, unknown>) => {
+          if (table === models) insertedModels.push(vals);
+          const ret = { returning: async () => [{ id: 300 }] };
+          return Object.assign(Promise.resolve(ret), ret);
+        },
+      }),
+    };
+
+    vi.spyOn(dbModule, "createWriteDbClient").mockReturnValue({
+      db: {
+        transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(mockTx),
+      } as unknown as ReturnType<typeof dbModule.createWriteDbClient>["db"],
+      client: { end: async () => {} },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(
+          JSON.stringify({
+            data: [
+              {
+                id: "google/nano-banana-3",
+                name: "Google: Nano Banana 3",
+                created: 1760000400,
+                description: "  Multimodal image generation\u0007 and editing model.  ",
+                pricing: { prompt: "0.000001", completion: "0.000002" },
+              },
+              {
+                id: "openai/empty-desc-model",
+                name: "OpenAI: Empty Desc Model",
+                created: 1760000300,
+                description: longDescription,
+                pricing: { prompt: "0.000001", completion: "0.000002" },
+              },
+              {
+                id: "anthropic/curated-model",
+                name: "Anthropic: Curated Model",
+                created: 1760000200,
+                description: "OpenRouter upstream description should not overwrite curated",
+                pricing: { prompt: "0.000001", completion: "0.000002" },
+              },
+              {
+                id: "deepseek/new-model-with-desc",
+                name: "DeepSeek: New Model With Desc",
+                created: 1760000500,
+                description: " \n\tFast reasoning model from OpenRouter.\u0000 ",
+                pricing: { prompt: "0.000001", completion: "0.000002" },
+              },
+            ],
+          }),
+          { status: 200 },
+        ),
+      ),
+    );
+
+    const result = await syncLiveModels({ source: "openrouter" });
+
+    expect(result.autoPublishedModels).toBe(1);
+    expect(result.autoFilledSpecs).toBe(2);
+
+    // New model receives cleaned OpenRouter description
+    expect(insertedModels).toHaveLength(1);
+    expect(insertedModels[0]?.slug).toBe("new-model-with-desc");
+    expect(insertedModels[0]?.description).toBe("Fast reasoning model from OpenRouter.");
+
+    // Existing null and "" descriptions backfilled (and truncated to 2000 chars); curated untouched
+    expect(updatedModels).toHaveLength(2);
+    const updatedDescriptions = updatedModels.map((u) => u.values.description);
+    expect(updatedDescriptions).toContain("Multimodal image generation and editing model.");
+    expect(updatedDescriptions).toContain("x".repeat(2000));
+  });
 });

@@ -6,6 +6,8 @@ import {
   estimateWorkloadCost,
   findCheaperAlternatives,
   formatUsd,
+  getModalityCategory,
+  isLegacyGenerationSlug,
 } from "@/lib/calculator";
 
 function makeModel(overrides: Partial<ModelItem> = {}): ModelItem {
@@ -301,6 +303,186 @@ describe("findCheaperAlternatives", () => {
 
     const unpriced = makeModel({ slug: "unpriced", inputPerMtok: null, outputPerMtok: null });
     expect(findCheaperAlternatives(unpriced, [unpriced, other], WORKLOAD_PRESETS.chat)).toEqual([]);
+  });
+
+  it("matches output modality so image models only get image alternatives and text excludes image/video", () => {
+    expect(getModalityCategory(makeModel({ modalitiesOut: ["text", "image"] }))).toBe("image");
+    expect(getModalityCategory(makeModel({ modalitiesOut: ["video"] }))).toBe("video");
+    expect(getModalityCategory(makeModel({ modalitiesOut: ["audio"] }))).toBe("audio");
+    expect(getModalityCategory(makeModel({ modalitiesOut: ["text", "audio"] }))).toBe("text");
+
+    const nanoBanana3 = makeModel({
+      slug: "nano-banana-3",
+      name: "Nano Banana 3",
+      modalitiesOut: ["text", "image"],
+      inputPerMtok: 10,
+      outputPerMtok: 40,
+      intelligenceIndex: null,
+      releasedAt: "2026-12-01",
+    });
+    const nanoBanana21 = makeModel({
+      slug: "nano-banana-2-1",
+      name: "Nano Banana 2.1",
+      modalitiesOut: ["image"],
+      inputPerMtok: 4,
+      outputPerMtok: 20,
+      intelligenceIndex: null,
+      priceCheckedAt: "2026-12-10",
+      contextTokens: 32000,
+      releasedAt: "2026-08-01",
+    });
+    const textChatLlm = makeModel({
+      slug: "cheap-chat-llm",
+      name: "Cheap Chat LLM",
+      modalitiesOut: ["text"],
+      inputPerMtok: 0.5,
+      outputPerMtok: 1,
+      intelligenceIndex: 80,
+      priceCheckedAt: "2026-12-10",
+      releasedAt: "2026-12-01",
+    });
+    const videoGen = makeModel({
+      slug: "veo-cheap",
+      name: "Veo Cheap",
+      modalitiesOut: ["video"],
+      inputPerMtok: 1,
+      outputPerMtok: 2,
+      releasedAt: "2026-12-01",
+    });
+
+    const imageAlts = findCheaperAlternatives(
+      nanoBanana3,
+      [nanoBanana3, textChatLlm, videoGen, nanoBanana21],
+      WORKLOAD_PRESETS.chat,
+      3,
+    );
+    expect(imageAlts.map((a) => a.model.slug)).toEqual(["nano-banana-2-1"]);
+    expect(imageAlts[0]?.modalityCategory).toBe("image");
+    expect(imageAlts[0]?.priceCheckedAt).toBe("2026-12-10");
+    expect(imageAlts[0]?.contextTokens).toBe(32000);
+    expect(imageAlts[0]?.intelligenceIndex).toBeNull();
+
+    const textTarget = makeModel({
+      slug: "flagship-text",
+      name: "Flagship Text",
+      modalitiesOut: ["text"],
+      inputPerMtok: 15,
+      outputPerMtok: 60,
+      intelligenceIndex: 82,
+      releasedAt: "2026-12-01",
+    });
+    const textAlts = findCheaperAlternatives(
+      textTarget,
+      [textTarget, nanoBanana21, videoGen, textChatLlm],
+      WORKLOAD_PRESETS.chat,
+      3,
+    );
+    expect(textAlts.map((a) => a.model.slug)).toEqual(["cheap-chat-llm"]);
+    expect(textAlts[0]?.modalityCategory).toBe("text");
+  });
+
+  it("excludes legacy generation slugs and models >365 days older when newer alternatives exist, and prioritizes scored & verified peers", () => {
+    expect(isLegacyGenerationSlug("claude-sonnet-4")).toBe(true);
+    expect(isLegacyGenerationSlug("gpt-4-1")).toBe(true);
+    expect(isLegacyGenerationSlug("gpt-4o")).toBe(true);
+    expect(isLegacyGenerationSlug("claude-opus-5-5")).toBe(false);
+    expect(isLegacyGenerationSlug("o4-mini")).toBe(false);
+
+    const target = makeModel({
+      slug: "frontier-x",
+      name: "Frontier X",
+      inputPerMtok: 10,
+      outputPerMtok: 40,
+      intelligenceIndex: 80,
+      releasedAt: "2026-12-01",
+    });
+    const knownLegacySlug = makeModel({
+      slug: "claude-sonnet-4",
+      name: "Claude Sonnet 4",
+      inputPerMtok: 3,
+      outputPerMtok: 15,
+      intelligenceIndex: 79,
+      releasedAt: "2026-10-01",
+    });
+    const tooOldByDate = makeModel({
+      slug: "ancient-model",
+      name: "Ancient Model",
+      inputPerMtok: 2,
+      outputPerMtok: 8,
+      intelligenceIndex: 78,
+      releasedAt: "2025-01-01",
+    });
+    const scoredUnverified = makeModel({
+      slug: "scored-unverified",
+      name: "Scored Unverified",
+      inputPerMtok: 4,
+      outputPerMtok: 12,
+      intelligenceIndex: 77,
+      priceCheckedAt: null,
+      releasedAt: "2026-11-01",
+    });
+    const scoredVerifiedPeer = makeModel({
+      slug: "scored-verified-peer",
+      name: "Scored Verified Peer",
+      inputPerMtok: 5,
+      outputPerMtok: 20,
+      intelligenceIndex: 75,
+      priceCheckedAt: "2026-12-15",
+      contextTokens: 131072,
+      releasedAt: "2026-11-15",
+    });
+    const scoredVerifiedCheap = makeModel({
+      slug: "scored-verified-cheap",
+      name: "Scored Verified Cheap",
+      inputPerMtok: 0.5,
+      outputPerMtok: 2,
+      intelligenceIndex: 75,
+      priceCheckedAt: "2026-12-15",
+      releasedAt: "2026-11-20",
+    });
+    const unscoredVerified = makeModel({
+      slug: "unscored-verified",
+      name: "Unscored Verified",
+      inputPerMtok: 3,
+      outputPerMtok: 10,
+      intelligenceIndex: null,
+      priceCheckedAt: "2026-12-15",
+      releasedAt: "2026-11-25",
+    });
+
+    const alts = findCheaperAlternatives(
+      target,
+      [
+        target,
+        knownLegacySlug,
+        tooOldByDate,
+        unscoredVerified,
+        scoredUnverified,
+        scoredVerifiedCheap,
+        scoredVerifiedPeer,
+      ],
+      WORKLOAD_PRESETS.chat,
+      3,
+    );
+
+    // Scored + verified come first (tie on II 75 -> closest lower monthlyUsd first), then scored + unverified
+    expect(alts.map((a) => a.model.slug)).toEqual([
+      "scored-verified-peer",
+      "scored-verified-cheap",
+      "scored-unverified",
+    ]);
+    expect(alts[0]?.intelligenceIndex).toBe(75);
+    expect(alts[0]?.contextTokens).toBe(131072);
+    expect(alts[0]?.priceCheckedAt).toBe("2026-12-15");
+
+    // Falls back to >365d older model only when no newer valid alternatives exist
+    const fallbackOld = findCheaperAlternatives(
+      target,
+      [target, knownLegacySlug, tooOldByDate],
+      WORKLOAD_PRESETS.chat,
+      3,
+    );
+    expect(fallbackOld.map((a) => a.model.slug)).toEqual(["ancient-model"]);
   });
 });
 
