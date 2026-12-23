@@ -42,6 +42,53 @@ test.describe("checkModels E2E Smoke Suite", () => {
       await expect(page.getByRole("button", { name: "Grid", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "List", exact: true })).toHaveCount(0);
 
+      if (viewport.name === "desktop") {
+        await expect(page.getByLabel("Search AI models")).toBeVisible();
+        await expect(page.getByTestId("mobile-menu-button")).toBeHidden();
+      } else {
+        await expect(page.getByLabel("Search AI models")).toBeHidden();
+
+        const headerGithub = page.getByTestId("header-github-link");
+        const menuBtn = page.getByTestId("mobile-menu-button");
+        await expect(headerGithub).toBeVisible();
+        await expect(menuBtn).toBeVisible();
+        await expect(menuBtn).toHaveAttribute("aria-label", "Open menu");
+        await expect(menuBtn).toHaveAttribute("aria-expanded", "false");
+
+        const headerGithubBox = await headerGithub.boundingBox();
+        const menuBtnBox = await menuBtn.boundingBox();
+        expect(headerGithubBox).not.toBeNull();
+        expect(menuBtnBox).not.toBeNull();
+        const githubCenterY = headerGithubBox!.y + headerGithubBox!.height / 2;
+        const menuCenterY = menuBtnBox!.y + menuBtnBox!.height / 2;
+        expect(Math.abs(githubCenterY - menuCenterY)).toBeLessThan(8);
+        expect(menuBtnBox!.x).toBeGreaterThanOrEqual(headerGithubBox!.x + headerGithubBox!.width);
+
+        await menuBtn.click();
+        await expect(menuBtn).toHaveAttribute("aria-label", "Close menu");
+        await expect(menuBtn).toHaveAttribute("aria-expanded", "true");
+
+        const mobileMenu = page.locator("#mobile-nav-menu");
+        await expect(mobileMenu).toBeVisible();
+        await expect(mobileMenu.getByLabel("Search AI models")).toBeVisible();
+        await expect(mobileMenu.getByRole("button", { name: "Model list" })).toBeVisible();
+        await expect(mobileMenu.getByRole("button", { name: "Analytics" })).toBeVisible();
+        await expect(mobileMenu.getByRole("link", { name: "Compare" })).toBeVisible();
+        await expect(mobileMenu.getByRole("link", { name: "Benchmarks" })).toBeVisible();
+        await expect(mobileMenu.getByRole("link", { name: "Glossary" })).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+
+        await page.keyboard.press("Escape");
+        await expect(mobileMenu).toBeHidden();
+        await expect(menuBtn).toHaveAttribute("aria-expanded", "false");
+        await expect(menuBtn).toBeFocused();
+
+        await menuBtn.click();
+        await expect(mobileMenu).toBeVisible();
+        await menuBtn.click();
+        await expect(mobileMenu).toBeHidden();
+      }
+
       await expectNoHorizontalOverflow(page);
       expect(errors).toEqual([]);
     });

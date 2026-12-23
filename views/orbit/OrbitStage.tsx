@@ -74,7 +74,7 @@ export function OrbitStage({
   const miniModel = models[miniIndex % Math.max(models.length, 1)];
 
   return (
-    <div className="relative h-[calc(100dvh-104px)] min-h-[240px] w-full overflow-hidden pb-[env(safe-area-inset-bottom)] select-none sm:h-[calc(100dvh-76px)]">
+    <div className="relative h-[calc(100dvh-var(--header-h,56px))] min-h-[240px] w-full overflow-hidden pb-[env(safe-area-inset-bottom)] select-none sm:h-[calc(100dvh-76px)]">
       {/* Center headline layered above cards (z-30) */}
       <div
         data-stage-hero="true"

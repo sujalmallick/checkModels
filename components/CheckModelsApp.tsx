@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CompanyItem, CompanySlug, ModelItem, UsePickerPreset } from "@/lib/data/types";
 import {
@@ -71,7 +72,9 @@ export function CheckModelsApp({
 }: CheckModelsAppProps) {
   const appRootRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
   const didInitFromUrlRef = useRef(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobilePrototype, setMobilePrototype] = useState<"a" | "b" | undefined>(undefined);
   const [view, setView] = useState<ViewMode>("orbit");
   const [activeCompany, setActiveCompany] = useState<CompanySlug | "all">(
@@ -181,6 +184,42 @@ export function CheckModelsApp({
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
   }, [view, activeCompany, companies, searchQuery, selectedSlug, compareSlugs, exploreFilters, mobilePrototype]);
+
+  // Close mobile menu on Escape (restoring focus) or outside click
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMobileMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [mobileMenuOpen]);
+
+  // Automatically close mobile menu if viewport grows to >= 640px
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 640px)");
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setMobileMenuOpen(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   // Keyboard shortcut 'C' to open compare modal
   useEffect(() => {
@@ -296,15 +335,18 @@ export function CheckModelsApp({
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <button
               type="button"
-              onClick={() => setView("orbit")}
+              onClick={() => {
+                setView("orbit");
+                setMobileMenuOpen(false);
+              }}
               className="touch-target-44 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ink)]"
             >
               <Logo />
             </button>
           </div>
 
-          {/* Center: Search */}
-          <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1 sm:max-w-[360px]">
+          {/* Center: Search (desktop/tablet >=640px) */}
+          <div className="hidden sm:block sm:flex-1 sm:max-w-[360px]">
             <SearchBox
               value={searchQuery}
               onChange={handleSearchChange}
@@ -314,7 +356,7 @@ export function CheckModelsApp({
             />
           </div>
 
-          {/* Right: GitHub Stars */}
+          {/* Right: GitHub Stars + Mobile Menu Button */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <a
               href={GITHUB_REPO_URL}
@@ -340,8 +382,142 @@ export function CheckModelsApp({
               </span>
               <span className="sr-only"> stars)</span>
             </a>
+
+            <button
+              ref={menuButtonRef}
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              data-testid="mobile-menu-button"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-menu"
+              className="touch-target-44 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:hidden"
+            >
+              {mobileMenuOpen ? (
+                <svg
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                >
+                  <path d="M4 4l8 8M12 4l-8 8" />
+                </svg>
+              ) : (
+                <svg
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                >
+                  <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
+                </svg>
+              )}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Menu Dropdown */}
+        {mobileMenuOpen && (
+          <div
+            id="mobile-nav-menu"
+            className="absolute inset-x-0 top-full max-h-[calc(100dvh-var(--header-h,56px))] overflow-y-auto border-b border-[var(--line)] bg-[var(--paper)]/95 px-3 py-4 backdrop-blur-md sm:hidden"
+          >
+            <div className="mx-auto max-w-md space-y-4">
+              <SearchBox
+                value={searchQuery}
+                onChange={handleSearchChange}
+                parsedQuery={parsedQuery}
+                suggestions={filteredModels}
+                onSelectModel={(slug) => {
+                  setSelectedSlug(slug);
+                  setMobileMenuOpen(false);
+                }}
+              />
+
+              <div className="space-y-1.5">
+                <p className="px-1 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)]">
+                  Views
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: "orbit", label: "Orbit" },
+                      { id: "list", label: "Model list" },
+                      { id: "explore", label: "Analytics" },
+                    ] as const
+                  ).map((item) => {
+                    const active = view === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setView(item.id);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`inline-flex min-h-[44px] items-center justify-center rounded-xl border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                          active
+                            ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                            : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {compareSlugs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompareOpen(true);
+                      setMobileMenuOpen(false);
+                    }}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                  >
+                    Compare ({compareSlugs.length}/3)
+                  </button>
+                )}
+              </div>
+
+              <nav aria-label="Mobile navigation" className="space-y-1.5">
+                <p className="px-1 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)]">
+                  Pages
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { href: "/compare", label: "Compare" },
+                    { href: "/benchmarks", label: "Benchmarks" },
+                    { href: "/changelog", label: "Changelog" },
+                    { href: "/use/coding-agents", label: "Use cases" },
+                    { href: "/glossary", label: "Glossary" },
+                  ].map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="inline-flex min-h-[44px] items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                    >
+                      <span>{item.label}</span>
+                      <span aria-hidden="true" className="text-[var(--mute)]">
+                        &rarr;
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </nav>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Active View Plugin */}

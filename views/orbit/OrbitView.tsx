@@ -706,7 +706,7 @@ export function OrbitView({
       }}
       className={
         showHero
-          ? "relative h-[calc(100dvh-104px)] min-h-[240px] w-full overflow-hidden pb-[env(safe-area-inset-bottom)] select-none sm:h-[calc(100dvh-76px)]"
+          ? "relative h-[calc(100dvh-var(--header-h,56px))] min-h-[240px] w-full overflow-hidden pb-[env(safe-area-inset-bottom)] select-none sm:h-[calc(100dvh-76px)]"
           : "absolute inset-0 overflow-hidden select-none"
       }
       style={{ perspective: "1900px", touchAction: "pan-y" }}
