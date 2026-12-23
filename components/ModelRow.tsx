@@ -96,7 +96,7 @@ export function ModelRow({
               disabled={!isCompared && !canAddCompare}
               onChange={() => onToggleCompare(model.slug)}
               aria-label={`Compare ${model.name}`}
-              className="h-3.5 w-3.5 accent-[var(--ink)]"
+              className="relative z-10 h-3.5 w-3.5 accent-[var(--ink)]"
             />
             <span>{isCompared ? "Comparing" : "Compare"}</span>
           </label>
