@@ -199,24 +199,45 @@ test.describe("checkModels E2E Smoke Suite", () => {
     expect(modelRes?.status()).toBe(200);
     await expect(page.locator("h1").first()).toBeVisible();
 
-    // Structured Benchmark table
-    await expect(
-      page.locator("section[aria-labelledby='benchmarks-heading'] table").first(),
-    ).toBeVisible();
+    const tablist = page.getByRole("tablist", { name: "Model detail sections" });
+    await expect(tablist).toBeVisible();
 
-    // Workload Cost Calculator (collapsed by default behind toggle button)
-    const calculatorSection = page.locator("section[aria-labelledby='cost-calculator-heading']");
-    await expect(calculatorSection).toBeVisible();
-    const calcToggle = calculatorSection.getByRole("button", { name: /Calculate cost|Expand/i });
-    await expect(calcToggle).toBeVisible();
-    await expect(calcToggle).toHaveAttribute("aria-expanded", "false");
-    await expect(calculatorSection.getByRole("button", { name: "Chat / Assistant" })).toHaveCount(0);
+    // Overview tab is active by default; other panels are hidden
+    const overviewTab = tablist.getByRole("tab", { name: "Overview" });
+    await expect(overviewTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#panel-overview")).toBeVisible();
+    await expect(page.locator("#panel-specs")).toBeHidden();
+    await expect(page.locator("#panel-benchmarks")).toBeHidden();
+
+    // Specs tab shows specifications and hides Overview
+    await tablist.getByRole("tab", { name: "Specs" }).click();
+    await expect(page.locator("#panel-specs")).toBeVisible();
+    await expect(page.locator("#panel-overview")).toBeHidden();
+
+    // Cost calculator tab opens with interactive calculator ready
+    await tablist.getByRole("tab", { name: "Cost calculator" }).click();
+    const calculatorPanel = page.locator("#panel-cost-calculator");
+    await expect(calculatorPanel).toBeVisible();
+    await expect(page.locator("#panel-specs")).toBeHidden();
+    await expect(calculatorPanel.getByRole("button", { name: "Chat / Assistant" })).toBeVisible();
+    const calcToggle = calculatorPanel.getByRole("button", { name: /Hide/i });
     await calcToggle.click();
-    await expect(calculatorSection.getByRole("button", { name: "Chat / Assistant" })).toBeVisible();
+    await expect(calculatorPanel.getByRole("button", { name: "Chat / Assistant" })).toHaveCount(0);
 
-    // API Snippets
-    await expect(page.getByRole("button", { name: "Copy snippet" })).toBeVisible();
-    await expect(page.locator("pre").first()).toBeVisible();
+    // API setup tab shows copyable snippet
+    await tablist.getByRole("tab", { name: "API setup" }).click();
+    const apiPanel = page.locator("#panel-api-setup");
+    await expect(apiPanel).toBeVisible();
+    await expect(apiPanel.getByRole("button", { name: "Copy snippet" })).toBeVisible();
+    await expect(apiPanel.locator("pre").first()).toBeVisible();
+
+    // Price history tab shows pricing table
+    await tablist.getByRole("tab", { name: "Price history" }).click();
+    await expect(page.locator("#panel-price-history table").first()).toBeVisible();
+
+    // Benchmarks tab shows structured Benchmark table
+    await tablist.getByRole("tab", { name: "Benchmarks" }).click();
+    await expect(page.locator("#panel-benchmarks table").first()).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expect(errors).toEqual([]);

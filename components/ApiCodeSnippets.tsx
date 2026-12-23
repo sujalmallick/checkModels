@@ -113,7 +113,9 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
       </div>
 
       <pre
-        className={`mt-3 overflow-x-auto rounded-xl border border-[var(--line)] bg-[var(--paper)] font-mono leading-relaxed text-[var(--ink)] ${
+        tabIndex={0}
+        aria-label={`${tabs.find((t) => t.id === resolvedTab)?.label ?? "API"} code example`}
+        className={`mt-3 overflow-x-auto rounded-xl border border-[var(--line)] bg-[var(--paper)] font-mono leading-relaxed text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
           compact ? "p-3 text-[11px]" : "p-4 text-xs"
         }`}
       >
