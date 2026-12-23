@@ -142,9 +142,7 @@ function extractScoreAndDetail(rawValue: string): ParsedValue {
   const trimmed = rawValue.trim();
 
   // Case 1: Leading rank followed by numeric score, e.g. "#2, 1,336 at median $2.82/task (20 Nov)"
-  const rankThenNum = trimmed.match(
-    /^(#\d+)\s*,\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(%)?(.*)$/,
-  );
+  const rankThenNum = trimmed.match(/^(#\d+)\s*,\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)(%)?(.*)$/);
   if (rankThenNum) {
     const [, rank, numStr, pct, rest] = rankThenNum;
     const scoreLabel = `${numStr}${pct ?? ""}`;
@@ -245,9 +243,7 @@ function parseLabSubMetric(
   }
 
   // Pattern B: "<Name> up/down <num> pts <rest>" e.g. "GDPval v2 up 6.2 pts with 22% fewer output tokens"
-  const deltaMatch = trimmed.match(
-    /^(.+?)\s+(up|down|\+)\s*(\d+(?:\.\d+)?)\s*(pts?|%)(.*)$/i,
-  );
+  const deltaMatch = trimmed.match(/^(.+?)\s+(up|down|\+)\s*(\d+(?:\.\d+)?)\s*(pts?|%)(.*)$/i);
   if (deltaMatch) {
     const [, benchName, dir, numStr, unitWord, rest] = deltaMatch;
     const prefix = dir!.toLowerCase() === "down" ? "-" : "+";

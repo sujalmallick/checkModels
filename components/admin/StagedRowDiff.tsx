@@ -30,7 +30,8 @@ export function StagedRowDiff({ entity, payload, live }: StagedRowDiffProps) {
   const isPriceJump = payload.reason === "price_jump_guardrail";
 
   const hasFlatScore =
-    entity === "score" && (payload.benchmarkSlug != null || payload.valueText != null || payload.valueNum != null);
+    entity === "score" &&
+    (payload.benchmarkSlug != null || payload.valueText != null || payload.valueNum != null);
 
   return (
     <div className="mt-3 space-y-2.5">
@@ -62,18 +63,14 @@ export function StagedRowDiff({ entity, payload, live }: StagedRowDiffProps) {
                   <td className="px-3 py-2 text-[var(--mute)]">
                     {live ? fmtPrice(live.inputPerMtok) : "Not on site"}
                   </td>
-                  <td className="px-3 py-2 text-[var(--ink)]">
-                    {fmtPrice(payload.inputPerMtok)}
-                  </td>
+                  <td className="px-3 py-2 text-[var(--ink)]">{fmtPrice(payload.inputPerMtok)}</td>
                 </tr>
                 <tr>
                   <td className="px-3 py-2 font-sans text-[var(--mute)]">Output price (/1M)</td>
                   <td className="px-3 py-2 text-[var(--mute)]">
                     {live ? fmtPrice(live.outputPerMtok) : "Not on site"}
                   </td>
-                  <td className="px-3 py-2 text-[var(--ink)]">
-                    {fmtPrice(payload.outputPerMtok)}
-                  </td>
+                  <td className="px-3 py-2 text-[var(--ink)]">{fmtPrice(payload.outputPerMtok)}</td>
                 </tr>
               </>
             )}
@@ -152,7 +149,8 @@ export function StagedRowDiff({ entity, payload, live }: StagedRowDiffProps) {
                 <td className="px-3 py-2 text-[var(--ink)]">
                   II: {String(aa.intelligenceIndex ?? "—")} · Coding:{" "}
                   {String(aa.codingIndex ?? "—")} · Agentic: {String(aa.agenticIndex ?? "—")} ·
-                  Speed: {aa.outputTokensPerSec != null ? `${String(aa.outputTokensPerSec)} tok/s` : "—"} ·
+                  Speed:{" "}
+                  {aa.outputTokensPerSec != null ? `${String(aa.outputTokensPerSec)} tok/s` : "—"} ·
                   TTFT: {aa.ttftSeconds != null ? `${String(aa.ttftSeconds)}s` : "—"}
                 </td>
               </tr>

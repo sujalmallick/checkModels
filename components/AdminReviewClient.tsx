@@ -113,8 +113,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
   );
 
   const allPendingSelected =
-    pendingVisibleRows.length > 0 &&
-    pendingVisibleRows.every((r) => selectedIds.includes(r.id));
+    pendingVisibleRows.length > 0 && pendingVisibleRows.every((r) => selectedIds.includes(r.id));
 
   const targetBatchIds = useMemo(() => {
     if (selectedIds.length > 0) return selectedIds;
@@ -286,9 +285,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h1 className="font-display text-2xl font-semibold tracking-tight">
-              Staged Changes
-            </h1>
+            <h1 className="font-display text-2xl font-semibold tracking-tight">Staged Changes</h1>
             <p className="mt-1 text-sm text-[var(--mute)]">
               Review live sync proposals before publishing to the public catalog. Prices are
               append-only and every action is recorded in the audit log.
@@ -414,8 +411,8 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
               </p>
               {confirmBatch === "approve" && batchIncludesAa && (
                 <p className="text-amber-200">
-                  Warning: selection includes Artificial Analysis rows. Confirm license terms
-                  before publishing.
+                  Warning: selection includes Artificial Analysis rows. Confirm license terms before
+                  publishing.
                 </p>
               )}
             </div>

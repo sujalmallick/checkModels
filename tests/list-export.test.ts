@@ -32,7 +32,8 @@ function makeModel(overrides: Partial<ModelItem> & { slug: string }): ModelItem 
     intelligenceIndex: overrides.intelligenceIndex === undefined ? 65 : overrides.intelligenceIndex,
     intelligenceIndexName: overrides.intelligenceIndexName ?? "AA Index",
     intelligenceIndexDate: overrides.intelligenceIndexDate ?? "2025-05-01",
-    speedTokensPerSec: overrides.speedTokensPerSec === undefined ? 100 : overrides.speedTokensPerSec,
+    speedTokensPerSec:
+      overrides.speedTokensPerSec === undefined ? 100 : overrides.speedTokensPerSec,
     ttftSeconds: overrides.ttftSeconds === undefined ? 0.5 : overrides.ttftSeconds,
     priceSourceUrl: overrides.priceSourceUrl ?? "https://example.com/pricing",
     priceCheckedAt: overrides.priceCheckedAt ?? "2025-05-01",
@@ -121,10 +122,7 @@ describe("sortListModels", () => {
 
   it("sorts newest by releasedAt descending with em-dash and invalid dates last", () => {
     const sorted = sortListModels(sampleModels, "newest");
-    expect(sorted.slice(0, 2).map((m) => m.slug)).toEqual([
-      "m-cheap-long",
-      "m-expensive-fast",
-    ]);
+    expect(sorted.slice(0, 2).map((m) => m.slug)).toEqual(["m-cheap-long", "m-expensive-fast"]);
     expect(sorted.slice(2).map((m) => m.slug)).toEqual(["m-unpriced", "m-mid-invalid-date"]);
   });
 });

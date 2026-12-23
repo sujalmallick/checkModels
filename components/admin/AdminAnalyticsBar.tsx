@@ -180,7 +180,10 @@ export function AdminAnalyticsBar({
                   <div className="mt-1.5 h-1.5 w-full overflow-hidden rounded-full bg-[var(--paper)]">
                     <div
                       className="h-full rounded-full transition-all"
-                      style={{ width: `${count > 0 ? Math.max(pct, 4) : 0}%`, backgroundColor: color }}
+                      style={{
+                        width: `${count > 0 ? Math.max(pct, 4) : 0}%`,
+                        backgroundColor: color,
+                      }}
                     />
                   </div>
                 </div>

@@ -2,7 +2,10 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chromium } from "playwright";
 
 const BASE_URL = process.env.AUDIT_BASE_URL ?? "http://127.0.0.1:3005";
-const axeSource = readFileSync(new URL("../node_modules/axe-core/axe.min.js", import.meta.url), "utf8");
+const axeSource = readFileSync(
+  new URL("../node_modules/axe-core/axe.min.js", import.meta.url),
+  "utf8",
+);
 
 mkdirSync("audit/screenshots", { recursive: true });
 
@@ -73,14 +76,24 @@ async function main() {
     ];
     for (const p of pagesToCheck) {
       out.overflowChecks.push(await checkOverflow(page, p, { width: 1280, height: 800 }));
-      if (["/", "/?view=list", "/?view=explore", "/benchmarks", "/compare", "/m/gpt-6-3-astra"].includes(p)) {
+      if (
+        [
+          "/",
+          "/?view=list",
+          "/?view=explore",
+          "/benchmarks",
+          "/compare",
+          "/m/gpt-6-3-astra",
+        ].includes(p)
+      ) {
         out.axeResults.push(await runAxe(page, p));
       }
       if (p === "/m/gpt-6-3-astra") {
         out.modelPageSeo = await page.evaluate(() => ({
           title: document.title,
           canonical: document.querySelector('link[rel="canonical"]')?.getAttribute("href") ?? null,
-          ogTitle: document.querySelector('meta[property="og:title"]')?.getAttribute("content") ?? null,
+          ogTitle:
+            document.querySelector('meta[property="og:title"]')?.getAttribute("content") ?? null,
           hasJsonLd: Boolean(document.querySelector('script[type="application/ld+json"]')),
         }));
       }
@@ -88,14 +101,22 @@ async function main() {
         out.companyPageSeo = await page.evaluate(() => ({
           title: document.title,
           canonical: document.querySelector('link[rel="canonical"]')?.getAttribute("href") ?? null,
-          ogTitle: document.querySelector('meta[property="og:title"]')?.getAttribute("content") ?? null,
+          ogTitle:
+            document.querySelector('meta[property="og:title"]')?.getAttribute("content") ?? null,
           hasJsonLd: Boolean(document.querySelector('script[type="application/ld+json"]')),
         }));
       }
     }
 
     // Mobile 375x812 overflow + screenshots
-    for (const p of ["/", "/?view=list", "/?view=explore", "/benchmarks", "/compare", "/m/gpt-6-3-astra"]) {
+    for (const p of [
+      "/",
+      "/?view=list",
+      "/?view=explore",
+      "/benchmarks",
+      "/compare",
+      "/m/gpt-6-3-astra",
+    ]) {
       out.overflowChecks.push(await checkOverflow(page, p, { width: 375, height: 812 }));
     }
     await page.goto(`${BASE_URL}/`, { waitUntil: "load" });
@@ -108,7 +129,9 @@ async function main() {
     await page.screenshot({ path: "audit/screenshots/desktop-orbit-1280.png" });
 
     // Inventory all interactive elements on /
-    const orbitInteractiveCount = await page.locator("button, a, input, select, [role='tab']").count();
+    const orbitInteractiveCount = await page
+      .locator("button, a, input, select, [role='tab']")
+      .count();
     out.controlsInventory.push({
       area: "Orbit /",
       control: `Interactive elements count`,
@@ -120,7 +143,12 @@ async function main() {
     // Test keyboard shortcut "/" -> focuses search input
     await page.keyboard.press("/");
     const searchFocused = await page.evaluate(() => document.activeElement?.tagName === "INPUT");
-    out.shortcuts.push({ shortcut: "/", expected: "Focuses search input", actual: searchFocused ? "Focused INPUT" : "Not focused", status: searchFocused ? "Pass" : "Fail" });
+    out.shortcuts.push({
+      shortcut: "/",
+      expected: "Focuses search input",
+      actual: searchFocused ? "Focused INPUT" : "Not focused",
+      status: searchFocused ? "Pass" : "Fail",
+    });
 
     // Type in search and press Escape
     await page.keyboard.type("gpt");
@@ -155,7 +183,13 @@ async function main() {
       await gridBtn.first().click();
       await page.waitForTimeout(300);
       await page.screenshot({ path: "audit/screenshots/desktop-grid-1280.png" });
-      out.controlsInventory.push({ area: "Orbit", control: "Grid switch button", expected: "Switches Orbit to Grid layout", actual: "Switched to Grid", status: "Pass" });
+      out.controlsInventory.push({
+        area: "Orbit",
+        control: "Grid switch button",
+        expected: "Switches Orbit to Grid layout",
+        actual: "Switched to Grid",
+        status: "Pass",
+      });
       const orbitBtn = page.getByRole("button", { name: /^Orbit$/i });
       if (await orbitBtn.count()) await orbitBtn.first().click();
     }
@@ -168,7 +202,13 @@ async function main() {
       await page.mouse.move(stageBox.x + 350, stageBox.y + 250, { steps: 5 });
       await page.mouse.up();
       await page.mouse.wheel(0, 120);
-      out.controlsInventory.push({ area: "Orbit", control: "Stage drag & wheel", expected: "Rotates/interacts without error", actual: "Completed without error", status: "Pass" });
+      out.controlsInventory.push({
+        area: "Orbit",
+        control: "Stage drag & wheel",
+        expected: "Rotates/interacts without error",
+        actual: "Completed without error",
+        status: "Pass",
+      });
     }
 
     // Test Explore button -> Explore view
@@ -194,9 +234,21 @@ async function main() {
       if (await btn.count()) {
         await btn.first().click();
         await page.waitForTimeout(150);
-        out.controlsInventory.push({ area: "Explore", control: `Lens: ${lens}`, expected: `Activates ${lens} lens`, actual: "Clicked cleanly", status: "Pass" });
+        out.controlsInventory.push({
+          area: "Explore",
+          control: `Lens: ${lens}`,
+          expected: `Activates ${lens} lens`,
+          actual: "Clicked cleanly",
+          status: "Pass",
+        });
       } else {
-        out.controlsInventory.push({ area: "Explore", control: `Lens: ${lens}`, expected: `Activates ${lens} lens`, actual: "Button not found", status: "Fail" });
+        out.controlsInventory.push({
+          area: "Explore",
+          control: `Lens: ${lens}`,
+          expected: `Activates ${lens} lens`,
+          actual: "Button not found",
+          status: "Fail",
+        });
       }
     }
 
@@ -204,7 +256,13 @@ async function main() {
     if (await tableToggle.count()) {
       await tableToggle.first().click();
       await page.waitForTimeout(200);
-      out.controlsInventory.push({ area: "Explore", control: "Table view toggle", expected: "Switches Explore to table", actual: "Toggled cleanly", status: "Pass" });
+      out.controlsInventory.push({
+        area: "Explore",
+        control: "Table view toggle",
+        expected: "Switches Explore to table",
+        actual: "Toggled cleanly",
+        status: "Pass",
+      });
     }
 
     const backToOrbit = page.getByRole("button", { name: /Back to Orbit/i });
@@ -228,24 +286,51 @@ async function main() {
     if (await nerdBtn.count()) {
       await nerdBtn.first().click();
       await page.waitForTimeout(150);
-      out.controlsInventory.push({ area: "List", control: "Nerd stats toggle", expected: "Toggles technical columns", actual: "Toggled cleanly", status: "Pass" });
+      out.controlsInventory.push({
+        area: "List",
+        control: "Nerd stats toggle",
+        expected: "Toggles technical columns",
+        actual: "Toggled cleanly",
+        status: "Pass",
+      });
     }
     const codingChip = page.getByRole("button", { name: /Coding agents/i });
     if (await codingChip.count()) {
       await codingChip.first().click();
       await page.waitForTimeout(150);
-      out.controlsInventory.push({ area: "List", control: "Preset: Coding agents", expected: "Filters list", actual: "Clicked cleanly", status: "Pass" });
+      out.controlsInventory.push({
+        area: "List",
+        control: "Preset: Coding agents",
+        expected: "Filters list",
+        actual: "Clicked cleanly",
+        status: "Pass",
+      });
     }
 
     await context.close();
 
     // 2. Failure test: JS disabled on read-only pages
-    const noJsCtx = await browser.newContext({ javaScriptEnabled: false, viewport: { width: 1280, height: 800 } });
+    const noJsCtx = await browser.newContext({
+      javaScriptEnabled: false,
+      viewport: { width: 1280, height: 800 },
+    });
     const noJsPage = await noJsCtx.newPage();
-    for (const p of ["/", "/benchmarks", "/changelog", "/compare", "/c/anthropic", "/m/gpt-6-3-astra"]) {
+    for (const p of [
+      "/",
+      "/benchmarks",
+      "/changelog",
+      "/compare",
+      "/c/anthropic",
+      "/m/gpt-6-3-astra",
+    ]) {
       const res = await noJsPage.goto(`${BASE_URL}${p}`, { waitUntil: "domcontentloaded" });
       const textLen = await noJsPage.evaluate(() => document.body.innerText.trim().length);
-      out.jsDisabledChecks.push({ path: p, status: res?.status() ?? 0, textLength: textLen, ok: (res?.status() ?? 0) === 200 && textLen > 100 });
+      out.jsDisabledChecks.push({
+        path: p,
+        status: res?.status() ?? 0,
+        textLength: textLen,
+        ok: (res?.status() ?? 0) === 200 && textLen > 100,
+      });
     }
     await noJsCtx.close();
 
@@ -260,10 +345,17 @@ async function main() {
       latency: 400,
     });
     const t0 = performance.now();
-    const slowRes = await slowPage.goto(`${BASE_URL}/`, { waitUntil: "domcontentloaded", timeout: 45000 });
+    const slowRes = await slowPage.goto(`${BASE_URL}/`, {
+      waitUntil: "domcontentloaded",
+      timeout: 45000,
+    });
     const slowMs = Math.round(performance.now() - t0);
     const slowTextLen = await slowPage.evaluate(() => document.body.innerText.trim().length);
-    out.slow3gCheck = { status: slowRes?.status() ?? 0, domContentLoadedMs: slowMs, textLength: slowTextLen };
+    out.slow3gCheck = {
+      status: slowRes?.status() ?? 0,
+      domContentLoadedMs: slowMs,
+      textLength: slowTextLen,
+    };
     await slowCtx.close();
   } finally {
     await browser.close();

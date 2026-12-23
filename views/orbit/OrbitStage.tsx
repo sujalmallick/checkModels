@@ -6,10 +6,9 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import type { ModelItem } from "@/lib/data/types";
 import { CompanyLogo } from "@/components/CompanyLogo";
 
-const OrbitView = dynamic(
-  () => import("@/views/orbit/OrbitView").then((m) => m.OrbitView),
-  { ssr: false },
-);
+const OrbitView = dynamic(() => import("@/views/orbit/OrbitView").then((m) => m.OrbitView), {
+  ssr: false,
+});
 
 function subscribeReducedMotion(cb: () => void) {
   const mq = window.matchMedia("(prefers-reduced-motion: reduce)");

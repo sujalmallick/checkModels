@@ -4,9 +4,22 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { MODELS_PUBLIC_TAG, revalidateModelTags } from "@/lib/cache/tags";
 import { createWriteDbClient } from "@/lib/db";
-import { auditLog, changelog, companies, models, prices, sources, stagingChanges } from "@/lib/db/schema";
+import {
+  auditLog,
+  changelog,
+  companies,
+  models,
+  prices,
+  sources,
+  stagingChanges,
+} from "@/lib/db/schema";
 import { stripControlChars, validateIngestionUrl } from "@/lib/security/sanitize";
-import { SYNC_ALLOWED_HOSTS, isSafeAutoPriceChange, syncLiveModels, type LiveSyncResult } from "@/lib/sync/live-sync";
+import {
+  SYNC_ALLOWED_HOSTS,
+  isSafeAutoPriceChange,
+  syncLiveModels,
+  type LiveSyncResult,
+} from "@/lib/sync/live-sync";
 
 export const WEBHOOK_MAX_AGE_SECONDS = 300;
 export const MAX_WEBHOOK_BODY_BYTES = 256 * 1024;
@@ -61,9 +74,7 @@ export const WebhookPayloadSchema = z.discriminatedUnion("event", [
 export type WebhookPayload = z.infer<typeof WebhookPayloadSchema>;
 
 export function signWebhookPayload(secret: string, timestampSec: number, rawBody: string): string {
-  const digest = createHmac("sha256", secret)
-    .update(`${timestampSec}.${rawBody}`)
-    .digest("hex");
+  const digest = createHmac("sha256", secret).update(`${timestampSec}.${rawBody}`).digest("hex");
   return `sha256=${digest}`;
 }
 
@@ -115,8 +126,7 @@ export interface WebhookModelUpdateResult {
 }
 
 export type WebhookProcessResult =
-  | ({ event: "sync.trigger" } & LiveSyncResult)
-  | WebhookModelUpdateResult;
+  ({ event: "sync.trigger" } & LiveSyncResult) | WebhookModelUpdateResult;
 
 export async function processWebhookPayload(
   payload: WebhookPayload,

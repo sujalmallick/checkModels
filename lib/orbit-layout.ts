@@ -92,9 +92,10 @@ export interface GridSlot {
  * Pure slot geometry for Grid mode: keeps every card separated inside its own
  * cell strictly below the top-docked hero and above the bottom switcher pill.
  */
-export function computeGridSlotLayout(
-  params: GridLayoutParams,
-): { slots: GridSlot[]; scale: number } {
+export function computeGridSlotLayout(params: GridLayoutParams): {
+  slots: GridSlot[];
+  scale: number;
+} {
   const { width, height, cardWidth, cardHeight, cols, count, heroBottom } = params;
   const n = Math.max(count, 1);
   const effectiveCols = Math.max(1, Math.min(cols, n));

@@ -34,11 +34,9 @@ export async function POST(request: Request) {
   const limitStatus = await getSensitiveApiRateLimiter().check(`webhook:${ip}`);
   if (!limitStatus.allowed) {
     trackSecuritySpike("rate_limit_429");
-    return noStoreJson(
-      { error: "Rate limit exceeded" },
-      429,
-      { "Retry-After": String(limitStatus.resetSeconds) },
-    );
+    return noStoreJson({ error: "Rate limit exceeded" }, 429, {
+      "Retry-After": String(limitStatus.resetSeconds),
+    });
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);

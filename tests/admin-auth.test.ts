@@ -117,15 +117,13 @@ describe("Admin auth & security hardening", () => {
     expect(
       AdminReviewActionSchema.safeParse({ action: "reject", reason: "Duplicate" }).success,
     ).toBe(true);
-    expect(
-      AdminReviewActionSchema.safeParse({ action: "approve", kind: "invalid" }).success,
-    ).toBe(false);
-    expect(
-      AdminReviewActionSchema.safeParse({ action: "delete" }).success,
-    ).toBe(false);
-    expect(
-      AdminReviewActionSchema.safeParse({ action: "approve", extra: "bad" }).success,
-    ).toBe(false);
+    expect(AdminReviewActionSchema.safeParse({ action: "approve", kind: "invalid" }).success).toBe(
+      false,
+    );
+    expect(AdminReviewActionSchema.safeParse({ action: "delete" }).success).toBe(false);
+    expect(AdminReviewActionSchema.safeParse({ action: "approve", extra: "bad" }).success).toBe(
+      false,
+    );
   });
 
   it("blocks logged-out batch requests with 401 and strictly validates batch payloads", async () => {
@@ -138,15 +136,9 @@ describe("Admin auth & security hardening", () => {
     );
     expect(res.status).toBe(401);
 
-    expect(
-      AdminBatchActionSchema.safeParse({ action: "approve", ids: [1, 2] }).success,
-    ).toBe(true);
-    expect(
-      AdminBatchActionSchema.safeParse({ action: "reject", ids: [] }).success,
-    ).toBe(false);
-    expect(
-      AdminBatchActionSchema.safeParse({ action: "delete", ids: [1] }).success,
-    ).toBe(false);
+    expect(AdminBatchActionSchema.safeParse({ action: "approve", ids: [1, 2] }).success).toBe(true);
+    expect(AdminBatchActionSchema.safeParse({ action: "reject", ids: [] }).success).toBe(false);
+    expect(AdminBatchActionSchema.safeParse({ action: "delete", ids: [1] }).success).toBe(false);
     expect(
       AdminBatchActionSchema.safeParse({ action: "approve", ids: [1], extra: true }).success,
     ).toBe(false);

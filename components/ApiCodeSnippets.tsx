@@ -30,13 +30,10 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
     return list;
   }, [snippets.ollama]);
 
-  const resolvedTab: SnippetTabId =
-    activeTab === "ollama" && !snippets.ollama ? "curl" : activeTab;
+  const resolvedTab: SnippetTabId = activeTab === "ollama" && !snippets.ollama ? "curl" : activeTab;
 
   const activeCode =
-    resolvedTab === "ollama"
-      ? (snippets.ollama ?? snippets.curl)
-      : snippets[resolvedTab];
+    resolvedTab === "ollama" ? (snippets.ollama ?? snippets.curl) : snippets[resolvedTab];
 
   const handleCopy = () => {
     void navigator.clipboard?.writeText(activeCode);
@@ -84,11 +81,7 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
         </button>
       </div>
 
-      <div
-        role="tablist"
-        aria-label="Snippet language"
-        className="mt-3 flex flex-wrap gap-1.5"
-      >
+      <div role="tablist" aria-label="Snippet language" className="mt-3 flex flex-wrap gap-1.5">
         {tabs.map((tab) => {
           const isSelected = resolvedTab === tab.id;
           return (

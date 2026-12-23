@@ -1,10 +1,5 @@
 export type ModelTabId =
-  | "overview"
-  | "specs"
-  | "cost-calculator"
-  | "api-setup"
-  | "price-history"
-  | "benchmarks";
+  "overview" | "specs" | "cost-calculator" | "api-setup" | "price-history" | "benchmarks";
 
 export interface ModelTabMeta {
   id: ModelTabId;

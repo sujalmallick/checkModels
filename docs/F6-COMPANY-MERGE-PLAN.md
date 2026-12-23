@@ -3,14 +3,17 @@
 **Status**: Plan only — awaiting owner approval before execution.
 
 ## Current State in Neon `dev`
+
 - `qwen` (`Qwen`) holds the catalog models (`qwen3-235b`, `qwen-2-5-coder-32b`) and is the slug used in `lib/data/models.ts`, `lib/brand.ts`, and `lib/sync/live-sync.ts` (`TRACKED_COMPANIES["qwen"]`).
 - `alibaba-qwen` (`Alibaba Qwen`) was created by `seed-models.json` and holds `qwen4-max`.
 
 ## Canonical Slug
+
 - **Canonical slug**: `qwen` (matches `CompanySlug`, `lib/brand.ts`, `CompanyLogo`, and OpenRouter ingestion).
 - **Deprecated slug**: `alibaba-qwen` (will `308 Permanent Redirect` to `/c/qwen`).
 
 ## Step-by-Step Reversible Plan
+
 1. **Database merge script (`scripts/merge-company.ts`, transactional & reversible)**:
    - Inside `db.transaction`:
      - Snapshot `alibaba-qwen` company row and affected `models.id`s into `audit_log` (`action: "merge_company"`, `details: { from: "alibaba-qwen", to: "qwen", modelIds: [...] }`) so the exact prior `company_id` is preserved for rollback.

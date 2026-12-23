@@ -74,8 +74,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
       : `${model.companyName} ${model.openWeights ? "open-weights" : "hosted"} model supporting ${inputModalitiesLabel} input and ${outputModalitiesLabel} output${contextClause}.`;
 
   const isOpenRouterSource =
-    model.priceSourcePublisher === "OpenRouter" ||
-    model.priceSourceUrl.includes("openrouter.ai");
+    model.priceSourcePublisher === "OpenRouter" || model.priceSourceUrl.includes("openrouter.ai");
   const pricingSourceNote = isOpenRouterSource
     ? model.priceCheckedAt
       ? `OpenRouter · ${model.priceCheckedAt}`
@@ -313,11 +312,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
             ),
             "cost-calculator": (
               <div aria-labelledby="cost-calculator-heading">
-                <WorkloadCostCalculator
-                  models={[model]}
-                  allModels={allModels}
-                  defaultExpanded
-                />
+                <WorkloadCostCalculator models={[model]} allModels={allModels} defaultExpanded />
               </div>
             ),
             "api-setup": (

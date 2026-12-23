@@ -105,7 +105,9 @@ export function verifyAdminSessionToken(
   if (!safeEqual(sig, expectedSig)) return null;
 
   try {
-    const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as Partial<AdminSession>;
+    const parsed = JSON.parse(
+      Buffer.from(encoded, "base64url").toString("utf8"),
+    ) as Partial<AdminSession>;
     if (
       typeof parsed.githubId !== "string" ||
       typeof parsed.login !== "string" ||
@@ -183,11 +185,7 @@ export function resolveRequestOrigin(request: Request): string {
         ? "https"
         : "http";
 
-  const rawHost = (
-    request.headers.get("x-forwarded-host") ??
-    request.headers.get("host") ??
-    ""
-  )
+  const rawHost = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "")
     .split(",")[0]
     ?.trim();
 

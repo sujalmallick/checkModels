@@ -497,9 +497,7 @@ describe("Batch 2 backend, JSON-LD, OG & staging review", () => {
   });
 
   it("renders accurate generic error boundary copy without blaming the database", () => {
-    const html = renderToStaticMarkup(
-      ErrorPage({ error: new Error("boom"), reset: () => {} }),
-    );
+    const html = renderToStaticMarkup(ErrorPage({ error: new Error("boom"), reset: () => {} }));
     expect(html).toContain(
       "Something went wrong while loading this page. Your request was safe, and you can try again in a moment.",
     );

@@ -6,9 +6,7 @@ interface ModelPriceHistoryChartProps {
 }
 
 export function ModelPriceHistoryChart({ history }: ModelPriceHistoryChartProps) {
-  const numericPoints = history.filter(
-    (p) => p.inputPerMtok !== null || p.outputPerMtok !== null,
-  );
+  const numericPoints = history.filter((p) => p.inputPerMtok !== null || p.outputPerMtok !== null);
 
   if (numericPoints.length < 2) {
     return (
@@ -35,7 +33,8 @@ export function ModelPriceHistoryChart({ history }: ModelPriceHistoryChartProps)
   const yMax = maxVal * 1.15;
 
   const xAt = (idx: number) =>
-    pad.left + (numericPoints.length === 1 ? innerW / 2 : (idx / (numericPoints.length - 1)) * innerW);
+    pad.left +
+    (numericPoints.length === 1 ? innerW / 2 : (idx / (numericPoints.length - 1)) * innerW);
   const yAt = (val: number) => pad.top + innerH - (val / yMax) * innerH;
 
   function buildStepPath(getter: (p: ModelPriceHistoryPoint) => number | null): string {

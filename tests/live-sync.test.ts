@@ -52,7 +52,9 @@ vi.mock("drizzle-orm/neon-serverless", async (importOriginal) => {
             from: (table: unknown) => ({
               where: () => {
                 if (table === stagingChanges) {
-                  return makeLimit(stagingReviewMocks.stagedRow ? [stagingReviewMocks.stagedRow] : []);
+                  return makeLimit(
+                    stagingReviewMocks.stagedRow ? [stagingReviewMocks.stagedRow] : [],
+                  );
                 }
                 if (table === sources) {
                   return makeLimit([{ id: 10 }]);
@@ -261,9 +263,7 @@ describe("live-sync payload validation", () => {
       ),
     ).toBe(false);
     expect(isSafeAutoPriceChange(null, { inputPerMtok: -1, outputPerMtok: 5 })).toBe(false);
-    expect(isSafeAutoPriceChange(null, { inputPerMtok: Number.NaN, outputPerMtok: 5 })).toBe(
-      false,
-    );
+    expect(isSafeAutoPriceChange(null, { inputPerMtok: Number.NaN, outputPerMtok: 5 })).toBe(false);
     expect(
       isSafeAutoPriceChange(null, { inputPerMtok: Number.POSITIVE_INFINITY, outputPerMtok: 5 }),
     ).toBe(false);
@@ -736,7 +736,11 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       // Release changelog + auto_publish_model audit_log for all 3 auto-published models
       const releases = insertedChangelog.filter((c) => c.kind === "release");
       expect(releases).toHaveLength(3);
-      expect(releases.some((r) => r.summary === "Auto-published new model DeepSeek R2 (free) (OpenRouter)")).toBe(true);
+      expect(
+        releases.some(
+          (r) => r.summary === "Auto-published new model DeepSeek R2 (free) (OpenRouter)",
+        ),
+      ).toBe(true);
 
       const autoPublishAudits = insertedAuditLog.filter((a) => a.action === "auto_publish_model");
       expect(autoPublishAudits).toHaveLength(3);
@@ -912,42 +916,43 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
 
     vi.stubGlobal(
       "fetch",
-      vi.fn(async () =>
-        new Response(
-          JSON.stringify({
-            data: [
-              {
-                id: "google/nano-banana-3",
-                name: "Google: Nano Banana 3",
-                created: 1760000400,
-                description: "  Multimodal image generation\u0007 and editing model.  ",
-                pricing: { prompt: "0.000001", completion: "0.000002" },
-              },
-              {
-                id: "openai/empty-desc-model",
-                name: "OpenAI: Empty Desc Model",
-                created: 1760000300,
-                description: longDescription,
-                pricing: { prompt: "0.000001", completion: "0.000002" },
-              },
-              {
-                id: "anthropic/curated-model",
-                name: "Anthropic: Curated Model",
-                created: 1760000200,
-                description: "OpenRouter upstream description should not overwrite curated",
-                pricing: { prompt: "0.000001", completion: "0.000002" },
-              },
-              {
-                id: "deepseek/new-model-with-desc",
-                name: "DeepSeek: New Model With Desc",
-                created: 1760000500,
-                description: " \n\tFast reasoning model from OpenRouter.\u0000 ",
-                pricing: { prompt: "0.000001", completion: "0.000002" },
-              },
-            ],
-          }),
-          { status: 200 },
-        ),
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: "google/nano-banana-3",
+                  name: "Google: Nano Banana 3",
+                  created: 1760000400,
+                  description: "  Multimodal image generation\u0007 and editing model.  ",
+                  pricing: { prompt: "0.000001", completion: "0.000002" },
+                },
+                {
+                  id: "openai/empty-desc-model",
+                  name: "OpenAI: Empty Desc Model",
+                  created: 1760000300,
+                  description: longDescription,
+                  pricing: { prompt: "0.000001", completion: "0.000002" },
+                },
+                {
+                  id: "anthropic/curated-model",
+                  name: "Anthropic: Curated Model",
+                  created: 1760000200,
+                  description: "OpenRouter upstream description should not overwrite curated",
+                  pricing: { prompt: "0.000001", completion: "0.000002" },
+                },
+                {
+                  id: "deepseek/new-model-with-desc",
+                  name: "DeepSeek: New Model With Desc",
+                  created: 1760000500,
+                  description: " \n\tFast reasoning model from OpenRouter.\u0000 ",
+                  pricing: { prompt: "0.000001", completion: "0.000002" },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
       ),
     );
 

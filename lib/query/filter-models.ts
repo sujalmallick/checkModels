@@ -90,8 +90,7 @@ export function filterAndSortModels(
     }
   }
 
-  const effectiveSort =
-    options.sort && options.sort !== "default" ? options.sort : parsed.sortBy;
+  const effectiveSort = options.sort && options.sort !== "default" ? options.sort : parsed.sortBy;
 
   if (effectiveSort === "cheapest") {
     const blended = (m: ModelItem) =>
@@ -100,9 +99,7 @@ export function filterAndSortModels(
         : Number.POSITIVE_INFINITY;
     result = [...result].sort((a, b) => blended(a) - blended(b));
   } else if (effectiveSort === "fastest" && allowAa) {
-    result = [...result].sort(
-      (a, b) => (b.speedTokensPerSec ?? -1) - (a.speedTokensPerSec ?? -1),
-    );
+    result = [...result].sort((a, b) => (b.speedTokensPerSec ?? -1) - (a.speedTokensPerSec ?? -1));
   } else if (effectiveSort === "context") {
     result = [...result].sort((a, b) => (b.contextTokens ?? -1) - (a.contextTokens ?? -1));
   }

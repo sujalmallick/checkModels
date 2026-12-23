@@ -23,8 +23,8 @@ export default function GlossaryPage() {
             AI Buzzwords, Explained Simply
           </h1>
           <p className="max-w-2xl text-base text-[var(--mute)]">
-            Short plain-English definitions and real numbers for every pricing, speed, and
-            benchmark term on checkModels.
+            Short plain-English definitions and real numbers for every pricing, speed, and benchmark
+            term on checkModels.
           </p>
           <nav aria-label="Glossary sections" className="flex flex-wrap gap-2 pt-1">
             {GLOSSARY_CATEGORIES.map((cat) => (
