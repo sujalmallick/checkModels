@@ -51,6 +51,8 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
   };
 
   const Heading = compact ? "h3" : "h2";
+  const hasMediaOutput =
+    model.modalitiesOut.includes("image") || model.modalitiesOut.includes("video");
 
   return (
     <div
@@ -117,6 +119,12 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
       >
         <code>{activeCode}</code>
       </pre>
+      {hasMediaOutput && (
+        <p className="mt-2.5 text-xs text-[var(--mute)]">
+          Note: This model returns {model.modalitiesOut.join(" + ")} output — check provider docs
+          for media output parameters.
+        </p>
+      )}
     </div>
   );
 }
