@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
@@ -474,25 +474,6 @@ async function findSourceId(db: DbClient, url: string): Promise<number | null> {
   return anySource[0]?.id ?? null;
 }
 
-async function hasPendingStagingChange(
-  db: DbClient,
-  entity: string,
-  slug: string,
-): Promise<boolean> {
-  const existing = await db
-    .select({ id: stagingChanges.id })
-    .from(stagingChanges)
-    .where(
-      and(
-        eq(stagingChanges.entity, entity),
-        eq(stagingChanges.state, "pending"),
-        sql`${stagingChanges.payload}->>'slug' = ${slug}`,
-      ),
-    )
-    .limit(1);
-  return Boolean(existing[0]);
-}
-
 export interface FetchRetryOptions {
   maxRetries?: number;
   retryDelayMs?: number;
@@ -899,22 +880,95 @@ export async function syncLiveModels(
         }
       }
 
-      const stageAaScoreIfChanged = async (params: {
+      const [
+        existingCompanies,
+        existingActivePrices,
+        existingPendingStaging,
+        existingDeprecationRows,
+      ] = await Promise.all([
+        txDb.select({ id: companies.id, slug: companies.slug }).from(companies),
+        txDb
+          .select({
+            modelId: prices.modelId,
+            inputPerMtok: prices.inputPerMtok,
+            outputPerMtok: prices.outputPerMtok,
+          })
+          .from(prices)
+          .where(isNull(prices.effectiveTo)),
+        txDb
+          .select({
+            entity: stagingChanges.entity,
+            payload: stagingChanges.payload,
+          })
+          .from(stagingChanges)
+          .where(eq(stagingChanges.state, "pending")),
+        txDb
+          .select({
+            modelId: changelog.modelId,
+            summary: changelog.summary,
+          })
+          .from(changelog)
+          .where(eq(changelog.kind, "deprecation")),
+      ]);
+
+      const companyIdBySlug = new Map(existingCompanies.map((c) => [c.slug, c.id]));
+
+      const activePriceByModelId = new Map<
+        number,
+        { inputPerMtok: string | null; outputPerMtok: string | null }
+      >();
+      for (const row of existingActivePrices) {
+        if (!activePriceByModelId.has(row.modelId)) {
+          activePriceByModelId.set(row.modelId, {
+            inputPerMtok: row.inputPerMtok,
+            outputPerMtok: row.outputPerMtok,
+          });
+        }
+      }
+
+      const pendingKeys = new Set<string>();
+      for (const row of existingPendingStaging) {
+        const payloadSlug =
+          row.payload && typeof row.payload === "object" ? row.payload.slug : undefined;
+        if (typeof payloadSlug === "string" && payloadSlug.length > 0) {
+          pendingKeys.add(`${row.entity}:${payloadSlug}`);
+        }
+      }
+
+      const deprecationSummariesByModelId = new Map<number, string[]>();
+      for (const row of existingDeprecationRows) {
+        const list = deprecationSummariesByModelId.get(row.modelId);
+        if (list) {
+          list.push(row.summary);
+        } else {
+          deprecationSummariesByModelId.set(row.modelId, [row.summary]);
+        }
+      }
+
+      const pendingStagingInserts: Array<typeof stagingChanges.$inferInsert> = [];
+      const newPriceInserts: Array<typeof prices.$inferInsert> = [];
+      const priceCloseModelIds: number[] = [];
+      const changelogInserts: Array<typeof changelog.$inferInsert> = [];
+      const auditLogInserts: Array<typeof auditLog.$inferInsert> = [];
+
+      const stageAaScoreIfChanged = (params: {
         modelId: number;
         slug: string;
         name: string;
         aaScores: AaScoreSnapshot;
         aaBySlugMatch: AaModel | undefined;
-      }): Promise<boolean> => {
+      }): boolean => {
         const existingPreferred =
           preferredAaScoresByModel.get(params.modelId) ?? new Map<string, number>();
         if (areAaScoresUnchanged(params.aaScores, existingPreferred)) {
           return false;
         }
-        if (await hasPendingStagingChange(txDb, "score", params.slug)) {
+        const pendingKey = `score:${params.slug}`;
+        if (pendingKeys.has(pendingKey)) {
           return false;
         }
-        await txDb.insert(stagingChanges).values({
+        pendingKeys.add(pendingKey);
+        pendingStagingInserts.push({
           entity: "score",
           entityId: params.modelId,
           payload: {
@@ -934,24 +988,12 @@ export async function syncLiveModels(
 
       const handledAaSlugs = new Set<string>();
       const processedSlugs = new Set<string>();
-      const companyIdBySlug = new Map<string, number>();
 
       const resolveCompanyId = async (
         companyMeta: (typeof TRACKED_COMPANIES)[string],
       ): Promise<number> => {
         const cached = companyIdBySlug.get(companyMeta.slug);
         if (cached !== undefined) return cached;
-
-        const [existingCompany] = await txDb
-          .select({ id: companies.id })
-          .from(companies)
-          .where(eq(companies.slug, companyMeta.slug))
-          .limit(1);
-
-        if (existingCompany) {
-          companyIdBySlug.set(companyMeta.slug, existingCompany.id);
-          return existingCompany.id;
-        }
 
         const [insertedCompany] = await txDb
           .insert(companies)
@@ -1076,7 +1118,7 @@ export async function syncLiveModels(
               outputPerMtok: outputPerMtok !== null ? Number(outputPerMtok) : null,
             };
             if (isSafeAutoPriceChange(null, nextPair)) {
-              await txDb.insert(prices).values({
+              newPriceInserts.push({
                 modelId: newModelId,
                 inputPerMtok,
                 outputPerMtok,
@@ -1087,8 +1129,9 @@ export async function syncLiveModels(
                 effectiveTo: null,
                 sourceId: orSourceId,
               });
-            } else if (!(await hasPendingStagingChange(txDb, "price", slug))) {
-              await txDb.insert(stagingChanges).values({
+            } else if (!pendingKeys.has(`price:${slug}`)) {
+              pendingKeys.add(`price:${slug}`);
+              pendingStagingInserts.push({
                 entity: "price",
                 entityId: newModelId,
                 payload: {
@@ -1110,14 +1153,14 @@ export async function syncLiveModels(
             }
           }
 
-          await txDb.insert(changelog).values({
+          changelogInserts.push({
             modelId: newModelId,
             kind: "release",
             summary: `Auto-published new model ${displayName} (OpenRouter)`,
             happenedAt: now,
           });
 
-          await txDb.insert(auditLog).values({
+          auditLogInserts.push({
             actorGithubId: "auto-sync",
             action: "auto_publish_model",
             targetType: "model",
@@ -1130,7 +1173,7 @@ export async function syncLiveModels(
           if (aaScores) {
             handledAaSlugs.add(slug);
             if (
-              await stageAaScoreIfChanged({
+              stageAaScoreIfChanged({
                 modelId: newModelId,
                 slug,
                 name: displayName,
@@ -1177,31 +1220,20 @@ export async function syncLiveModels(
         }
 
         if (inputPerMtok !== null || outputPerMtok !== null) {
-          const activePrice = await txDb
-            .select({
-              inputPerMtok: prices.inputPerMtok,
-              outputPerMtok: prices.outputPerMtok,
-            })
-            .from(prices)
-            .where(and(eq(prices.modelId, existingModelId), isNull(prices.effectiveTo)))
-            .limit(1);
+          const activePrice = activePriceByModelId.get(existingModelId);
 
           const changed =
-            !activePrice[0] ||
-            Number(activePrice[0].inputPerMtok ?? -1) !== Number(inputPerMtok ?? -1) ||
-            Number(activePrice[0].outputPerMtok ?? -1) !== Number(outputPerMtok ?? -1);
+            !activePrice ||
+            Number(activePrice.inputPerMtok ?? -1) !== Number(inputPerMtok ?? -1) ||
+            Number(activePrice.outputPerMtok ?? -1) !== Number(outputPerMtok ?? -1);
 
           if (changed) {
-            const currentPair = activePrice[0]
+            const currentPair = activePrice
               ? {
                   inputPerMtok:
-                    activePrice[0].inputPerMtok !== null
-                      ? Number(activePrice[0].inputPerMtok)
-                      : null,
+                    activePrice.inputPerMtok !== null ? Number(activePrice.inputPerMtok) : null,
                   outputPerMtok:
-                    activePrice[0].outputPerMtok !== null
-                      ? Number(activePrice[0].outputPerMtok)
-                      : null,
+                    activePrice.outputPerMtok !== null ? Number(activePrice.outputPerMtok) : null,
                 }
               : null;
             const nextPair = {
@@ -1210,12 +1242,9 @@ export async function syncLiveModels(
             };
 
             if (isSafeAutoPriceChange(currentPair, nextPair)) {
-              await txDb
-                .update(prices)
-                .set({ effectiveTo: now })
-                .where(and(eq(prices.modelId, existingModelId), isNull(prices.effectiveTo)));
+              priceCloseModelIds.push(existingModelId);
 
-              await txDb.insert(prices).values({
+              newPriceInserts.push({
                 modelId: existingModelId,
                 inputPerMtok,
                 outputPerMtok,
@@ -1235,14 +1264,14 @@ export async function syncLiveModels(
                   ? `: $${currentPair.inputPerMtok} / $${currentPair.outputPerMtok} → $${nextPair.inputPerMtok} / $${nextPair.outputPerMtok}`
                   : "";
 
-              await txDb.insert(changelog).values({
+              changelogInserts.push({
                 modelId: existingModelId,
                 kind: "price",
                 summary: `Auto-updated pricing for ${displayName}${deltaText} (OpenRouter)`,
                 happenedAt: now,
               });
 
-              await txDb.insert(auditLog).values({
+              auditLogInserts.push({
                 actorGithubId: "auto-sync",
                 action: "auto_approve_price",
                 targetType: "model",
@@ -1251,8 +1280,9 @@ export async function syncLiveModels(
               });
 
               autoUpdatedPrices += 1;
-            } else if (!(await hasPendingStagingChange(txDb, "price", slug))) {
-              await txDb.insert(stagingChanges).values({
+            } else if (!pendingKeys.has(`price:${slug}`)) {
+              pendingKeys.add(`price:${slug}`);
+              pendingStagingInserts.push({
                 entity: "price",
                 entityId: existingModelId,
                 payload: {
@@ -1280,22 +1310,20 @@ export async function syncLiveModels(
             ? stripControlChars(model.expiration_date).trim().slice(0, 64)
             : "";
         if (rawExpiration && existingModel?.status === "active") {
-          const existingDeprecations = await txDb
-            .select({ id: changelog.id, summary: changelog.summary })
-            .from(changelog)
-            .where(
-              and(eq(changelog.modelId, existingModelId), eq(changelog.kind, "deprecation")),
-            );
-          const alreadyLogged = existingDeprecations.some((row) =>
-            row.summary.includes(rawExpiration),
+          const existingDeprecations = deprecationSummariesByModelId.get(existingModelId) ?? [];
+          const alreadyLogged = existingDeprecations.some((summary) =>
+            summary.includes(rawExpiration),
           );
           if (!alreadyLogged) {
-            await txDb.insert(changelog).values({
+            const summary = `OpenRouter scheduled deprecation for ${displayName} on ${rawExpiration}`;
+            changelogInserts.push({
               modelId: existingModelId,
               kind: "deprecation",
-              summary: `OpenRouter scheduled deprecation for ${displayName} on ${rawExpiration}`,
+              summary,
               happenedAt: now,
             });
+            existingDeprecations.push(summary);
+            deprecationSummariesByModelId.set(existingModelId, existingDeprecations);
             recordedDeprecations += 1;
             warnings.push(`Deprecation notice recorded for ${slug} (${rawExpiration})`);
           }
@@ -1304,7 +1332,7 @@ export async function syncLiveModels(
         if (aaScores) {
           handledAaSlugs.add(slug);
           if (
-            await stageAaScoreIfChanged({
+            stageAaScoreIfChanged({
               modelId: existingModelId,
               slug,
               name: displayName,
@@ -1340,7 +1368,7 @@ export async function syncLiveModels(
           };
 
           if (
-            await stageAaScoreIfChanged({
+            stageAaScoreIfChanged({
               modelId: existing.id,
               slug: existing.slug,
               name: existing.name,
@@ -1351,6 +1379,26 @@ export async function syncLiveModels(
             stagedScores += 1;
           }
         }
+      }
+
+      // Close prior active prices BEFORE inserting new prices for those models.
+      if (priceCloseModelIds.length > 0) {
+        await txDb
+          .update(prices)
+          .set({ effectiveTo: now })
+          .where(and(inArray(prices.modelId, priceCloseModelIds), isNull(prices.effectiveTo)));
+      }
+      if (newPriceInserts.length > 0) {
+        await txDb.insert(prices).values(newPriceInserts);
+      }
+      if (changelogInserts.length > 0) {
+        await txDb.insert(changelog).values(changelogInserts);
+      }
+      if (auditLogInserts.length > 0) {
+        await txDb.insert(auditLog).values(auditLogInserts);
+      }
+      if (pendingStagingInserts.length > 0) {
+        await txDb.insert(stagingChanges).values(pendingStagingInserts);
       }
     });
   } finally {

@@ -407,7 +407,11 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
     const insertedStaging: Array<Record<string, unknown>> = [];
 
     const existingChangelogRows = [
-      { id: 1, summary: "OpenRouter scheduled deprecation for Old Model on 2027-01-15" },
+      {
+        id: 1,
+        modelId: 12,
+        summary: "OpenRouter scheduled deprecation for Old Model on 2027-01-15",
+      },
     ];
 
     const makeChain = (rows: unknown[]) => {
@@ -465,10 +469,11 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
         }),
       }),
       insert: (table: unknown) => ({
-        values: (vals: Record<string, unknown>) => {
-          if (table === prices) insertedPrices.push(vals);
-          if (table === changelog) insertedChangelog.push(vals);
-          if (table === stagingChanges) insertedStaging.push(vals);
+        values: (vals: Record<string, unknown> | Array<Record<string, unknown>>) => {
+          const rows = Array.isArray(vals) ? vals : [vals];
+          if (table === prices) insertedPrices.push(...rows);
+          if (table === changelog) insertedChangelog.push(...rows);
+          if (table === stagingChanges) insertedStaging.push(...rows);
           const ret = { returning: async () => [{ id: 99 }] };
           return Object.assign(Promise.resolve(ret), ret);
         },
@@ -598,13 +603,14 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
         }),
       }),
       insert: (table: unknown) => ({
-        values: (vals: Record<string, unknown>) => {
-          if (table === companies) insertedCompanies.push(vals);
-          if (table === models) insertedModels.push(vals);
-          if (table === prices) insertedPrices.push(vals);
-          if (table === changelog) insertedChangelog.push(vals);
-          if (table === auditLog) insertedAuditLog.push(vals);
-          if (table === stagingChanges) insertedStaging.push(vals);
+        values: (vals: Record<string, unknown> | Array<Record<string, unknown>>) => {
+          const rows = Array.isArray(vals) ? vals : [vals];
+          if (table === companies) insertedCompanies.push(...rows);
+          if (table === models) insertedModels.push(...rows);
+          if (table === prices) insertedPrices.push(...rows);
+          if (table === changelog) insertedChangelog.push(...rows);
+          if (table === auditLog) insertedAuditLog.push(...rows);
+          if (table === stagingChanges) insertedStaging.push(...rows);
 
           const id = table === models ? nextModelId++ : 50;
           const ret = { returning: async () => [{ id }] };
@@ -831,7 +837,7 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       select: () => ({
         from: (table: unknown) => {
           if (table === sources) return makeChain([{ id: 1 }]);
-          if (table === companies) return makeChain([{ id: 1 }]);
+          if (table === companies) return makeChain([{ id: 1, slug: "deepseek" }]);
           if (table === models) {
             return makeChain([
               {
@@ -868,7 +874,11 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
           }
           if (table === scores) return makeChain([]);
           if (table === prices) {
-            return makeChain([{ inputPerMtok: "1", outputPerMtok: "2" }]);
+            return makeChain([
+              { modelId: 31, inputPerMtok: "1", outputPerMtok: "2" },
+              { modelId: 32, inputPerMtok: "1", outputPerMtok: "2" },
+              { modelId: 33, inputPerMtok: "1", outputPerMtok: "2" },
+            ]);
           }
           if (table === stagingChanges) return makeChain([]);
           return makeChain([]);
@@ -884,8 +894,9 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
         }),
       }),
       insert: (table: unknown) => ({
-        values: (vals: Record<string, unknown>) => {
-          if (table === models) insertedModels.push(vals);
+        values: (vals: Record<string, unknown> | Array<Record<string, unknown>>) => {
+          const rows = Array.isArray(vals) ? vals : [vals];
+          if (table === models) insertedModels.push(...rows);
           const ret = { returning: async () => [{ id: 300 }] };
           return Object.assign(Promise.resolve(ret), ret);
         },
@@ -955,5 +966,182 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
     const updatedDescriptions = updatedModels.map((u) => u.values.description);
     expect(updatedDescriptions).toContain("Multimodal image generation and editing model.");
     expect(updatedDescriptions).toContain("x".repeat(2000));
+  });
+
+  it("preloads catalog state without N+1 selects, closes active prices before bulk insert, and deduplicates pendingKeys", async () => {
+    const prevAaKey = process.env.AA_API_KEY;
+    process.env.AA_API_KEY = "test-aa-key";
+
+    let selectCalls = 0;
+    const writeSequence: string[] = [];
+    const insertedPrices: Array<Record<string, unknown>> = [];
+    const insertedChangelog: Array<Record<string, unknown>> = [];
+    const insertedAuditLog: Array<Record<string, unknown>> = [];
+    const insertedStaging: Array<Record<string, unknown>> = [];
+
+    const makeChain = (rows: unknown[]) => {
+      const chain = {
+        where: () => chain,
+        innerJoin: () => chain,
+        orderBy: () => chain,
+        limit: async () => rows,
+        then: (resolve: (value: unknown[]) => unknown) => Promise.resolve(rows).then(resolve),
+      };
+      return chain;
+    };
+
+    const existingModelsList = Array.from({ length: 10 }, (_, idx) => ({
+      id: idx + 1,
+      slug: `model-${idx + 1}`,
+      name: `Model ${idx + 1}`,
+      apiId: `openai/model-${idx + 1}`,
+      status: "active",
+      contextTokens: 128000,
+      maxOutputTokens: 8192,
+      description: "Existing description",
+    }));
+
+    const existingActivePricesList = existingModelsList.map((m) => ({
+      modelId: m.id,
+      inputPerMtok: "2",
+      outputPerMtok: "10",
+    }));
+
+    const mockTx = {
+      select: () => {
+        selectCalls += 1;
+        return {
+          from: (table: unknown) => {
+            if (table === sources) return makeChain([{ id: 1 }]);
+            if (table === companies) return makeChain([{ id: 1, slug: "openai" }]);
+            if (table === models) return makeChain(existingModelsList);
+            if (table === scores) return makeChain([]);
+            if (table === prices) return makeChain(existingActivePricesList);
+            if (table === stagingChanges) {
+              return makeChain([
+                { entity: "price", payload: { slug: "model-2" } },
+                { entity: "score", payload: { slug: "model-3" } },
+              ]);
+            }
+            if (table === changelog) return makeChain([]);
+            return makeChain([]);
+          },
+        };
+      },
+      update: (table: unknown) => ({
+        set: () => ({
+          where: async () => {
+            if (table === prices) writeSequence.push("update:prices");
+          },
+        }),
+      }),
+      insert: (table: unknown) => ({
+        values: (vals: Record<string, unknown> | Array<Record<string, unknown>>) => {
+          const rows = Array.isArray(vals) ? vals : [vals];
+          if (table === prices) {
+            writeSequence.push("insert:prices");
+            insertedPrices.push(...rows);
+          }
+          if (table === changelog) {
+            writeSequence.push("insert:changelog");
+            insertedChangelog.push(...rows);
+          }
+          if (table === auditLog) {
+            writeSequence.push("insert:auditLog");
+            insertedAuditLog.push(...rows);
+          }
+          if (table === stagingChanges) {
+            writeSequence.push("insert:stagingChanges");
+            insertedStaging.push(...rows);
+          }
+          const ret = { returning: async () => [{ id: 999 }] };
+          return Object.assign(Promise.resolve(ret), ret);
+        },
+      }),
+    };
+
+    vi.spyOn(dbModule, "createWriteDbClient").mockReturnValue({
+      db: {
+        transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(mockTx),
+      } as unknown as ReturnType<typeof dbModule.createWriteDbClient>["db"],
+      client: { end: async () => {} },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("openrouter.ai")) {
+          return new Response(
+            JSON.stringify({
+              data: existingModelsList.map((m, idx) => ({
+                id: m.apiId,
+                name: `OpenAI: ${m.name}`,
+                created: 1760000000 + idx,
+                // model-1: safe price update (2 -> 3); model-2 & model-3: unsafe >3x jump (2 -> 20); rest unchanged
+                pricing:
+                  idx === 0
+                    ? { prompt: "0.000003", completion: "0.000010" }
+                    : idx === 1 || idx === 2
+                      ? { prompt: "0.000020", completion: "0.000010" }
+                      : { prompt: "0.000002", completion: "0.000010" },
+              })),
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            intelligence_index_version: "v3.0",
+            data: [
+              // model-3 has a preloaded pending score; model-4 does not
+              {
+                id: "aa-3",
+                name: "Model 3",
+                slug: "model-3",
+                evaluations: { artificial_analysis_intelligence_index: 70 },
+              },
+              {
+                id: "aa-4",
+                name: "Model 4",
+                slug: "model-4",
+                evaluations: { artificial_analysis_intelligence_index: 75 },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+
+    try {
+      const result = await syncLiveModels({ source: "all" });
+
+      expect(result.autoUpdatedPrices).toBe(1);
+      // model-2 already had pending price:model-2, so only model-3 price jump is staged
+      expect(result.stagedPrices).toBe(1);
+      // model-3 already had pending score:model-3, so only model-4 score is staged
+      expect(result.stagedScores).toBe(1);
+
+      // Constant number of SELECTs regardless of 10+ models (sources x3, models, scores, companies, prices, stagingChanges, changelog = 9)
+      expect(selectCalls).toBe(9);
+
+      // Closing existing active prices MUST run before inserting new prices, with one batch call each
+      expect(writeSequence).toEqual([
+        "update:prices",
+        "insert:prices",
+        "insert:changelog",
+        "insert:auditLog",
+        "insert:stagingChanges",
+      ]);
+      expect(insertedPrices).toHaveLength(1);
+      expect(insertedPrices[0]?.modelId).toBe(1);
+      expect(insertedChangelog).toHaveLength(1);
+      expect(insertedAuditLog).toHaveLength(1);
+      expect(insertedStaging).toHaveLength(2);
+    } finally {
+      if (prevAaKey === undefined) delete process.env.AA_API_KEY;
+      else process.env.AA_API_KEY = prevAaKey;
+    }
   });
 });
