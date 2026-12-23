@@ -105,14 +105,6 @@ export function ListView({
               &larr; Back to Orbit
             </button>
           ) : null}
-          {lastUpdatedLabel && (
-            <span
-              data-testid="list-last-updated"
-              className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 font-mono text-xs text-[var(--mute)]"
-            >
-              {lastUpdatedLabel}
-            </span>
-          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
@@ -227,19 +219,31 @@ export function ListView({
           >
             Sort
           </label>
-          <select
-            id="list-sort-select"
-            aria-label="Sort models"
-            value={sortMode}
-            onChange={(e) => setSortMode(e.target.value as ListSortMode)}
-            className="min-h-[44px] rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
-          >
-            <option value="default">Default</option>
-            <option value="cheapest">Cheapest</option>
-            <option value="fastest">Fastest</option>
-            <option value="context">Largest context</option>
-            <option value="newest">Newest</option>
-          </select>
+          <div className="relative inline-flex items-center">
+            <select
+              id="list-sort-select"
+              aria-label="Sort models"
+              value={sortMode}
+              onChange={(e) => setSortMode(e.target.value as ListSortMode)}
+              className="h-9 min-h-[36px] touch-target-44 cursor-pointer appearance-none rounded-full border border-[var(--line)] bg-[var(--surface)] pl-4 pr-9 text-center text-xs font-medium leading-none text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+            >
+              <option value="default">Default</option>
+              <option value="cheapest">Cheapest</option>
+              <option value="fastest">Fastest</option>
+              <option value="context">Largest context</option>
+              <option value="newest">Newest</option>
+            </select>
+            <svg
+              aria-hidden="true"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.75"
+              className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-[var(--mute)]"
+            >
+              <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -247,7 +251,7 @@ export function ListView({
             type="button"
             disabled={visibleModels.length === 0}
             onClick={handleExportCsv}
-            className="touch-target-44 inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="touch-target-44 inline-flex h-9 min-h-[36px] items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium leading-none text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Export CSV
           </button>
@@ -255,7 +259,7 @@ export function ListView({
             type="button"
             disabled={visibleModels.length === 0}
             onClick={handleExportJson}
-            className="touch-target-44 inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
+            className="touch-target-44 inline-flex h-9 min-h-[36px] items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium leading-none text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Export JSON
           </button>
@@ -321,6 +325,14 @@ export function ListView({
             </li>
           </ul>
         </aside>
+      )}
+
+      {lastUpdatedLabel && (
+        <div className="mt-8 flex items-center justify-between border-t border-[var(--line)] pt-4 text-xs text-[var(--mute)]">
+          <span data-testid="list-last-updated" className="font-mono">
+            {lastUpdatedLabel}
+          </span>
+        </div>
       )}
     </div>
   );

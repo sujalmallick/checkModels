@@ -58,7 +58,7 @@ export function CompanyTabs({ companies, activeSlug, onSelect }: CompanyTabsProp
               tabIndex={selected ? 0 : -1}
               onClick={() => onSelect(tab.slug)}
               onKeyDown={(e) => handleKeyDown(e, index)}
-              className={`touch-target-44 inline-flex min-h-[44px] shrink-0 items-center gap-2 border-b-2 px-3 py-2 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+              className={`touch-target-44 inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 border-b-2 px-3 py-2 text-sm leading-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
                 selected
                   ? "border-[var(--ink)] font-semibold text-[var(--ink)]"
                   : "border-transparent text-[var(--mute)] hover:text-[var(--ink)]"

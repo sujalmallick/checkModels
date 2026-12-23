@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { contrastRatio, getCompanyPalette } from "@/lib/brand";
 import type { ModelItem } from "@/lib/data/types";
 import { computeGridSlotLayout, computeOrbitLayout } from "@/lib/orbit-layout";
@@ -117,6 +118,7 @@ export function OrbitView({
   shuffleSignal = 0,
   onLayoutModeChange,
 }: OrbitViewProps) {
+  const router = useRouter();
   const stageRef = useRef<HTMLDivElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -180,7 +182,25 @@ export function OrbitView({
   const physicsRef = useRef<Map<string, CardPhysics>>(new Map());
   const suppressClickRef = useRef(false);
   const suppressClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const clickTimerRef = useRef<number | null>(null);
   const throwCountRef = useRef(0);
+
+  const clearClickTimer = () => {
+    if (clickTimerRef.current !== null) {
+      window.clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+  };
+
+  const scheduleSelectModel = (slug: string) => {
+    clearClickTimer();
+    clickTimerRef.current = window.setTimeout(() => {
+      clickTimerRef.current = null;
+      onSelectModel(slug);
+    }, 180);
+  };
+
+  useEffect(() => () => clearClickTimer(), []);
   const phaseRef = useRef(0);
   const phaseVRef = useRef(0);
   const pointerRef = useRef({ mx: 0.5, my: 0.5, px: -9999, py: -9999 });
@@ -667,7 +687,7 @@ export function OrbitView({
               }
             }
           }
-          onSelectModel(d.slug);
+          scheduleSelectModel(d.slug);
           return;
         }
         const st = physicsRef.current.get(d.slug);
@@ -811,16 +831,31 @@ export function OrbitView({
               moved: false,
             };
           }}
-          onClick={() => {
+          onClick={(e) => {
             if (suppressClickRef.current) {
               suppressClickRef.current = false;
               return;
             }
-            onSelectModel(model.slug);
+            if (e.detail === 0) {
+              clearClickTimer();
+              onSelectModel(model.slug);
+              return;
+            }
+            if (e.detail >= 2) {
+              clearClickTimer();
+              return;
+            }
+            scheduleSelectModel(model.slug);
+          }}
+          onDoubleClick={(e) => {
+            clearClickTimer();
+            e.stopPropagation();
+            router.push(`/m/${model.slug}`);
           }}
           onKeyDown={(e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
+              clearClickTimer();
               suppressNextClick();
               onSelectModel(model.slug);
             }

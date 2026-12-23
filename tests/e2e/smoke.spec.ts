@@ -73,6 +73,17 @@ test.describe("checkModels E2E Smoke Suite", () => {
     await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
 
+    const lastUpdated = page.getByTestId("list-last-updated");
+    await expect(lastUpdated).toBeVisible();
+    const backBtnBox = await page.getByRole("button", { name: /Back to Orbit/i }).boundingBox();
+    const lastRowBox = await page.locator("article").last().boundingBox();
+    const lastUpdatedBox = await lastUpdated.boundingBox();
+    expect(backBtnBox).not.toBeNull();
+    expect(lastRowBox).not.toBeNull();
+    expect(lastUpdatedBox).not.toBeNull();
+    expect(lastUpdatedBox!.y).toBeGreaterThan(lastRowBox!.y + lastRowBox!.height - 1);
+    expect(lastUpdatedBox!.y).toBeGreaterThan(backBtnBox!.y + backBtnBox!.height);
+
     const firstCompareCheckbox = page.getByRole("checkbox", { name: /^Compare /i }).first();
     await firstCompareCheckbox.check();
 
@@ -105,6 +116,25 @@ test.describe("checkModels E2E Smoke Suite", () => {
     expect(errors).toEqual([]);
   });
 
+  test("double-clicking a model row in ListView navigates to /m/<slug>", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const errors = trackRuntimeErrors(page);
+
+    const response = await page.goto("/?view=list&company=all");
+    expect(response?.status()).toBe(200);
+
+    const firstRow = page.locator("article").first();
+    await expect(firstRow).toBeVisible();
+    const detailsHref = await firstRow.getByRole("link", { name: /Details/i }).getAttribute("href");
+    expect(detailsHref).toMatch(/^\/m\/[a-z0-9-]+$/);
+
+    await firstRow.locator("button").first().dblclick();
+    await expect(page).toHaveURL(new RegExp(`${detailsHref}$`));
+    await expect(page.locator("h1").first()).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
   test("/compare, /use/coding-agents, /glossary, and /m/claude-opus-5-5 load cleanly with benchmarks, calculator, and API snippets", async ({
     page,
   }) => {
@@ -127,9 +157,14 @@ test.describe("checkModels E2E Smoke Suite", () => {
       page.locator("section[aria-labelledby='benchmarks-heading'] table").first(),
     ).toBeVisible();
 
-    // Workload Cost Calculator
+    // Workload Cost Calculator (collapsed by default behind toggle button)
     const calculatorSection = page.locator("section[aria-labelledby='cost-calculator-heading']");
     await expect(calculatorSection).toBeVisible();
+    const calcToggle = calculatorSection.getByRole("button", { name: /Calculate cost|Expand/i });
+    await expect(calcToggle).toBeVisible();
+    await expect(calcToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(calculatorSection.getByRole("button", { name: "Chat / Assistant" })).toHaveCount(0);
+    await calcToggle.click();
     await expect(calculatorSection.getByRole("button", { name: "Chat / Assistant" })).toBeVisible();
 
     // API Snippets

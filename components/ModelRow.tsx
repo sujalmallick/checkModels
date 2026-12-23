@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ModelItem } from "@/lib/data/types";
 import { formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -28,7 +29,49 @@ export function ModelRow({
   onSelect,
   onToggleCompare,
 }: ModelRowProps) {
+  const router = useRouter();
   const [copied, setCopied] = useState(false);
+  const clickTimerRef = useRef<number | null>(null);
+
+  const clearClickTimer = () => {
+    if (clickTimerRef.current !== null) {
+      window.clearTimeout(clickTimerRef.current);
+      clickTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => () => clearClickTimer(), []);
+
+  const handleNameClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    clearClickTimer();
+    if (e.detail === 0) {
+      onSelect(model.slug);
+      return;
+    }
+    if (e.detail >= 2) {
+      return;
+    }
+    clickTimerRef.current = window.setTimeout(() => {
+      clickTimerRef.current = null;
+      onSelect(model.slug);
+    }, 180);
+  };
+
+  const handleNameDoubleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    clearClickTimer();
+    e.stopPropagation();
+    router.push(`/m/${model.slug}`);
+  };
+
+  const handleRowDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest("input, label, a, button")) {
+      return;
+    }
+    clearClickTimer();
+    e.stopPropagation();
+    router.push(`/m/${model.slug}`);
+  };
 
   const handleCopyApiId = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -39,7 +82,10 @@ export function ModelRow({
   };
 
   return (
-    <article className="border-b border-[var(--line)] px-2 py-4 transition-colors hover:bg-[var(--surface)]/50 sm:px-3">
+    <article
+      onDoubleClick={handleRowDoubleClick}
+      className="border-b border-[var(--line)] px-2 py-4 transition-colors hover:bg-[var(--surface)]/50 sm:px-3"
+    >
       <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1.45fr)_130px_185px_162px] md:items-center md:gap-4">
         {/* Model name + API ID */}
         <div className="min-w-0">
@@ -47,7 +93,9 @@ export function ModelRow({
             <CompanyLogo slug={model.companySlug} size={16} />
             <button
               type="button"
-              onClick={() => onSelect(model.slug)}
+              onClick={handleNameClick}
+              onDoubleClick={handleNameDoubleClick}
+              title="Click for quick preview · Double-click for full page"
               className="font-display truncate text-left text-base font-semibold tracking-tight hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
             >
               {model.name}
