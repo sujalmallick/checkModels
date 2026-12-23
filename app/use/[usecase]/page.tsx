@@ -11,6 +11,8 @@ import { PriceCell } from "@/components/PriceCell";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { UseCasePickerHelper } from "@/components/UseCasePickerHelper";
 
+export const revalidate = 300;
+
 interface UseCasePageProps {
   params: Promise<{ usecase: string }>;
 }

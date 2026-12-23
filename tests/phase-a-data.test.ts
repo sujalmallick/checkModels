@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildPublicModelsPayload } from "@/lib/api/models-payload";
+import { LAST_UPDATED_LABEL } from "@/lib/data/models";
+import { getLastUpdatedLabel, resolvePriceCheckedAt } from "@/lib/data/repository";
 import { normalizeSeedDataset } from "@/scripts/seed";
 
 describe("Part A: Seed completeness & truthful public JSON", () => {
@@ -118,5 +120,343 @@ describe("Part A: Seed completeness & truthful public JSON", () => {
 
     expect(payload.models[0]?.scores).toHaveLength(1);
     expect(payload.models[0]?.scores[0]?.benchmarkSlug).toBe("swe-bench-verified");
+  });
+
+  it("derives dynamic updatedLabel from explicit label or newest priceCheckedAt across baseModels", () => {
+    const baseModel = {
+      slug: "claude-sonnet-4",
+      companySlug: "anthropic" as const,
+      companyName: "Anthropic",
+      name: "Claude Sonnet 4",
+      family: "Claude",
+      apiId: "claude-sonnet-4-20250514",
+      tier: "General",
+      status: "active",
+      modalitiesIn: ["text"],
+      modalitiesOut: ["text"],
+      contextTokens: 200_000,
+      maxOutputTokens: 64_000,
+      openWeights: false,
+      license: null,
+      parameterCountB: null,
+      releasedAt: "2025-05-22",
+      bestFor: "Coding",
+      description: "Coding",
+      inputPerMtok: 3,
+      outputPerMtok: 15,
+      cachedInputPerMtok: null,
+      intelligenceIndex: null,
+      intelligenceIndexName: null,
+      intelligenceIndexDate: null,
+      priceSourceUrl: "https://www.anthropic.com",
+      priceCheckedAt: "2026-12-20",
+      providerDocsUrl: "https://www.anthropic.com",
+      cardBg: "#f2e6dc",
+      cardSpine: "#d97757",
+      cardInk: "#141414",
+      baseTiltDeg: 0,
+      scores: [],
+    };
+    const company = {
+      slug: "anthropic" as const,
+      name: "Anthropic",
+      website: "https://www.anthropic.com",
+      blurb: "Claude",
+      guide: "",
+      accentColor: "#d97757",
+      surfaceBg: "#f2e6dc",
+      surfaceInk: "#141414",
+      sortOrder: 1,
+    };
+
+    const explicitPayload = buildPublicModelsPayload({
+      companies: [company],
+      models: [baseModel],
+      updatedLabel: "Updated 2026-12-23",
+    });
+    expect(explicitPayload.updatedLabel).toBe("Updated 2026-12-23");
+
+    const derivedFromBasePayload = buildPublicModelsPayload({
+      companies: [company],
+      models: [
+        baseModel,
+        {
+          ...baseModel,
+          slug: "gpt-4-1",
+          companySlug: "openai",
+          companyName: "OpenAI",
+          priceCheckedAt: "2026-12-22",
+        },
+      ],
+      company: "anthropic",
+    });
+    expect(derivedFromBasePayload.count).toBe(1);
+    expect(derivedFromBasePayload.updatedLabel).toBe("Updated 2026-12-22");
+
+    const fallbackPayload = buildPublicModelsPayload({
+      companies: [company],
+      models: [{ ...baseModel, priceCheckedAt: null }],
+    });
+    expect(fallbackPayload.updatedLabel).toBe(LAST_UPDATED_LABEL);
+  });
+
+  it("resolves priceCheckedAt for OpenRouter and verified prices while keeping unverified seed prices null", () => {
+    const effectiveFrom = new Date("2026-12-22T10:30:00Z");
+
+    expect(
+      resolvePriceCheckedAt(
+        {
+          effectiveFrom,
+          notes: "verified: openrouter-sync",
+          sourceUrl: "https://www.anthropic.com",
+          sourcePublisher: "Anthropic",
+        },
+        { priceCheckedAt: null },
+      ),
+    ).toBe("2026-12-22");
+
+    expect(
+      resolvePriceCheckedAt(
+        {
+          effectiveFrom,
+          notes: null,
+          sourceUrl: "https://openrouter.ai/api/v1/models",
+          sourcePublisher: "OpenRouter",
+        },
+        { priceCheckedAt: null },
+      ),
+    ).toBe("2026-12-22");
+
+    expect(
+      resolvePriceCheckedAt(
+        {
+          effectiveFrom,
+          notes: null,
+          sourceUrl: "https://www.anthropic.com",
+          sourcePublisher: "Anthropic",
+        },
+        undefined,
+      ),
+    ).toBe("2026-12-22");
+
+    expect(
+      resolvePriceCheckedAt(
+        {
+          effectiveFrom,
+          notes: null,
+          sourceUrl: "https://www.anthropic.com",
+          sourcePublisher: "Anthropic",
+        },
+        { priceCheckedAt: null },
+      ),
+    ).toBeNull();
+  });
+
+  it("filters preferred scores ordered by newest measuredAt and caches getLastUpdatedLabel", async () => {
+    const prevUrl = process.env.DATABASE_URL;
+    expect(await getLastUpdatedLabel()).toBe("Static catalog");
+
+    vi.resetModules();
+    const freshDbModule = await import("@/lib/db");
+    const freshRepoModule = await import("@/lib/data/repository");
+
+    process.env.DATABASE_URL = "postgresql://user:pass@localhost:5432/testdb";
+    const scoreWhereCalls: unknown[] = [];
+    const scoreOrderByCalls: unknown[] = [];
+
+    const mockDb = {
+      select: vi.fn((fields?: Record<string, unknown>) => {
+        // 1. fetchLastUpdatedLabelFromDb price query
+        if (fields && "effectiveFrom" in fields && !("modelId" in fields)) {
+          return {
+            from: () => ({
+              where: () => ({
+                orderBy: () => ({
+                  limit: async () => [{ effectiveFrom: new Date("2026-12-23T00:00:00Z") }],
+                }),
+              }),
+            }),
+          };
+        }
+        // 2. activePrices query
+        if (fields && "inputPerMtok" in fields) {
+          return {
+            from: () => ({
+              innerJoin: () => ({
+                where: async () => [
+                  {
+                    modelId: 1,
+                    inputPerMtok: "3",
+                    outputPerMtok: "15",
+                    cachedInputPerMtok: null,
+                    effectiveFrom: new Date("2026-12-20T00:00:00Z"),
+                    notes: null,
+                    sourceUrl: "https://www.anthropic.com",
+                    sourcePublisher: "Anthropic",
+                  },
+                  {
+                    modelId: 2,
+                    inputPerMtok: "2",
+                    outputPerMtok: "8",
+                    cachedInputPerMtok: null,
+                    effectiveFrom: new Date("2026-12-23T00:00:00Z"),
+                    notes: "verified: openrouter-sync",
+                    sourceUrl: "https://openrouter.ai/models",
+                    sourcePublisher: "OpenRouter",
+                  },
+                ],
+              }),
+            }),
+          };
+        }
+        // 3. scores query
+        if (fields && "benchmarkSlug" in fields) {
+          return {
+            from: () => ({
+              innerJoin: () => ({
+                innerJoin: () => ({
+                  where: (cond: unknown) => {
+                    scoreWhereCalls.push(cond);
+                    return {
+                      orderBy: async (...args: unknown[]) => {
+                        scoreOrderByCalls.push(args);
+                        return [
+                          {
+                            modelId: 2,
+                            benchmarkSlug: "aa-intelligence-index",
+                            benchmarkName: "Artificial Analysis Intelligence Index",
+                            publisher: "Artificial Analysis",
+                            kind: "independent",
+                            valueText: "72",
+                            valueNum: "72",
+                            unit: "pts",
+                            measuredAt: new Date("2026-12-23T00:00:00Z"),
+                            sourceUrl: "https://artificialanalysis.ai/",
+                            description: "",
+                          },
+                          {
+                            modelId: 2,
+                            benchmarkSlug: "aa-intelligence-index",
+                            benchmarkName: "Artificial Analysis Intelligence Index",
+                            publisher: "Artificial Analysis",
+                            kind: "independent",
+                            valueText: "68",
+                            valueNum: "68",
+                            unit: "pts",
+                            measuredAt: new Date("2026-12-01T00:00:00Z"),
+                            sourceUrl: "https://artificialanalysis.ai/",
+                            description: "",
+                          },
+                        ];
+                      },
+                    };
+                  },
+                }),
+              }),
+            }),
+          };
+        }
+        // 4. models or companies query
+        return {
+          from: (table: unknown) => {
+            const isCompanies =
+              table && typeof table === "object" && "sortOrder" in table;
+            if (isCompanies) {
+              return Promise.resolve([
+                {
+                  id: 1,
+                  slug: "anthropic",
+                  name: "Anthropic",
+                  website: "https://www.anthropic.com",
+                  blurb: "Claude",
+                  sortOrder: 1,
+                },
+                {
+                  id: 2,
+                  slug: "openai",
+                  name: "OpenAI",
+                  website: "https://openai.com",
+                  blurb: "GPT",
+                  sortOrder: 2,
+                },
+              ]);
+            }
+            return {
+              orderBy: async () => [
+                {
+                  id: 1,
+                  companyId: 1,
+                  slug: "claude-sonnet-4",
+                  name: "Claude Sonnet 4",
+                  family: "Claude",
+                  apiId: "claude-sonnet-4-20250514",
+                  tier: "General",
+                  modalitiesIn: ["text"],
+                  modalitiesOut: ["text"],
+                  contextTokens: 200_000,
+                  maxOutputTokens: 64_000,
+                  openWeights: false,
+                  license: null,
+                  releasedAt: new Date("2025-05-22T00:00:00Z"),
+                  status: "active",
+                  bestFor: "Coding",
+                  description: "Coding",
+                },
+                {
+                  id: 2,
+                  companyId: 2,
+                  slug: "gpt-4-1",
+                  name: "GPT-4.1",
+                  family: "GPT",
+                  apiId: "gpt-4.1",
+                  tier: "General",
+                  modalitiesIn: ["text"],
+                  modalitiesOut: ["text"],
+                  contextTokens: 1_000_000,
+                  maxOutputTokens: 32_768,
+                  openWeights: false,
+                  license: null,
+                  releasedAt: new Date("2025-04-14T00:00:00Z"),
+                  status: "active",
+                  bestFor: "Coding",
+                  description: "Coding",
+                },
+              ],
+            };
+          },
+        };
+      }),
+    };
+
+    const spy = vi.spyOn(freshDbModule, "createDbClient").mockReturnValue({
+      db: mockDb as unknown as import("@/lib/db").DbClient,
+      client: { end: async () => {} } as unknown as ReturnType<
+        typeof freshDbModule.createDbClient
+      >["client"],
+    });
+
+    try {
+      const label = await freshRepoModule.getLastUpdatedLabel();
+      expect(label).toBe("Updated 2026-12-23");
+
+      const loadedModels = await freshRepoModule.getModels();
+      const unverifiedSeed = loadedModels.find((m) => m.slug === "claude-sonnet-4");
+      const verifiedOpenRouter = loadedModels.find((m) => m.slug === "gpt-4-1");
+
+      expect(unverifiedSeed?.priceCheckedAt).toBeNull();
+      expect(verifiedOpenRouter?.priceCheckedAt).toBe("2026-12-23");
+      expect(verifiedOpenRouter?.intelligenceIndex).toBe(72);
+      expect(verifiedOpenRouter?.intelligenceIndexDate).toBe("2026-12-23");
+      expect(scoreWhereCalls).toHaveLength(1);
+      expect(scoreOrderByCalls[0]).toHaveLength(2);
+    } finally {
+      spy.mockRestore();
+      if (prevUrl === undefined) {
+        delete process.env.DATABASE_URL;
+      } else {
+        process.env.DATABASE_URL = prevUrl;
+      }
+      vi.resetModules();
+    }
   });
 });

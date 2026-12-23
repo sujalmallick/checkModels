@@ -2,6 +2,8 @@ import type { MetadataRoute } from "next";
 import { getCompanies, getModels } from "@/lib/data/repository";
 import { SITE_URL, USE_CASE_PAGES } from "@/lib/seo";
 
+export const revalidate = 300;
+
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();
   const [companies, models] = await Promise.all([getCompanies(), getModels()]);

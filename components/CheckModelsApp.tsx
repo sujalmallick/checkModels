@@ -64,6 +64,7 @@ export function CheckModelsApp({
   companies,
   models,
   presets,
+  lastUpdatedLabel,
   githubStars = null,
 }: CheckModelsAppProps) {
   const didInitFromUrlRef = useRef(false);
@@ -335,6 +336,7 @@ export function CheckModelsApp({
             nerdStats={nerdStats}
             compareSlugs={compareSlugs}
             presets={presets}
+            lastUpdatedLabel={lastUpdatedLabel}
             onSelectCompany={setActiveCompany}
             onSelectPreset={(q) => setSearchQuery(q)}
             onToggleNerd={() => setNerdStats((prev) => !prev)}

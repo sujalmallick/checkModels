@@ -8,6 +8,8 @@ import { CompanyLogo } from "@/components/CompanyLogo";
 import { PriceCell } from "@/components/PriceCell";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
+export const revalidate = 300;
+
 interface CompanyPageProps {
   params: Promise<{ company: string }>;
 }

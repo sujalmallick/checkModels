@@ -16,9 +16,20 @@ export function buildPublicModelsPayload(filters?: {
   sort?: "default" | "cheapest" | "context";
   models?: ModelItem[];
   companies?: CompanyItem[];
+  updatedLabel?: string;
 }) {
   const baseModels = filters?.models ?? MODELS;
   const companyList = filters?.companies ?? COMPANIES;
+  const newestCheckedAt = baseModels.reduce<string | null>((latest, model) => {
+    if (!model.priceCheckedAt) return latest;
+    return !latest || model.priceCheckedAt > latest ? model.priceCheckedAt : latest;
+  }, null);
+  const resolvedUpdatedLabel =
+    filters?.updatedLabel && filters.updatedLabel !== "Database active"
+      ? filters.updatedLabel
+      : newestCheckedAt
+        ? `Updated ${newestCheckedAt}`
+        : (filters?.updatedLabel ?? LAST_UPDATED_LABEL);
   const hasAnyFilter =
     Boolean(filters?.company) ||
     Boolean(filters?.openWeightsOnly) ||
@@ -46,7 +57,7 @@ export function buildPublicModelsPayload(filters?: {
 
   return {
     version: "v1",
-    updatedLabel: LAST_UPDATED_LABEL,
+    updatedLabel: resolvedUpdatedLabel,
     count: filtered.length,
     companies: companyList.map((c) => ({
       slug: c.slug,

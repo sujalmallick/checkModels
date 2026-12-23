@@ -26,6 +26,30 @@ export class DatabaseUnavailableError extends Error {
   }
 }
 
+export interface ActivePriceMeta {
+  effectiveFrom: Date;
+  notes: string | null;
+  sourceUrl: string | null;
+  sourcePublisher: string | null;
+}
+
+export function resolvePriceCheckedAt(
+  price: ActivePriceMeta | undefined,
+  modelMeta: Pick<ModelItem, "priceCheckedAt"> | undefined,
+): string | null {
+  if (
+    price &&
+    (price.notes?.includes("verified:") ||
+      price.sourceUrl?.includes("openrouter.ai") ||
+      price.sourcePublisher === "OpenRouter" ||
+      !modelMeta ||
+      modelMeta.priceCheckedAt !== null)
+  ) {
+    return price.effectiveFrom.toISOString().slice(0, 10);
+  }
+  return modelMeta?.priceCheckedAt ?? null;
+}
+
 function hasDatabaseConfigured(): boolean {
   const url = process.env.DATABASE_URL;
   return Boolean(url && !url.includes("replace-with"));
@@ -123,7 +147,9 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
       })
       .from(scores)
       .innerJoin(benchmarks, eq(scores.benchmarkId, benchmarks.id))
-      .innerJoin(sources, eq(scores.sourceId, sources.id));
+      .innerJoin(sources, eq(scores.sourceId, sources.id))
+      .where(eq(scores.isPreferred, true))
+      .orderBy(desc(scores.measuredAt), desc(scores.id));
 
     const scoresByModelId = new Map<number, ModelItem["scores"]>();
     for (const s of scoreRows) {
@@ -186,10 +212,7 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         ttftSeconds: aaTtftScore?.valueNum ?? null,
         priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "https://checkmodels.dev",
         priceSourcePublisher: price?.sourcePublisher ?? null,
-        priceCheckedAt:
-          price && !(modelMeta && modelMeta.priceCheckedAt === null && !price.notes?.includes("verified:"))
-            ? price.effectiveFrom.toISOString().slice(0, 10)
-            : (modelMeta?.priceCheckedAt ?? null),
+        priceCheckedAt: resolvePriceCheckedAt(price, modelMeta),
         providerDocsUrl: modelMeta?.providerDocsUrl ?? comp?.website ?? "https://checkmodels.dev",
         cardBg: palette.cardBg,
         cardSpine: palette.cardSpine,
@@ -212,7 +235,7 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
   }
 }
 
-export async function getLastUpdatedLabel(): Promise<string> {
+async function fetchLastUpdatedLabelFromDb(): Promise<string> {
   if (!hasDatabaseConfigured()) {
     return "Static catalog";
   }
@@ -233,6 +256,17 @@ export async function getLastUpdatedLabel(): Promise<string> {
   } finally {
     await client.end();
   }
+}
+
+export async function getLastUpdatedLabel(): Promise<string> {
+  if (!hasDatabaseConfigured()) {
+    return "Static catalog";
+  }
+  return withPublicCache(
+    fetchLastUpdatedLabelFromDb,
+    ["public-last-updated-v1"],
+    [MODELS_PUBLIC_TAG],
+  );
 }
 
 async function withPublicCache<T>(

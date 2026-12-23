@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { GET as getV1Models } from "@/app/api/v1/models/route";
 import { GET as getStaticModelsJson } from "@/app/data/models.json/route";
 import { PUBLIC_CACHE_CONTROL } from "@/lib/api/models-payload";
+import { LAST_UPDATED_LABEL } from "@/lib/data/models";
 import { resetMemoryRateLimiterForTests } from "@/lib/rate-limit";
 
 describe("Phase 4 public JSON API & caching", () => {
@@ -22,10 +23,12 @@ describe("Phase 4 public JSON API & caching", () => {
 
     const json = (await res1.json()) as {
       version: string;
+      updatedLabel: string;
       count: number;
       models: Array<{ slug: string; pricing: { inputPerMtok: number | null } }>;
     };
     expect(json.version).toBe("v1");
+    expect(json.updatedLabel).toBe(LAST_UPDATED_LABEL);
     expect(json.count).toBe(16);
 
     const req2 = new Request("http://localhost:3000/api/v1/models", {

@@ -6,6 +6,8 @@ import { buildBreadcrumbJsonLd } from "@/lib/seo";
 import { ComparePageClient } from "@/components/ComparePageClient";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
+export const revalidate = 300;
+
 export const metadata: Metadata = {
   title: "Compare AI Models Side by Side | checkModels",
   description:

@@ -5,6 +5,8 @@ import { BENCHMARK_GUIDE, buildBreadcrumbJsonLd } from "@/lib/seo";
 import { BenchmarkLeaderboardBars } from "@/components/BenchmarkBars";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
+export const revalidate = 300;
+
 export const metadata: Metadata = {
   title: "Benchmarks Explained | checkModels",
   description:

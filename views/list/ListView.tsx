@@ -17,6 +17,7 @@ interface ListViewProps {
   nerdStats: boolean;
   compareSlugs: string[];
   presets: UsePickerPreset[];
+  lastUpdatedLabel?: string;
   onSelectCompany: (slug: CompanySlug) => void;
   onSelectPreset: (query: string) => void;
   onToggleNerd: () => void;
@@ -34,6 +35,7 @@ export function ListView({
   nerdStats,
   compareSlugs,
   presets,
+  lastUpdatedLabel,
   onSelectCompany,
   onSelectPreset,
   onToggleNerd,
@@ -52,17 +54,25 @@ export function ListView({
     <div className="mx-auto w-full max-w-5xl px-3 pb-24 pt-5 sm:px-6 sm:pt-6">
       <h1 className="sr-only">AI Model List</h1>
       <div className="flex flex-wrap items-center justify-between gap-2 pb-4">
-        {onBackToOrbit ? (
-          <button
-            type="button"
-            onClick={onBackToOrbit}
-            className="touch-target-44 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
-          >
-            &larr; Back to Orbit
-          </button>
-        ) : (
-          <span />
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {onBackToOrbit ? (
+            <button
+              type="button"
+              onClick={onBackToOrbit}
+              className="touch-target-44 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+            >
+              &larr; Back to Orbit
+            </button>
+          ) : null}
+          {lastUpdatedLabel && (
+            <span
+              data-testid="list-last-updated"
+              className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 font-mono text-xs text-[var(--mute)]"
+            >
+              {lastUpdatedLabel}
+            </span>
+          )}
+        </div>
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/use/coding-agents"

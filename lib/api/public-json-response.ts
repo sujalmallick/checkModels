@@ -5,7 +5,7 @@ import {
   buildPublicModelsPayload,
   computeEtag,
 } from "@/lib/api/models-payload";
-import { getCompanies, getModels } from "@/lib/data/repository";
+import { getCompanies, getLastUpdatedLabel, getModels } from "@/lib/data/repository";
 import { getClientIp, getPublicApiRateLimiter } from "@/lib/rate-limit";
 import { trackSecuritySpike } from "@/lib/logging";
 
@@ -81,8 +81,13 @@ export async function handlePublicModelsRequest(
 
   let models;
   let companies;
+  let dbUpdatedLabel: string;
   try {
-    [models, companies] = await Promise.all([getModels(), getCompanies()]);
+    [models, companies, dbUpdatedLabel] = await Promise.all([
+      getModels(),
+      getCompanies(),
+      getLastUpdatedLabel(),
+    ]);
   } catch {
     return apiError(
       503,
@@ -109,6 +114,7 @@ export async function handlePublicModelsRequest(
     sort: parsedQuery?.sort ?? "default",
     models,
     companies,
+    updatedLabel: dbUpdatedLabel === "Static catalog" ? undefined : dbUpdatedLabel,
   });
   const body = JSON.stringify(payload);
   if (Buffer.byteLength(body, "utf8") > MAX_PUBLIC_JSON_BYTES) {
