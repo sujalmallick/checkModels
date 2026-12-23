@@ -65,20 +65,18 @@ export default function GlossaryPage() {
                     <div
                       key={item.id}
                       id={item.id}
-                      className="flex flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5"
+                      className="flex flex-col rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5"
                     >
-                      <div>
-                        <dt className="font-display text-base font-semibold text-[var(--ink)]">
-                          {item.term}
-                        </dt>
-                        <dd className="mt-1 text-sm font-medium text-[var(--ink)]/90">
-                          {item.short}
-                        </dd>
-                        <dd className="mt-1.5 text-xs leading-relaxed text-[var(--mute)]">
-                          {item.detail}
-                        </dd>
-                      </div>
-                      <dd className="mt-3.5 border-t border-dashed border-[var(--line)] pt-2.5 text-xs text-[var(--ink)]/90">
+                      <dt className="font-display text-base font-semibold text-[var(--ink)]">
+                        {item.term}
+                      </dt>
+                      <dd className="mt-1 text-sm font-medium text-[var(--ink)]/90">
+                        {item.short}
+                      </dd>
+                      <dd className="mt-1.5 pb-3.5 text-xs leading-relaxed text-[var(--mute)]">
+                        {item.detail}
+                      </dd>
+                      <dd className="mt-auto border-t border-dashed border-[var(--line)] pt-2.5 text-xs text-[var(--ink)]/90">
                         <span className="font-medium text-[var(--mute)]">Example: </span>
                         {item.example}
                       </dd>

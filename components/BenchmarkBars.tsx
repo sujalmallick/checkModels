@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
+import { expandBenchmarkScores } from "@/lib/benchmarks/format";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 
 interface ModelBenchmarkGraphProps {
@@ -32,6 +33,10 @@ export function ModelBenchmarkGraph({ model, allModels }: ModelBenchmarkGraphPro
     allBlended.length > 0 ? (allBlended[Math.floor(allBlended.length / 2)] ?? null) : null;
 
   const numericScores = model.scores.filter((s) => s.valueNum !== null);
+  const parsedBarScores =
+    numericScores.length === 0
+      ? expandBenchmarkScores(model.scores).filter((s) => s.barPct !== null && s.isPercentage)
+      : [];
   const sameCompanyPeers = allModels
     .filter((m) => m.companySlug === model.companySlug && m.intelligenceIndex !== null)
     .sort((a, b) => (b.intelligenceIndex ?? 0) - (a.intelligenceIndex ?? 0))
@@ -135,43 +140,84 @@ export function ModelBenchmarkGraph({ model, allModels }: ModelBenchmarkGraphPro
           </div>
         </div>
       ) : (
-        sameCompanyPeers.length > 0 && (
-          <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-display text-sm font-semibold text-[var(--ink)]">
-                Top Scored {model.companyName} Alternatives
-              </h3>
-              <span className="text-[11px] text-[var(--mute)]">AA Intelligence Index (v3.0)</span>
-            </div>
-            <div className="space-y-2.5">
-              {sameCompanyPeers.map((peer) => {
-                const idx = peer.intelligenceIndex ?? 0;
-                return (
-                  <div key={peer.slug} className="space-y-1">
-                    <div className="flex items-baseline justify-between text-xs">
-                      <Link
-                        href={`/m/${peer.slug}`}
-                        className="font-medium text-[var(--ink)] underline-offset-2 hover:underline"
-                      >
-                        {peer.name}
-                      </Link>
-                      <span className="font-mono text-[var(--mute)]">
-                        {idx} ·{" "}
-                        {formatPrice(computeBlendedPrice(peer.inputPerMtok, peer.outputPerMtok))}/1M
-                      </span>
+        <>
+          {parsedBarScores.length > 0 && (
+            <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-display text-sm font-semibold text-[var(--ink)]">
+                  Capability Scores
+                </h3>
+                <span className="text-[11px] text-[var(--mute)]">0–100% scale</span>
+              </div>
+
+              <div className="space-y-3.5">
+                {parsedBarScores.map((score) => {
+                  const pct = Math.min(100, Math.max(2, score.barPct ?? 0));
+                  return (
+                    <div key={score.key} className="space-y-1">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                        <span className="font-medium text-[var(--ink)]">{score.name}</span>
+                        <span className="font-mono text-[var(--ink)]">
+                          {score.scoreLabel}
+                          {score.detailNote && (
+                            <span className="ml-2 font-sans text-[11px] text-[var(--mute)]">
+                              ({score.detailNote})
+                            </span>
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--paper)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--ink)] transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--paper)]">
-                      <div
-                        className="h-full rounded-full bg-[var(--ink)]/80"
-                        style={{ width: `${Math.min(100, Math.max(4, idx))}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )
+          )}
+
+          {sameCompanyPeers.length > 0 && (
+            <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-display text-sm font-semibold text-[var(--ink)]">
+                  Top Scored {model.companyName} Alternatives
+                </h3>
+                <span className="text-[11px] text-[var(--mute)]">AA Intelligence Index (v3.0)</span>
+              </div>
+              <div className="space-y-2.5">
+                {sameCompanyPeers.map((peer) => {
+                  const idx = peer.intelligenceIndex ?? 0;
+                  return (
+                    <div key={peer.slug} className="space-y-1">
+                      <div className="flex items-baseline justify-between text-xs">
+                        <Link
+                          href={`/m/${peer.slug}`}
+                          className="font-medium text-[var(--ink)] underline-offset-2 hover:underline"
+                        >
+                          {peer.name}
+                        </Link>
+                        <span className="font-mono text-[var(--mute)]">
+                          {idx} ·{" "}
+                          {formatPrice(computeBlendedPrice(peer.inputPerMtok, peer.outputPerMtok))}/1M
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--paper)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--ink)]/80"
+                          style={{ width: `${Math.min(100, Math.max(4, idx))}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

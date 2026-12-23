@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ModelItem } from "@/lib/data/types";
+import { expandBenchmarkScores } from "@/lib/benchmarks/format";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { TermHint } from "@/components/TermHint";
@@ -123,6 +124,14 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
             );
           })}
         </div>
+        {!query.trim() && models.length > 24 && (
+          <p className="text-xs text-[var(--mute)]">
+            Showing 24 of {models.length} models — search to filter all
+          </p>
+        )}
+        {query.trim() && filteredModels.length === 0 && (
+          <p className="text-xs text-[var(--mute)]">No models match &ldquo;{query.trim()}&rdquo;.</p>
+        )}
       </section>
 
       {/* Comparison table */}
@@ -146,13 +155,23 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                 </th>
                 {selectedModels.map((m) => (
                   <th key={m.slug} className="min-w-[180px] py-3 pr-4">
-                    <Link
-                      href={`/m/${m.slug}`}
-                      className="inline-flex items-center gap-2 font-display text-base font-semibold hover:underline"
-                    >
-                      <CompanyLogo slug={m.companySlug} size={16} />
-                      <span>{m.name}</span>
-                    </Link>
+                    <div className="flex items-center justify-between gap-2">
+                      <Link
+                        href={`/m/${m.slug}`}
+                        className="font-display inline-flex items-center gap-2 text-base font-semibold hover:underline"
+                      >
+                        <CompanyLogo slug={m.companySlug} size={16} />
+                        <span>{m.name}</span>
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => toggleSlug(m.slug)}
+                        aria-label={`Remove ${m.name} from comparison`}
+                        className="touch-target-44 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--line)] text-xs text-[var(--mute)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                      >
+                        &times;
+                      </button>
+                    </div>
                   </th>
                 ))}
               </tr>
@@ -283,6 +302,60 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                     {m.bestFor}
                   </td>
                 ))}
+              </tr>
+              <tr>
+                <td className="py-3 pr-4 align-top text-xs text-[var(--mute)]">
+                  Benchmarks
+                  <TermHint termId="benchmark" />
+                </td>
+                {selectedModels.map((m) => {
+                  const expanded = expandBenchmarkScores(m.scores);
+                  // Deduplicate AA Index if both aa-intelligence-index and seed-reported-notes exist
+                  const hasParsedAa = expanded.some(
+                    (b) =>
+                      b.benchmarkSlug === "seed-reported-notes" &&
+                      /^artificial analysis(?:\s+intelligence)?\s+index$/i.test(b.name),
+                  );
+                  const highlights = expanded.filter(
+                    (b) => !(hasParsedAa && b.benchmarkSlug === "aa-intelligence-index"),
+                  );
+
+                  return (
+                    <td key={m.slug} className="py-3 pr-4 align-top">
+                      {highlights.length > 0 ? (
+                        <ul className="space-y-1.5 text-xs">
+                          {highlights.map((b) => (
+                            <li key={b.key} className="space-y-0.5">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <span className="text-[var(--mute)]">{b.name}</span>
+                                <span className="font-mono font-medium tabular-nums text-[var(--ink)]">
+                                  {b.scoreLabel}
+                                </span>
+                              </div>
+                              {b.barPct !== null && (
+                                <div
+                                  aria-hidden="true"
+                                  className="h-1 w-full overflow-hidden rounded-full bg-[var(--paper)]"
+                                >
+                                  <div
+                                    className="h-full rounded-full bg-[var(--ink)]/75"
+                                    style={{ width: `${Math.min(100, Math.max(2, b.barPct))}%` }}
+                                  />
+                                </div>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : m.intelligenceIndex !== null && m.intelligenceIndex !== undefined ? (
+                        <span className="font-mono text-xs text-[var(--ink)]">
+                          AA Index: {m.intelligenceIndex}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-[var(--mute)]">No benchmark data</span>
+                      )}
+                    </td>
+                  );
+                })}
               </tr>
             </tbody>
           </table>
