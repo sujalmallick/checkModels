@@ -1,20 +1,34 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getModels } from "@/lib/data/repository";
-import { BENCHMARK_GUIDE } from "@/lib/seo";
+import { BENCHMARK_GUIDE, buildBreadcrumbJsonLd } from "@/lib/seo";
+import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { BenchmarkLeaderboardBars } from "@/components/BenchmarkBars";
 import { SubpageHeader } from "@/components/SubpageHeader";
+
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: "Benchmarks Explained | checkModels",
   description:
     "Plain-English guide to AI model benchmarks, who runs them, and how lab-reported scores differ from independent evaluations.",
+  alternates: {
+    canonical: "/benchmarks",
+  },
 };
 
 export default async function BenchmarksPage() {
   const models = await getModels();
+  const breadcrumbLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: "Benchmarks", path: "/benchmarks" },
+  ]);
   return (
     <div className="min-h-screen">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(breadcrumbLd) }}
+      />
       <SubpageHeader />
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
         <header className="space-y-3 border-b border-[var(--line)] pb-8">

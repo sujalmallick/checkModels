@@ -1,14 +1,4 @@
-export type CompanySlug =
-  | "openai"
-  | "anthropic"
-  | "google"
-  | "deepseek"
-  | "meta"
-  | "mistral"
-  | "xai"
-  | "cohere"
-  | "qwen"
-  | "perplexity";
+export type CompanySlug = string;
 
 export interface CompanyItem {
   slug: CompanySlug;
@@ -59,14 +49,34 @@ export interface ModelItem {
   intelligenceIndex: number | null;
   intelligenceIndexName: string | null;
   intelligenceIndexDate: string | null;
+  intelligenceIndexVersion?: string | null;
+  intelligenceIndexVariant?: string | null;
+  speedTokensPerSec?: number | null;
+  ttftSeconds?: number | null;
   priceSourceUrl: string;
-  priceCheckedAt: string;
+  priceSourcePublisher?: string | null;
+  priceCheckedAt: string | null;
+  priceVerifiedBy?: string | null;
+  priceVerifiedAt?: string | null;
   providerDocsUrl: string;
+  status?: string | null;
   cardBg: string;
   cardSpine: string;
   cardInk: string;
   baseTiltDeg: number;
   scores: BenchmarkScoreItem[];
+}
+
+export interface ModelPriceHistoryPoint {
+  id: number;
+  effectiveFrom: string;
+  effectiveTo: string | null;
+  inputPerMtok: number | null;
+  outputPerMtok: number | null;
+  cachedInputPerMtok: number | null;
+  blendedPerMtok: number | null;
+  sourceUrl: string;
+  sourcePublisher: string | null;
 }
 
 export interface UsePickerPreset {

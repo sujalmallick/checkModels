@@ -26,7 +26,15 @@ export interface LensConfig {
   isLogX: boolean;
   getX: (p: ChartPoint) => number | null;
   formatTickX: (v: number) => string;
+  yLabel: string | null;
+  yUnit: string | null;
+  isLogY: boolean;
+  getY: (p: ChartPoint) => number | null;
+  formatTickY: (v: number) => string;
 }
+
+const formatPriceTick = (v: number) =>
+  v < 1 ? `$${v.toFixed(2).replace(/0$/, "")}` : `$${v}`;
 
 export const LENS_CONFIGS: Record<ExploreLens, LensConfig> = {
   value: {
@@ -36,7 +44,12 @@ export const LENS_CONFIGS: Record<ExploreLens, LensConfig> = {
     xUnit: "USD / 1M tokens · log",
     isLogX: true,
     getX: (p) => p.blendedPerMtok,
-    formatTickX: (v) => (v < 1 ? `$${v.toFixed(2).replace(/0$/, "")}` : `$${v}`),
+    formatTickX: formatPriceTick,
+    yLabel: null,
+    yUnit: null,
+    isLogY: false,
+    getY: (p) => p.intelligenceIndex,
+    formatTickY: (v) => `${v}`,
   },
   speed: {
     id: "speed",
@@ -46,6 +59,11 @@ export const LENS_CONFIGS: Record<ExploreLens, LensConfig> = {
     isLogX: false,
     getX: (p) => p.speedTokensPerSec,
     formatTickX: (v) => `${Math.round(v)}`,
+    yLabel: null,
+    yUnit: null,
+    isLogY: false,
+    getY: (p) => p.intelligenceIndex,
+    formatTickY: (v) => `${v}`,
   },
   memory: {
     id: "memory",
@@ -58,6 +76,11 @@ export const LENS_CONFIGS: Record<ExploreLens, LensConfig> = {
       v >= 1_000_000
         ? `${(v / 1_000_000).toFixed(v % 1_000_000 === 0 ? 0 : 1)}M`
         : `${Math.round(v / 1_000)}K`,
+    yLabel: "Blended Price",
+    yUnit: "USD / 1M tokens · log",
+    isLogY: true,
+    getY: (p) => p.blendedPerMtok,
+    formatTickY: formatPriceTick,
   },
   benchmark_cost: {
     id: "benchmark_cost",
@@ -67,6 +90,11 @@ export const LENS_CONFIGS: Record<ExploreLens, LensConfig> = {
     isLogX: true,
     getX: (p) => p.benchmarkCostUsd,
     formatTickX: (v) => `$${v < 10 ? v.toFixed(1).replace(/\.0$/, "") : Math.round(v)}`,
+    yLabel: null,
+    yUnit: null,
+    isLogY: false,
+    getY: (p) => p.intelligenceIndex,
+    formatTickY: (v) => `${v}`,
   },
 };
 
@@ -86,6 +114,19 @@ export function getPlottablePoints(
   const config = LENS_CONFIGS[lens];
   const noScore: ChartPoint[] = [];
   const scored: ChartPoint[] = [];
+
+  if (lens === "memory") {
+    const plotted: ChartPoint[] = [];
+    for (const p of points) {
+      const xVal = config.getX(p);
+      const yVal = config.getY(p);
+      if (xVal === null || xVal <= 0 || yVal === null || yVal <= 0) {
+        continue;
+      }
+      plotted.push(p);
+    }
+    return { plotted, noScore: [], activeVersion: null };
+  }
 
   for (const p of points) {
     if (p.intelligenceIndex === null) {
@@ -153,7 +194,9 @@ export function createChartScales(
   const innerH = Math.max(100, height - pad.top - pad.bottom);
 
   const xValues = points.map((p) => config.getX(p)).filter((v): v is number => v !== null && v > 0);
-  const yValues = points.map((p) => p.intelligenceIndex).filter((v): v is number => v !== null);
+  const yValues = points
+    .map((p) => config.getY(p))
+    .filter((v): v is number => v !== null && (!config.isLogY || v > 0));
 
   const minX = xValues.length > 0 ? Math.min(...xValues) : 0.1;
   const maxX = xValues.length > 0 ? Math.max(...xValues) : 40;
@@ -196,13 +239,29 @@ export function createChartScales(
     xTicks = xScale.ticks(6);
   }
 
-  const yDomainMin = Math.max(0, Math.floor((minY - 5) / 5) * 5);
-  const yDomainMax = Math.ceil((maxY + 4) / 5) * 5;
-  const yScale = scaleLinear()
-    .domain([yDomainMin, yDomainMax])
-    .nice()
-    .range([pad.top + innerH, pad.top]);
-  const yTicks = yScale.ticks(6);
+  let yScale: ScaleContinuousNumeric<number, number>;
+  let yTicks: number[];
+
+  if (config.isLogY) {
+    const domainMin = Math.max(0.01, (yValues.length > 0 ? minY : 0.1) * 0.72);
+    const domainMax = (yValues.length > 0 ? maxY : 40) * 1.35;
+    yScale = scaleLog()
+      .domain([domainMin, domainMax])
+      .range([pad.top + innerH, pad.top]);
+    const priceTicks = [0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50];
+    yTicks = priceTicks.filter((t) => t >= domainMin * 0.85 && t <= domainMax * 1.1);
+    if (yTicks.length < 2) {
+      yTicks = yScale.ticks(5);
+    }
+  } else {
+    const yDomainMin = Math.max(0, Math.floor((minY - 5) / 5) * 5);
+    const yDomainMax = Math.ceil((maxY + 4) / 5) * 5;
+    yScale = scaleLinear()
+      .domain([yDomainMin, yDomainMax])
+      .nice()
+      .range([pad.top + innerH, pad.top]);
+    yTicks = yScale.ticks(6);
+  }
 
   return { xScale, yScale, xTicks, yTicks };
 }

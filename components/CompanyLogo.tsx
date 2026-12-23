@@ -42,21 +42,41 @@ export function CompanyLogo({ slug, size = 20, className = "" }: CompanyLogoProp
       );
 
     case "google": {
-      const gradId = `${uid}-gg`;
+      const clipId = `${uid}-gclip`;
+      const redId = `${uid}-gred`;
+      const yellowId = `${uid}-gyellow`;
+      const greenId = `${uid}-ggreen`;
+      const blueId = `${uid}-gblue`;
       return (
-        <svg {...common} viewBox="0 0 24 24" fill="none">
+        <svg {...common} viewBox="0 0 65 65" fill="none">
           <defs>
-            <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#1C69FF" />
-              <stop offset="45%" stopColor="#6E82FF" />
-              <stop offset="75%" stopColor="#9B72CB" />
-              <stop offset="100%" stopColor="#D96570" />
-            </linearGradient>
+            <clipPath id={clipId}>
+              <path d="M32.447 0c.68 0 1.273.465 1.439 1.125a38.904 38.904 0 001.999 5.905c2.152 5 5.105 9.376 8.854 13.125 3.751 3.75 8.126 6.703 13.125 8.855a38.98 38.98 0 005.906 1.999c.66.166 1.124.758 1.124 1.438 0 .68-.464 1.273-1.125 1.439a38.902 38.902 0 00-5.905 1.999c-5 2.152-9.375 5.105-13.125 8.854-3.749 3.751-6.702 8.126-8.854 13.125a38.973 38.973 0 00-2 5.906 1.485 1.485 0 01-1.438 1.124c-.68 0-1.272-.464-1.438-1.125a38.913 38.913 0 00-2-5.905c-2.151-5-5.103-9.375-8.854-13.125-3.75-3.749-8.125-6.702-13.125-8.854a38.973 38.973 0 00-5.905-2A1.485 1.485 0 010 32.448c0-.68.465-1.272 1.125-1.438a38.903 38.903 0 005.905-2c5-2.151 9.376-5.104 13.125-8.854 3.75-3.749 6.703-8.125 8.855-13.125a38.972 38.972 0 001.999-5.905A1.485 1.485 0 0132.447 0z" />
+            </clipPath>
+            <radialGradient id={blueId} cx="75%" cy="50%" r="65%">
+              <stop offset="0%" stopColor="#5CA2FF" />
+              <stop offset="100%" stopColor="#3186FF" />
+            </radialGradient>
+            <radialGradient id={redId} cx="42%" cy="10%" r="55%">
+              <stop offset="0%" stopColor="#FC413D" />
+              <stop offset="100%" stopColor="#FC413D" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id={yellowId} cx="10%" cy="46%" r="54%">
+              <stop offset="0%" stopColor="#FFE432" />
+              <stop offset="45%" stopColor="#FBBC04" />
+              <stop offset="100%" stopColor="#FBBC04" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id={greenId} cx="38%" cy="88%" r="56%">
+              <stop offset="0%" stopColor="#00B95C" />
+              <stop offset="100%" stopColor="#00B95C" stopOpacity="0" />
+            </radialGradient>
           </defs>
-          <path
-            fill={`url(#${gradId})`}
-            d="M12 0C12 6.62742 17.3726 12 24 12C17.3726 12 12 17.3726 12 24C12 17.3726 6.62742 12 0 12C6.62742 12 12 6.62742 12 0Z"
-          />
+          <g clipPath={`url(#${clipId})`}>
+            <rect width="65" height="65" fill={`url(#${blueId})`} />
+            <rect width="65" height="65" fill={`url(#${redId})`} />
+            <rect width="65" height="65" fill={`url(#${yellowId})`} />
+            <rect width="65" height="65" fill={`url(#${greenId})`} />
+          </g>
         </svg>
       );
     }
@@ -173,6 +193,7 @@ export function CompanyLogo({ slug, size = 20, className = "" }: CompanyLogoProp
         </svg>
       );
 
+    case "alibaba-qwen":
     case "qwen":
       return (
         <svg {...common} viewBox="0 0 24 24" fill="currentColor" fillRule="evenodd">
@@ -184,6 +205,97 @@ export function CompanyLogo({ slug, size = 20, className = "" }: CompanyLogoProp
       return (
         <svg {...common} viewBox="0 0 24 24" fill="#1FB8CD">
           <path d="M22.3977 7.0896h-2.3106V.0676l-7.5094 6.3542V.1577h-1.1554v6.1966L4.4904 0v7.0896H1.6023v10.3976h2.8882V24l6.932-6.3591v6.2005h1.1554v-6.0469l6.9318 6.1807v-6.4879h2.8882V7.0896zm-3.4657-4.531v4.531h-5.355l5.355-4.531zm-13.2862.0676 4.8691 4.4634H5.6458V2.6262zM2.7576 16.332V8.245h7.8476l-6.1149 6.1147v1.9723H2.7576zm2.8882 5.0404v-3.8852h.0001v-2.6488l5.7763-5.7764v7.0111l-5.7764 5.2993zm12.7086.0248-5.7766-5.1509V9.0618l5.7766 5.7766v6.5588zm2.8882-5.0652h-1.733v-1.9723L13.3948 8.245h7.8478v8.087z" />
+        </svg>
+      );
+
+    case "microsoft":
+      return (
+        <svg {...common} viewBox="0 0 24 24">
+          <rect x="2" y="2" width="9.2" height="9.2" fill="#F25022" />
+          <rect x="12.8" y="2" width="9.2" height="9.2" fill="#7FBA00" />
+          <rect x="2" y="12.8" width="9.2" height="9.2" fill="#00A4EF" />
+          <rect x="12.8" y="12.8" width="9.2" height="9.2" fill="#FFB900" />
+        </svg>
+      );
+
+    case "moonshot":
+      return (
+        <svg {...common} viewBox="0 0 32 33" fill="none">
+          <path
+            d="M28.8186 6.53439C26.7444 3.70476 23.7481 1.53777 20.1255 0.555313C16.5029 -0.427149 12.837 -0.0676099 9.64385 1.33292L28.8186 6.53439ZM2.80611 7.02702C4.22375 4.93598 6.09629 3.23513 8.24272 2.0311L22.3683 5.86339C21.4413 6.40479 20.4483 7.33778 19.6796 8.36344L31.294 11.5143C31.6236 12.6173 31.8383 13.7607 31.9285 14.9278L2.80611 7.02702ZM31.4282 20.3773C31.2644 20.9975 31.0669 21.5995 30.8384 22.1813L0.168318 13.861C0.257781 13.2409 0.384406 12.6201 0.548192 11.9999C0.933572 10.543 1.50338 9.18634 2.22597 7.94886L17.2345 12.0208C16.6337 12.8904 16.0866 13.8353 15.6049 14.8463L31.6917 19.2109C31.6181 19.6004 31.53 19.9892 31.4275 20.3787L31.4282 20.3773ZM0.928067 21.6162C0.184146 19.5071 -0.133105 17.2258 0.0513273 14.9076L14.2058 18.7476C14.1039 19.0737 14.0083 19.4039 13.9195 19.7391C13.7392 20.4212 13.5919 21.102 13.4777 21.7779L28.7621 25.9244C28.0506 26.8811 27.2399 27.7479 26.3501 28.513L0.928067 21.6162ZM11.8508 31.8213C7.02602 30.512 3.31123 27.1034 1.4091 22.8258L12.9272 25.9509C12.9086 27.0386 12.9753 28.0984 13.1219 29.115L21.4909 31.3851C18.5035 32.4972 15.1596 32.7187 11.8508 31.8213Z"
+            fill="currentColor"
+          />
+        </svg>
+      );
+
+    case "z-ai":
+      return (
+        <svg {...common} viewBox="0 0 30 30" fill="none">
+          <path
+            d="M24.51 28.51H5.49c-2.21 0-4-1.79-4-4V5.49c0-2.21 1.79-4 4-4h19.03c2.21 0 4 1.79 4 4v19.03c-.01 2.2-1.8 3.99-4.01 3.99z"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            fill="currentColor"
+            fillOpacity="0.12"
+          />
+          <path
+            fill="currentColor"
+            d="M15.47 7.1l-1.3 1.85c-.2.29-.54.47-.9.47h-7.1V7.09c-.01.01 9.3.01 9.3.01z"
+          />
+          <polygon fill="currentColor" points="24.3,7.1 13.14,22.91 5.7,22.91 16.86,7.1" />
+          <path
+            fill="currentColor"
+            d="M14.53 22.91l1.31-1.86c.2-.29.54-.47.9-.47h7.09v2.33h-9.3z"
+          />
+        </svg>
+      );
+
+    case "minimax":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M2.5 14.5C3.5 8 5.2 6.5 6.5 12s2.8 6 4 0 2.7-6 4 0 2.7 5.5 4 0c.6-2.5 1.5-3.5 3-1.5"
+          />
+        </svg>
+      );
+
+    case "amazon":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none">
+          <path
+            d="M3 16.5c4.8 3.2 12.2 3.2 17.2-.2"
+            stroke="#FF9900"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+          />
+          <path
+            d="M17.5 15.2l3.1.9-1.1 3"
+            stroke="#FF9900"
+            strokeWidth="2.1"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <text
+            x="12"
+            y="12.5"
+            textAnchor="middle"
+            fill="currentColor"
+            fontSize="11"
+            fontWeight="700"
+            fontFamily="sans-serif"
+          >
+            a
+          </text>
+        </svg>
+      );
+
+    default:
+      return (
+        <svg {...common} viewBox="0 0 24 24">
+          <rect x="2" y="2" width="20" height="20" rx="6" fill="currentColor" fillOpacity="0.14" />
+          <circle cx="12" cy="12" r="4" fill="currentColor" />
         </svg>
       );
   }

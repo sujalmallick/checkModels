@@ -3,6 +3,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { select } from "d3-selection";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
+import { getCompanyPalette } from "@/lib/brand";
 import type { ChartPoint } from "@/lib/data/explore-fixture";
 import type { CompanySlug } from "@/lib/data/types";
 import {
@@ -26,11 +27,21 @@ export const COMPANY_COLORS: Record<CompanySlug, string> = {
   deepseek: "#4D6BFE",
   meta: "#0082FB",
   mistral: "#FA500F",
-  xai: "#1F2228",
+  xai: "#9B978E",
   cohere: "#39594D",
   qwen: "#6950EF",
+  "alibaba-qwen": "#7B61FF",
   perplexity: "#1FB8CD",
+  moonshot: "#38BDF8",
+  "z-ai": "#EC4899",
+  minimax: "#F59E0B",
+  microsoft: "#00A4EF",
+  amazon: "#FF9900",
 };
+
+function getCompanyDotColor(slug: string): string {
+  return COMPANY_COLORS[slug] ?? getCompanyPalette(slug).accent;
+}
 
 type MarkerShape = "circle" | "square" | "diamond" | "triangle";
 
@@ -239,7 +250,7 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
                 textAnchor="end"
                 className="fill-[var(--mute)] font-mono text-[10px]"
               >
-                {tick}
+                {config.formatTickY(tick)}
               </text>
             </g>
           );
@@ -264,9 +275,11 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
         textAnchor="middle"
         className="fill-[var(--mute)] text-[10px] sm:text-[11px]"
       >
-        {width < 460
-          ? `Intelligence Index ${activeVersion ?? ""} · ${measuredDate}`
-          : `${indexName} ${activeVersion ?? ""} · ${measuredDate}`}
+        {config.yLabel
+          ? `${config.yLabel} (${config.yUnit})`
+          : width < 460
+            ? `Intelligence Index ${activeVersion ?? ""} · ${measuredDate}`
+            : `${indexName} ${activeVersion ?? ""} · ${measuredDate}`}
       </text>
 
       {/* Clipped data layer */}
@@ -288,7 +301,7 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
           const isSearchMatch = searchHighlightSlugs.has(item.point.slug);
           const dimmed =
             fadeNonFrontier && showFrontier && lens === "value" && !isFrontier && !isPinned;
-          const color = COMPANY_COLORS[item.point.companySlug] ?? "#141414";
+          const color = getCompanyDotColor(item.point.companySlug);
           const shape = COMPANY_SHAPES[item.point.companySlug] ?? "circle";
           const radius = isPinned ? 7.5 : isFrontier ? 6.5 : 5.5;
 
@@ -384,6 +397,7 @@ export function ExploreChartSvg({
   const [isTouchHint, setIsTouchHint] = useState(false);
   const tappedSlugRef = useRef<string | null>(null);
   const activeSlugRef = useRef<string | null>(null);
+  const lastPointerTypeRef = useRef<string>("mouse");
 
   // Responsive sizing via ResizeObserver
   useEffect(() => {
@@ -418,7 +432,7 @@ export function ExploreChartSvg({
     const result: PlottedPoint[] = [];
     for (const p of points) {
       const xVal = config.getX(p);
-      const yVal = p.intelligenceIndex;
+      const yVal = config.getY(p);
       if (xVal === null || yVal === null) continue;
       result.push({
         point: p,
@@ -447,12 +461,20 @@ export function ExploreChartSvg({
       .join(" ");
   }, [lens, frontier, xScaleTransformed, yScaleTransformed]);
 
-  // Attach d3-zoom
+  // Attach d3-zoom (allow vertical page scroll on single-finger touch; pinch requires 2 fingers)
   useEffect(() => {
     const svgEl = svgRef.current;
     if (!svgEl) return;
     const behavior = zoom<SVGSVGElement, unknown>()
       .scaleExtent([0.85, 8])
+      .filter((event: Event) => {
+        if (event.type.startsWith("touch")) {
+          const te = event as TouchEvent;
+          return Boolean(te.touches && te.touches.length >= 2);
+        }
+        const me = event as MouseEvent;
+        return (!me.ctrlKey || event.type === "wheel") && !me.button;
+      })
       .on("zoom", (event) => {
         setZoomTransform(event.transform);
       });
@@ -524,20 +546,43 @@ export function ExploreChartSvg({
     setActivePoint(null);
   }, [positionCardAndRing]);
 
+  const isCoarsePointer = useCallback(() => {
+    if (lastPointerTypeRef.current === "touch") return true;
+    return (
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(pointer: coarse)").matches
+    );
+  }, []);
+
+  const activatePoint = useCallback(
+    (match: PlottedPoint) => {
+      if (isCoarsePointer()) {
+        if (tappedSlugRef.current === match.point.slug) {
+          onTogglePin(match.point.slug);
+          tappedSlugRef.current = null;
+        } else {
+          tappedSlugRef.current = match.point.slug;
+          setIsTouchHint(true);
+          activeSlugRef.current = match.point.slug;
+          setActivePoint(match.point);
+          positionCardAndRing(match.sx, match.sy, true);
+        }
+        return;
+      }
+
+      onTogglePin(match.point.slug);
+    },
+    [isCoarsePointer, onTogglePin, positionCardAndRing],
+  );
+
   const handleDotTouchTap = useCallback(
     (slug: string) => {
-      if (isTouchHint || tappedSlugRef.current === slug) {
-        if (tappedSlugRef.current === slug) {
-          onTogglePin(slug);
-          tappedSlugRef.current = null;
-          return;
-        }
-      }
       const match = transformedPoints.find((p) => p.point.slug === slug);
       if (!match) return;
-      onTogglePin(slug);
+      activatePoint(match);
     },
-    [isTouchHint, onTogglePin, transformedPoints],
+    [activatePoint, transformedPoints],
   );
 
   const handleSvgClick = useCallback(
@@ -546,31 +591,20 @@ export function ExploreChartSvg({
       const px = e.clientX - rect.left;
       const py = e.clientY - rect.top;
       const nearest = findNearestPoint(delaunay, transformedPoints, px, py, 24);
-      if (!nearest) return;
-
-      // Mobile / coarse pointer: tap once to peek, tap again to pin
-      const coarse =
-        typeof window !== "undefined" &&
-        window.matchMedia &&
-        window.matchMedia("(pointer: coarse)").matches;
-
-      if (coarse) {
-        if (tappedSlugRef.current === nearest.point.slug) {
-          onTogglePin(nearest.point.slug);
+      if (!nearest) {
+        if (isCoarsePointer()) {
           tappedSlugRef.current = null;
-        } else {
-          tappedSlugRef.current = nearest.point.slug;
-          setIsTouchHint(true);
-          activeSlugRef.current = nearest.point.slug;
-          setActivePoint(nearest.point);
-          positionCardAndRing(nearest.sx, nearest.sy, true);
+          setIsTouchHint(false);
+          activeSlugRef.current = null;
+          setActivePoint(null);
+          positionCardAndRing(0, 0, false);
         }
         return;
       }
 
-      onTogglePin(nearest.point.slug);
+      activatePoint(nearest);
     },
-    [delaunay, transformedPoints, onTogglePin, positionCardAndRing],
+    [activatePoint, delaunay, isCoarsePointer, positionCardAndRing, transformedPoints],
   );
 
   const handleZoomBy = (factor: number) => {
@@ -635,12 +669,12 @@ export function ExploreChartSvg({
       className="relative select-none rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
     >
       {/* Zoom controls */}
-      <div className="absolute right-4 top-4 z-10 flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--paper)]/90 p-1 text-xs backdrop-blur-sm">
+      <div className="absolute right-4 top-4 z-10 flex items-center gap-4 rounded-lg border border-[var(--line)] bg-[var(--paper)]/90 p-1 text-xs backdrop-blur-sm">
         <button
           type="button"
           aria-label="Zoom in"
           onClick={() => handleZoomBy(1.35)}
-          className="h-7 w-7 rounded hover:bg-[var(--surface)]"
+          className="touch-target-44 h-7 w-7 rounded hover:bg-[var(--surface)]"
         >
           +
         </button>
@@ -648,7 +682,7 @@ export function ExploreChartSvg({
           type="button"
           aria-label="Zoom out"
           onClick={() => handleZoomBy(0.75)}
-          className="h-7 w-7 rounded hover:bg-[var(--surface)]"
+          className="touch-target-44 h-7 w-7 rounded hover:bg-[var(--surface)]"
         >
           &minus;
         </button>
@@ -656,7 +690,7 @@ export function ExploreChartSvg({
           type="button"
           aria-label="Reset zoom"
           onClick={handleResetZoom}
-          className="rounded px-2 py-1 text-[11px] text-[var(--mute)] hover:text-[var(--ink)]"
+          className="touch-target-44 rounded px-2 py-1 text-[11px] text-[var(--mute)] hover:text-[var(--ink)]"
         >
           Reset
         </button>
@@ -667,12 +701,15 @@ export function ExploreChartSvg({
         width={width}
         height={CHART_HEIGHT}
         viewBox={`0 0 ${width} ${CHART_HEIGHT}`}
+        onPointerDown={(e) => {
+          lastPointerTypeRef.current = e.pointerType;
+        }}
         onPointerMove={handlePointerMove}
         onPointerLeave={handlePointerLeave}
         onClick={handleSvgClick}
         onDoubleClick={handleResetZoom}
         data-testid="explore-chart-svg"
-        className="block w-full cursor-crosshair touch-none"
+        className="block w-full cursor-crosshair touch-pan-y"
       >
         <StaticPlotLayer
           width={width}

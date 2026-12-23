@@ -477,6 +477,30 @@
           "benchmarks": []
         }
       ]
+    },
+    {
+      "slug": "amazon",
+      "name": "Amazon",
+      "sortOrder": 12,
+      "blurb": "Amazon Frontier Model Research open-weights and Bedrock models.",
+      "guide": [
+        "Agentic software engineering and multi-step enterprise workflows: Amazon Ergo 1.0 (1.1T total / 55B active MoE, 1M context).",
+        "Available as open weights (self-host / SageMaker) and managed on Amazon Bedrock ($1 / $3 per 1M tokens)."
+      ],
+      "models": [
+        {
+          "name": "Amazon Ergo 1.0",
+          "apiId": "amazon.ergo-1.0",
+          "contextLabel": "1M",
+          "priceInPerMTok": 1,
+          "priceOutPerMTok": 3,
+          "bestFor": "Open-weights MoE for agentic coding and multi-step enterprise workflows",
+          "benchmarks": [
+            "Released 1 Dec 2026 (AWS re:Invent): 1.1T total / 55B active MoE, 1M context / 128K output, text-only",
+            "Amazon Bedrock throughput: 400+ output tokens/sec (Trainium)"
+          ]
+        }
+      ]
     }
   ],
   "headToHead": {

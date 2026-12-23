@@ -1,0 +1,261 @@
+import { expect, test, type Page } from "@playwright/test";
+
+function trackRuntimeErrors(page: Page) {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") {
+      errors.push(`console.error: ${msg.text()}`);
+    }
+  });
+  page.on("pageerror", (err) => {
+    errors.push(`pageerror: ${err.message}`);
+  });
+  return errors;
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const dims = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(dims.scrollWidth).toBeLessThanOrEqual(dims.clientWidth);
+}
+
+test.describe("checkModels E2E Smoke Suite", () => {
+  for (const viewport of [
+    { name: "desktop", width: 1280, height: 800 },
+    { name: "mobile", width: 375, height: 812 },
+  ]) {
+    test(`/ (${viewport.name} ${viewport.width}x${viewport.height}) renders 12 Orbit cards, Orbit/Grid switcher only, and 0 errors/overflow`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const errors = trackRuntimeErrors(page);
+
+      const response = await page.goto("/");
+      expect(response?.status()).toBe(200);
+
+      await expect(page.locator('[data-testid="orbit-card"]')).toHaveCount(12, {
+        timeout: 15_000,
+      });
+      await expect(page.getByRole("button", { name: "Orbit", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Grid", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "List", exact: true })).toHaveCount(0);
+
+      if (viewport.name === "desktop") {
+        await expect(page.getByLabel("Search AI models")).toBeVisible();
+        await expect(page.getByTestId("mobile-menu-button")).toBeHidden();
+      } else {
+        await expect(page.getByLabel("Search AI models")).toBeHidden();
+
+        const headerGithub = page.getByTestId("header-github-link");
+        const menuBtn = page.getByTestId("mobile-menu-button");
+        await expect(headerGithub).toBeVisible();
+        await expect(menuBtn).toBeVisible();
+        await expect(menuBtn).toHaveAttribute("aria-label", "Open menu");
+        await expect(menuBtn).toHaveAttribute("aria-expanded", "false");
+
+        const headerGithubBox = await headerGithub.boundingBox();
+        const menuBtnBox = await menuBtn.boundingBox();
+        expect(headerGithubBox).not.toBeNull();
+        expect(menuBtnBox).not.toBeNull();
+        const githubCenterY = headerGithubBox!.y + headerGithubBox!.height / 2;
+        const menuCenterY = menuBtnBox!.y + menuBtnBox!.height / 2;
+        expect(Math.abs(githubCenterY - menuCenterY)).toBeLessThan(8);
+        expect(menuBtnBox!.x).toBeGreaterThanOrEqual(headerGithubBox!.x + headerGithubBox!.width);
+
+        await menuBtn.click();
+        await expect(menuBtn).toHaveAttribute("aria-label", "Close menu");
+        await expect(menuBtn).toHaveAttribute("aria-expanded", "true");
+
+        const mobileMenu = page.locator("#mobile-nav-menu");
+        await expect(mobileMenu).toBeVisible();
+        await expect(mobileMenu.getByLabel("Search AI models")).toBeVisible();
+        await expect(mobileMenu.getByRole("button", { name: "Model list" })).toBeVisible();
+        await expect(mobileMenu.getByRole("button", { name: "Analytics" })).toBeVisible();
+        await expect(mobileMenu.getByRole("link", { name: "Compare" })).toBeVisible();
+        await expect(mobileMenu.getByRole("link", { name: "Benchmarks" })).toBeVisible();
+        await expect(mobileMenu.getByRole("link", { name: "Glossary" })).toBeVisible();
+        await expectNoHorizontalOverflow(page);
+
+        await page.keyboard.press("Escape");
+        await expect(mobileMenu).toBeHidden();
+        await expect(menuBtn).toHaveAttribute("aria-expanded", "false");
+        await expect(menuBtn).toBeFocused();
+
+        await menuBtn.click();
+        await expect(mobileMenu).toBeVisible();
+        await menuBtn.click();
+        await expect(mobileMenu).toBeHidden();
+      }
+
+      await expectNoHorizontalOverflow(page);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("Explore opens Model List, All labs tab + Sort + Compare dock opens CompareModal", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const errors = trackRuntimeErrors(page);
+
+    const response = await page.goto("/");
+    expect(response?.status()).toBe(200);
+
+    await page.getByRole("button", { name: /Explore/i }).click();
+    await expect(page).toHaveURL(/view=list/);
+
+    const allLabsTab = page.getByRole("tab", { name: "All labs" });
+    await expect(allLabsTab).toBeVisible();
+    await allLabsTab.click();
+    await expect(page).toHaveURL(/company=all/);
+    await expect(page.getByRole("heading", { name: "All Labs" })).toBeVisible();
+
+    const sortSelect = page.getByLabel("Sort models");
+    await expect(sortSelect).toBeVisible();
+    await sortSelect.selectOption("cheapest");
+    await expect(sortSelect).toHaveValue("cheapest");
+
+    await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
+
+    const lastUpdated = page.getByTestId("list-last-updated");
+    await expect(lastUpdated).toBeVisible();
+    const backBtnBox = await page.getByRole("button", { name: /Back to Orbit/i }).boundingBox();
+    const lastRowBox = await page.locator("article").last().boundingBox();
+    const lastUpdatedBox = await lastUpdated.boundingBox();
+    expect(backBtnBox).not.toBeNull();
+    expect(lastRowBox).not.toBeNull();
+    expect(lastUpdatedBox).not.toBeNull();
+    expect(lastUpdatedBox!.y).toBeGreaterThan(lastRowBox!.y + lastRowBox!.height - 1);
+    expect(lastUpdatedBox!.y).toBeGreaterThan(backBtnBox!.y + backBtnBox!.height);
+
+    const firstCompareCheckbox = page.getByRole("checkbox", { name: /^Compare /i }).first();
+    await firstCompareCheckbox.check();
+
+    const compareDock = page.getByTestId("compare-dock-button");
+    await expect(compareDock).toBeVisible();
+    await expect(compareDock).toContainText("Compare (1/3)");
+    await compareDock.click();
+
+    const dialog = page.getByRole("dialog", { name: "Compare AI models" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("Compare models (1/3)");
+
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("List view with All labs has 0 horizontal overflow on mobile 375x812", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const errors = trackRuntimeErrors(page);
+
+    const response = await page.goto("/?view=list&company=all");
+    expect(response?.status()).toBe(200);
+
+    await expect(page.getByRole("heading", { name: "All Labs" })).toBeVisible();
+    await expect(page.getByLabel("Sort models")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("double-clicking a model row in ListView navigates to /m/<slug>", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const errors = trackRuntimeErrors(page);
+
+    const response = await page.goto("/?view=list&company=all");
+    expect(response?.status()).toBe(200);
+
+    const firstRow = page.locator("article").first();
+    await expect(firstRow).toBeVisible();
+    const detailsHref = await firstRow.getByRole("link", { name: /Details/i }).getAttribute("href");
+    expect(detailsHref).toMatch(/^\/m\/[a-z0-9-]+$/);
+
+    await firstRow.locator("button").first().dblclick();
+    await expect(page).toHaveURL(new RegExp(`${detailsHref}$`));
+    await expect(page.locator("h1").first()).toBeVisible();
+
+    expect(errors).toEqual([]);
+  });
+
+  test("/compare, /use/coding-agents, /glossary, and /m/claude-opus-5-5 load cleanly with benchmarks, calculator, and API snippets", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const errors = trackRuntimeErrors(page);
+
+    for (const path of ["/compare", "/use/coding-agents", "/glossary"]) {
+      const res = await page.goto(path);
+      expect(res?.status()).toBe(200);
+      await expect(page.locator("h1").first()).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
+
+    const modelRes = await page.goto("/m/claude-opus-5-5");
+    expect(modelRes?.status()).toBe(200);
+    await expect(page.locator("h1").first()).toBeVisible();
+
+    const tablist = page.getByRole("tablist", { name: "Model detail sections" });
+    await expect(tablist).toBeVisible();
+
+    // Overview tab is active by default; other panels are hidden
+    const overviewTab = tablist.getByRole("tab", { name: "Overview" });
+    await expect(overviewTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("#panel-overview")).toBeVisible();
+    await expect(page.locator("#panel-specs")).toBeHidden();
+    await expect(page.locator("#panel-benchmarks")).toBeHidden();
+
+    // Specs tab shows specifications and hides Overview
+    await tablist.getByRole("tab", { name: "Specs" }).click();
+    await expect(page.locator("#panel-specs")).toBeVisible();
+    await expect(page.locator("#panel-overview")).toBeHidden();
+
+    // Cost calculator tab opens with interactive calculator ready
+    await tablist.getByRole("tab", { name: "Cost calculator" }).click();
+    const calculatorPanel = page.locator("#panel-cost-calculator");
+    await expect(calculatorPanel).toBeVisible();
+    await expect(page.locator("#panel-specs")).toBeHidden();
+    await expect(calculatorPanel.getByRole("button", { name: "Chat / Assistant" })).toBeVisible();
+    const calcToggle = calculatorPanel.getByRole("button", { name: /Hide/i });
+    await calcToggle.click();
+    await expect(calculatorPanel.getByRole("button", { name: "Chat / Assistant" })).toHaveCount(0);
+
+    // API setup tab shows copyable snippet
+    await tablist.getByRole("tab", { name: "API setup" }).click();
+    const apiPanel = page.locator("#panel-api-setup");
+    await expect(apiPanel).toBeVisible();
+    await expect(apiPanel.getByRole("button", { name: "Copy snippet" })).toBeVisible();
+    await expect(apiPanel.locator("pre").first()).toBeVisible();
+
+    // Price history tab shows pricing table
+    await tablist.getByRole("tab", { name: "Price history" }).click();
+    await expect(page.locator("#panel-price-history table").first()).toBeVisible();
+
+    // Benchmarks tab shows structured Benchmark table
+    await tablist.getByRole("tab", { name: "Benchmarks" }).click();
+    await expect(page.locator("#panel-benchmarks table").first()).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("/api/v1/models returns 200 with count > 0 and ?sort=fastest returns 400", async ({
+    request,
+  }) => {
+    const okRes = await request.get("/api/v1/models");
+    expect(okRes.status()).toBe(200);
+    const body = (await okRes.json()) as {
+      count: number;
+      models: Array<Record<string, unknown>>;
+    };
+    expect(body.count).toBeGreaterThan(0);
+    expect(Array.isArray(body.models)).toBe(true);
+
+    const badRes = await request.get("/api/v1/models?sort=fastest");
+    expect(badRes.status()).toBe(400);
+  });
+});

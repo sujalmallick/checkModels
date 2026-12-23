@@ -68,7 +68,14 @@ export function SearchBox({
 
   return (
     <div className="relative mx-auto w-full max-w-[360px]">
-      <div className="flex items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)]/90 px-3.5 py-2 shadow-xs backdrop-blur-md transition-colors focus-within:border-[var(--ink)]">
+      <div
+        onClick={(e) => {
+          if ((e.target as HTMLElement).tagName !== "BUTTON") {
+            inputRef.current?.focus();
+          }
+        }}
+        className="touch-target-44 flex cursor-text items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)]/90 px-3.5 py-2 shadow-xs backdrop-blur-md transition-colors focus-within:border-[var(--ink)]"
+      >
         <svg
           width="15"
           height="15"
@@ -103,7 +110,7 @@ export function SearchBox({
             type="button"
             onClick={() => onChange("")}
             aria-label="Clear search"
-            className="text-xs text-[var(--mute)] hover:text-[var(--ink)]"
+            className="touch-target-44 relative z-10 text-xs text-[var(--mute)] hover:text-[var(--ink)]"
           >
             Clear
           </button>

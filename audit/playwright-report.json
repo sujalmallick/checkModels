@@ -1,0 +1,496 @@
+{
+  "consoleErrors": [
+    {
+      "url": "http://127.0.0.1:3005/",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=list",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=list",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=explore",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=explore",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/benchmarks",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/benchmarks",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/changelog",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/changelog",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/compare?models=gpt-6-3-astra%2Cgemini-nano-banana-3",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/compare?models=gpt-6-3-astra%2Cgemini-nano-banana-3",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/c/anthropic",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/c/anthropic",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/m/gpt-6-3-astra",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/m/gpt-6-3-astra",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=list",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=list",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=explore",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=explore",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/benchmarks",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/benchmarks",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/compare?models=gpt-6-3-astra%2Cgemini-nano-banana-3",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/compare?models=gpt-6-3-astra%2Cgemini-nano-banana-3",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/m/gpt-6-3-astra",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/m/gpt-6-3-astra",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=explore",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=explore",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=list",
+      "text": "Failed to load resource: the server responded with a status of 404 (Not Found)"
+    },
+    {
+      "url": "http://127.0.0.1:3005/?view=list",
+      "text": "Refused to execute script from 'http://127.0.0.1:3005/_vercel/insights/script.js' because its MIME type ('text/plain') is not executable, and strict MIME type checking is enabled."
+    }
+  ],
+  "pageErrors": [],
+  "overflowChecks": [
+    {
+      "path": "/",
+      "viewport": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "hasOverflow": false
+    },
+    {
+      "path": "/?view=list",
+      "viewport": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "hasOverflow": false
+    },
+    {
+      "path": "/?view=explore",
+      "viewport": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "hasOverflow": false
+    },
+    {
+      "path": "/benchmarks",
+      "viewport": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "hasOverflow": false
+    },
+    {
+      "path": "/changelog",
+      "viewport": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "hasOverflow": false
+    },
+    {
+      "path": "/compare",
+      "viewport": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "hasOverflow": false
+    },
+    {
+      "path": "/c/anthropic",
+      "viewport": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "hasOverflow": false
+    },
+    {
+      "path": "/m/gpt-6-3-astra",
+      "viewport": "1280x800",
+      "scrollWidth": 1280,
+      "innerWidth": 1280,
+      "hasOverflow": false
+    },
+    {
+      "path": "/",
+      "viewport": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "hasOverflow": false
+    },
+    {
+      "path": "/?view=list",
+      "viewport": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "hasOverflow": false
+    },
+    {
+      "path": "/?view=explore",
+      "viewport": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "hasOverflow": false
+    },
+    {
+      "path": "/benchmarks",
+      "viewport": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "hasOverflow": false
+    },
+    {
+      "path": "/compare",
+      "viewport": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "hasOverflow": false
+    },
+    {
+      "path": "/m/gpt-6-3-astra",
+      "viewport": "375x812",
+      "scrollWidth": 375,
+      "innerWidth": 375,
+      "hasOverflow": false
+    }
+  ],
+  "controlsInventory": [
+    {
+      "area": "Orbit /",
+      "control": "Interactive elements count",
+      "expected": "All controls interactive",
+      "actual": "37 controls found",
+      "status": "Pass"
+    },
+    {
+      "area": "Orbit",
+      "control": "Grid switch button",
+      "expected": "Switches Orbit to Grid layout",
+      "actual": "Switched to Grid",
+      "status": "Pass"
+    },
+    {
+      "area": "Orbit",
+      "control": "Stage drag & wheel",
+      "expected": "Rotates/interacts without error",
+      "actual": "Completed without error",
+      "status": "Pass"
+    },
+    {
+      "area": "Orbit -> Explore",
+      "control": "Explore button",
+      "expected": "Navigates to Explore view",
+      "actual": "URL=http://127.0.0.1:3005/?view=explore",
+      "status": "Pass"
+    },
+    {
+      "area": "Explore",
+      "control": "Lens: Value",
+      "expected": "Activates Value lens",
+      "actual": "Clicked cleanly",
+      "status": "Pass"
+    },
+    {
+      "area": "Explore",
+      "control": "Lens: Speed",
+      "expected": "Activates Speed lens",
+      "actual": "Clicked cleanly",
+      "status": "Pass"
+    },
+    {
+      "area": "Explore",
+      "control": "Lens: Memory",
+      "expected": "Activates Memory lens",
+      "actual": "Clicked cleanly",
+      "status": "Pass"
+    },
+    {
+      "area": "Explore",
+      "control": "Lens: Benchmark Cost",
+      "expected": "Activates Benchmark Cost lens",
+      "actual": "Button not found",
+      "status": "Fail"
+    },
+    {
+      "area": "Explore",
+      "control": "Table view toggle",
+      "expected": "Switches Explore to table",
+      "actual": "Toggled cleanly",
+      "status": "Pass"
+    },
+    {
+      "area": "List",
+      "control": "Preset: Coding agents",
+      "expected": "Filters list",
+      "actual": "Clicked cleanly",
+      "status": "Pass"
+    }
+  ],
+  "shortcuts": [
+    {
+      "shortcut": "/",
+      "expected": "Focuses search input",
+      "actual": "Focused INPUT",
+      "status": "Pass"
+    },
+    {
+      "shortcut": "Esc (in search)",
+      "expected": "Clears or blurs search",
+      "actual": "typed='gpt', after Esc=''",
+      "status": "Pass"
+    },
+    {
+      "shortcut": "C",
+      "expected": "Opens compare or toggles compare mode",
+      "actual": "URL=http://127.0.0.1:3005/",
+      "status": "Pass"
+    }
+  ],
+  "axeResults": [
+    {
+      "page": "/",
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "nodes": 10
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Ensure that elements labelled through their content must have their visible text as part of their accessible name",
+          "nodes": 5
+        }
+      ]
+    },
+    {
+      "page": "/?view=list",
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "nodes": 45
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Ensure that elements labelled through their content must have their visible text as part of their accessible name",
+          "nodes": 1
+        },
+        {
+          "id": "page-has-heading-one",
+          "impact": "moderate",
+          "description": "Ensure that the page, or at least one of its frames contains a level-one heading",
+          "nodes": 1
+        }
+      ]
+    },
+    {
+      "page": "/?view=explore",
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "nodes": 26
+        },
+        {
+          "id": "label-content-name-mismatch",
+          "impact": "serious",
+          "description": "Ensure that elements labelled through their content must have their visible text as part of their accessible name",
+          "nodes": 1
+        }
+      ]
+    },
+    {
+      "page": "/benchmarks",
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "nodes": 13
+        }
+      ]
+    },
+    {
+      "page": "/compare",
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "nodes": 17
+        }
+      ]
+    },
+    {
+      "page": "/m/gpt-6-3-astra",
+      "violations": [
+        {
+          "id": "color-contrast",
+          "impact": "serious",
+          "description": "Ensure the contrast between foreground and background colors meets WCAG 2 AA minimum contrast ratio thresholds",
+          "nodes": 39
+        }
+      ]
+    }
+  ],
+  "modelPageSeo": {
+    "title": "GPT-6.3 Astra (OpenAI) — Pricing, Context & Benchmarks | checkModels",
+    "canonical": null,
+    "ogTitle": "GPT-6.3 Astra (OpenAI) — Pricing, Context & Benchmarks | checkModels",
+    "hasJsonLd": true
+  },
+  "companyPageSeo": {
+    "title": "Anthropic AI Models (9) — Guide & Pricing | checkModels",
+    "canonical": null,
+    "ogTitle": null,
+    "hasJsonLd": false
+  },
+  "jsDisabledChecks": [
+    {
+      "path": "/",
+      "status": 200,
+      "textLength": 0,
+      "ok": false
+    },
+    {
+      "path": "/benchmarks",
+      "status": 200,
+      "textLength": 920,
+      "ok": true
+    },
+    {
+      "path": "/changelog",
+      "status": 200,
+      "textLength": 1482,
+      "ok": true
+    },
+    {
+      "path": "/compare",
+      "status": 200,
+      "textLength": 76,
+      "ok": false
+    },
+    {
+      "path": "/c/anthropic",
+      "status": 200,
+      "textLength": 1497,
+      "ok": true
+    },
+    {
+      "path": "/m/gpt-6-3-astra",
+      "status": 200,
+      "textLength": 1625,
+      "ok": true
+    }
+  ],
+  "slow3gCheck": {
+    "status": 200,
+    "domContentLoadedMs": 1914,
+    "textLength": 0
+  }
+}

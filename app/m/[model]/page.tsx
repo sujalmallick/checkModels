@@ -1,16 +1,21 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getModel, getModels } from "@/lib/data/repository";
+import { getModel, getModelPriceHistory, getModels } from "@/lib/data/repository";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
-import { buildModelJsonLd, buildModelSeoMetadata } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildModelJsonLd, buildModelSeoMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { CopyApiIdButton } from "@/components/CopyApiIdButton";
 import { BenchmarkList } from "@/components/BenchmarkList";
 import { ModelBenchmarkGraph } from "@/components/BenchmarkBars";
+import { ModelPriceHistoryChart } from "@/components/ModelPriceHistoryChart";
+import { ApiCodeSnippets } from "@/components/ApiCodeSnippets";
+import { WorkloadCostCalculator } from "@/components/WorkloadCostCalculator";
+import { ModelDetailTabs } from "@/components/ModelDetailTabs";
 import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
+import { TermHint } from "@/components/TermHint";
 
 export const revalidate = 300;
 
@@ -31,6 +36,7 @@ export async function generateMetadata({ params }: ModelPageProps): Promise<Meta
   return {
     title,
     description,
+    alternates: { canonical: `/m/${model.slug}` },
     openGraph: {
       title,
       description,
@@ -41,7 +47,11 @@ export async function generateMetadata({ params }: ModelPageProps): Promise<Meta
 
 export default async function ModelDetailPage({ params }: ModelPageProps) {
   const { model: slug } = await params;
-  const [model, allModels] = await Promise.all([getModel(slug), getModels()]);
+  const [model, allModels, priceHistory] = await Promise.all([
+    getModel(slug),
+    getModels(),
+    getModelPriceHistory(slug),
+  ]);
   if (!model) notFound();
 
   const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
@@ -49,7 +59,47 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
     model.openWeights && model.parameterCountB !== null
       ? Math.round(model.parameterCountB * 0.5 + 2)
       : null;
+
+  const inputModalitiesLabel =
+    model.modalitiesIn.length > 0 ? model.modalitiesIn.join(", ") : "text";
+  const outputModalitiesLabel =
+    model.modalitiesOut.length > 0 ? model.modalitiesOut.join(", ") : "text";
+
+  const trimmedDescription = model.description?.trim() ?? "";
+  const contextClause =
+    model.contextTokens !== null ? ` (${formatTokens(model.contextTokens)} context window)` : "";
+  const descriptionText =
+    trimmedDescription.length > 0
+      ? trimmedDescription
+      : `${model.companyName} ${model.openWeights ? "open-weights" : "hosted"} model supporting ${inputModalitiesLabel} input and ${outputModalitiesLabel} output${contextClause}.`;
+
+  const isOpenRouterSource =
+    model.priceSourcePublisher === "OpenRouter" ||
+    model.priceSourceUrl.includes("openrouter.ai");
+  const pricingSourceNote = isOpenRouterSource
+    ? model.priceCheckedAt
+      ? `OpenRouter · ${model.priceCheckedAt}`
+      : "OpenRouter"
+    : model.priceCheckedAt
+      ? `Primary source · ${model.priceCheckedAt}`
+      : "Primary source";
+
+  const perfParts: string[] = [];
+  if (model.intelligenceIndex !== null) {
+    perfParts.push(`II ${model.intelligenceIndex}`);
+  }
+  if (model.speedTokensPerSec != null && Number.isFinite(model.speedTokensPerSec)) {
+    perfParts.push(`${Math.round(model.speedTokensPerSec)} tok/s`);
+  }
+  const modalitiesSubline =
+    perfParts.length > 0 ? perfParts.join(" · ") : `Released ${model.releasedAt || "—"}`;
+
   const jsonLd = buildModelJsonLd(model);
+  const breadcrumbLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: model.companyName, path: `/c/${model.companySlug}` },
+    { name: model.name, path: `/m/${model.slug}` },
+  ]);
 
   return (
     <div className="min-h-screen">
@@ -59,30 +109,37 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }}
         />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(breadcrumbLd) }}
+        />
 
         <div className="mb-6 text-xs text-[var(--mute)]">
           <Link
             href={`/?view=list&company=${model.companySlug}`}
-            className="inline-flex items-center gap-1.5 font-medium text-[var(--ink)] hover:underline underline-offset-4"
+            className="touch-target-44 inline-flex items-center gap-1.5 font-medium text-[var(--ink)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
           >
-            &larr; Back to {model.companyName} in Company Table
+            &larr; Back to {model.companyName} in Model list
           </Link>
         </div>
 
-        <header className="space-y-4 border-b border-[var(--line)] pb-8">
-          <div className="flex items-center gap-2.5 text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+        <header className="space-y-4 pb-4">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--mute)]">
             <CompanyLogo slug={model.companySlug} size={20} />
-            <Link href={`/c/${model.companySlug}`} className="hover:text-[var(--ink)]">
+            <Link
+              href={`/c/${model.companySlug}`}
+              className="touch-target-44 inline-flex items-center uppercase tracking-wider hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+            >
               {model.companyName}
             </Link>
-            <span aria-hidden="true">·</span>
-            <span>{model.tier}</span>
           </div>
 
-          <h1 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">
+          <h1 className="font-display text-3xl font-semibold tracking-tight text-[var(--ink)] sm:text-5xl">
             {model.name}
           </h1>
-          <p className="max-w-2xl text-base text-[var(--mute)]">{model.description}</p>
+          <p className="max-w-2xl text-base leading-relaxed text-[var(--mute)]">
+            {descriptionText}
+          </p>
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <CopyApiIdButton apiId={model.apiId} />
@@ -90,139 +147,325 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               href={model.providerDocsUrl}
               target="_blank"
               rel="noreferrer"
-              className="rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-medium text-[var(--paper)] transition-opacity hover:opacity-90"
+              className="touch-target-44 inline-flex items-center rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-medium text-[var(--paper)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
             >
               Provider docs ↗
             </a>
             <Link
               href={`/compare?models=${model.slug}`}
-              className="rounded-full border border-[var(--line)] px-3.5 py-1.5 text-xs hover:border-[var(--ink)]"
+              className="touch-target-44 inline-flex items-center rounded-full border border-[var(--line)] px-3.5 py-1.5 text-xs text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
             >
               Compare model &rarr;
             </Link>
           </div>
         </header>
 
-        {/* Specifications */}
-        <section aria-labelledby="specs-heading" className="border-b border-[var(--line)] py-8">
-          <h2 id="specs-heading" className="font-display text-xl font-semibold">
-            Specifications
-          </h2>
-          <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-4">
-            <div>
-              <dt className="text-xs text-[var(--mute)]">Context window</dt>
-              <dd className="mt-1 font-mono text-base">{formatTokens(model.contextTokens)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--mute)]">Max output</dt>
-              <dd className="mt-1 font-mono text-base">{formatTokens(model.maxOutputTokens)}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--mute)]">Input modalities</dt>
-              <dd className="mt-1 capitalize">{model.modalitiesIn.join(", ")}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--mute)]">Output modalities</dt>
-              <dd className="mt-1 capitalize">{model.modalitiesOut.join(", ")}</dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--mute)]">Parameters</dt>
-              <dd className="mt-1 font-mono">
-                {model.parameterCountB !== null ? `${model.parameterCountB}B` : "Not published"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--mute)]">Access & license</dt>
-              <dd className="mt-1">
-                {model.openWeights ? `Open weights (${model.license ?? "Unknown"})` : "API only"}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs text-[var(--mute)]">Released</dt>
-              <dd className="mt-1 font-mono">{model.releasedAt}</dd>
-            </div>
-            <div className="col-span-2 sm:col-span-1">
-              <dt className="text-xs text-[var(--mute)]">Best for</dt>
-              <dd className="mt-1 break-words">{model.bestFor}</dd>
-            </div>
-          </dl>
+        <ModelDetailTabs
+          panels={{
+            overview: (
+              <div aria-labelledby="overview-heading">
+                <h2 id="overview-heading" className="sr-only">
+                  Overview
+                </h2>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="flex flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">
+                      Pricing (1M tokens)
+                    </p>
+                    <div className="mt-2 space-y-1">
+                      <p className="font-mono text-lg font-semibold tabular-nums text-[var(--ink)]">
+                        {model.inputPerMtok !== null || model.outputPerMtok !== null
+                          ? `${formatPrice(model.inputPerMtok)} / ${formatPrice(model.outputPerMtok)}`
+                          : "Not published"}
+                      </p>
+                      <p className="text-xs text-[var(--mute)]">
+                        Blended (3:1):{" "}
+                        <span className="font-mono text-[var(--ink)]">{formatPrice(blended)}</span>
+                      </p>
+                      <p className="text-[11px] text-[var(--mute)]">{pricingSourceNote}</p>
+                    </div>
+                  </div>
 
-          {model.openWeights && (
-            <p className="mt-5 text-xs text-[var(--mute)]">
-              <strong className="text-[var(--ink)]">Can I run it locally?</strong>{" "}
-              {ramEstimateGb !== null
-                ? `Rough 4-bit estimate: ~${ramEstimateGb} GB unified/VRAM (4 bits/weight + ~2 GB overhead).`
-                : "Parameter count not published; cannot estimate memory."}
-            </p>
-          )}
-        </section>
+                  <div className="flex flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">
+                      Context &amp; Output
+                    </p>
+                    <div className="mt-2 space-y-1">
+                      <p className="font-mono text-lg font-semibold tabular-nums text-[var(--ink)]">
+                        {model.contextTokens !== null
+                          ? `${formatTokens(model.contextTokens)} context`
+                          : "Not published"}
+                      </p>
+                      <p className="text-xs text-[var(--mute)]">
+                        Max output:{" "}
+                        <span className="font-mono text-[var(--ink)]">
+                          {formatTokens(model.maxOutputTokens)}
+                        </span>
+                      </p>
+                    </div>
+                  </div>
 
-        {/* Price History */}
-        <section aria-labelledby="pricing-heading" className="border-b border-[var(--line)] py-8">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="pricing-heading" className="font-display text-xl font-semibold">
-              Price history (per 1M tokens)
-            </h2>
-            <a
-              href={model.priceSourceUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
-            >
-              Primary pricing source ↗
-            </a>
-          </div>
+                  <div className="flex flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">
+                      Access &amp; Hosting
+                    </p>
+                    <div className="mt-2 space-y-1">
+                      <p className="text-sm font-semibold text-[var(--ink)]">
+                        {model.openWeights
+                          ? `Open weights (${model.license ?? "License unlisted"})`
+                          : "Hosted API only"}
+                      </p>
+                      <p className="font-mono text-xs text-[var(--mute)]">
+                        {ramEstimateGb !== null
+                          ? `${model.parameterCountB}B · ~${ramEstimateGb} GB 4-bit`
+                          : model.parameterCountB !== null
+                            ? `${model.parameterCountB}B parameters`
+                            : "Parameter count not published"}
+                      </p>
+                    </div>
+                  </div>
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[460px] border-collapse text-left text-xs sm:text-sm">
-              <thead>
-                <tr className="border-b border-[var(--line)] text-[11px] uppercase tracking-wider text-[var(--mute)] sm:text-xs">
-                  <th className="whitespace-nowrap py-2 pr-4">Checked / Effective</th>
-                  <th className="whitespace-nowrap py-2 pr-4">Input</th>
-                  <th className="whitespace-nowrap py-2 pr-4">Output</th>
-                  <th className="whitespace-nowrap py-2 pr-4">Cached Input</th>
-                  <th className="whitespace-nowrap py-2 pr-4">Blended (3:1)</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="border-b border-[var(--line)]">
-                  <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs">
-                    {model.priceCheckedAt}
-                  </td>
-                  <td className="whitespace-nowrap py-3 pr-4 font-mono">
-                    {formatPrice(model.inputPerMtok)}
-                  </td>
-                  <td className="whitespace-nowrap py-3 pr-4 font-mono">
-                    {formatPrice(model.outputPerMtok)}
-                  </td>
-                  <td className="whitespace-nowrap py-3 pr-4 font-mono">
-                    {formatPrice(model.cachedInputPerMtok)}
-                  </td>
-                  <td className="whitespace-nowrap py-3 pr-4 font-mono">{formatPrice(blended)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
+                  <div className="flex flex-col justify-between rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
+                    <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">
+                      Modalities &amp; Speed
+                    </p>
+                    <div className="mt-2 space-y-1">
+                      <p className="text-sm font-semibold capitalize text-[var(--ink)]">
+                        In: {inputModalitiesLabel} · Out: {outputModalitiesLabel}
+                      </p>
+                      <p className="font-mono text-xs text-[var(--mute)]">{modalitiesSubline}</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ),
+            specs: (
+              <div aria-labelledby="specs-heading">
+                <h2 id="specs-heading" className="font-display text-xl font-semibold">
+                  Specifications
+                </h2>
+                <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-4">
+                  <div className="min-w-0">
+                    <dt className="text-xs text-[var(--mute)]">Family</dt>
+                    <dd className="mt-1 break-words text-[var(--ink)]">
+                      {model.family || "Not published"}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-[var(--mute)]">API ID</dt>
+                    <dd className="mt-1 break-all font-mono text-xs text-[var(--ink)] sm:text-sm">
+                      {model.apiId ?? "Not published"}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-[var(--mute)]">
+                      Context window
+                      <TermHint termId="context-window" />
+                    </dt>
+                    <dd className="mt-1 font-mono text-base text-[var(--ink)]">
+                      {model.contextTokens !== null
+                        ? formatTokens(model.contextTokens)
+                        : "Not published"}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-[var(--mute)]">
+                      Max output
+                      <TermHint termId="tokens" label="Tokens" />
+                    </dt>
+                    <dd className="mt-1 font-mono text-base text-[var(--ink)]">
+                      {model.maxOutputTokens !== null
+                        ? formatTokens(model.maxOutputTokens)
+                        : "Not published"}
+                    </dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-[var(--mute)]">Input modalities</dt>
+                    <dd className="mt-1 capitalize text-[var(--ink)]">{inputModalitiesLabel}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-[var(--mute)]">Output modalities</dt>
+                    <dd className="mt-1 capitalize text-[var(--ink)]">{outputModalitiesLabel}</dd>
+                  </div>
+                  <div className="min-w-0">
+                    <dt className="text-xs text-[var(--mute)]">Released</dt>
+                    <dd className="mt-1 font-mono text-[var(--ink)]">
+                      {model.releasedAt || "Not published"}
+                    </dd>
+                  </div>
+                  <div className="col-span-2 min-w-0 sm:col-span-1">
+                    <dt className="text-xs text-[var(--mute)]">Best for</dt>
+                    <dd className="mt-1 break-words text-[var(--ink)]">
+                      {model.bestFor?.trim() ? model.bestFor : "Not published"}
+                    </dd>
+                  </div>
+                </dl>
 
-        {/* Benchmarks */}
-        <section aria-labelledby="benchmarks-heading" className="py-8">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="benchmarks-heading" className="font-display text-xl font-semibold">
-              Benchmarks
-            </h2>
-            <Link
-              href="/benchmarks"
-              className="text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
-            >
-              How benchmarks work
-            </Link>
-          </div>
-          <div className="mt-4 space-y-6">
-            <ModelBenchmarkGraph model={model} allModels={allModels} />
-            <BenchmarkList scores={model.scores} />
-          </div>
-        </section>
+                {model.openWeights && (
+                  <p className="mt-5 text-xs text-[var(--mute)]">
+                    <strong className="text-[var(--ink)]">Can I run it locally?</strong>{" "}
+                    {ramEstimateGb !== null
+                      ? `Rough 4-bit estimate: ~${ramEstimateGb} GB unified/VRAM (4 bits/weight + ~2 GB overhead).`
+                      : "Parameter count not published; cannot estimate memory."}
+                  </p>
+                )}
+              </div>
+            ),
+            "cost-calculator": (
+              <div aria-labelledby="cost-calculator-heading">
+                <WorkloadCostCalculator
+                  models={[model]}
+                  allModels={allModels}
+                  defaultExpanded
+                />
+              </div>
+            ),
+            "api-setup": (
+              <div aria-labelledby="api-snippets-heading">
+                <ApiCodeSnippets model={model} />
+              </div>
+            ),
+            "price-history": (
+              <div aria-labelledby="pricing-heading">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 id="pricing-heading" className="font-display text-xl font-semibold">
+                    Price history (per 1M tokens)
+                  </h2>
+                  <a
+                    href={model.priceSourceUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+                  >
+                    Primary pricing source ↗
+                  </a>
+                </div>
+
+                <div className="mt-4 space-y-4">
+                  <ModelPriceHistoryChart history={priceHistory} />
+
+                  <div
+                    tabIndex={0}
+                    role="region"
+                    aria-label="Price history table"
+                    className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                  >
+                    <table className="w-full min-w-[460px] border-collapse text-left text-xs sm:text-sm">
+                      <thead>
+                        <tr className="border-b border-[var(--line)] text-[11px] uppercase tracking-wider text-[var(--mute)] sm:text-xs">
+                          <th className="whitespace-nowrap py-2 pr-4">Checked / Effective</th>
+                          <th className="whitespace-nowrap py-2 pr-4">
+                            Input
+                            <TermHint termId="input-vs-output-price" />
+                          </th>
+                          <th className="whitespace-nowrap py-2 pr-4">Output</th>
+                          <th className="whitespace-nowrap py-2 pr-4">Cached Input</th>
+                          <th className="whitespace-nowrap py-2 pr-4">
+                            Blended (3:1)
+                            <TermHint termId="blended-price" />
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {priceHistory.length > 0 ? (
+                          [...priceHistory].reverse().map((row, idx, arr) => {
+                            const prev = arr[idx + 1];
+                            const dropPct =
+                              prev?.blendedPerMtok &&
+                              row.blendedPerMtok !== null &&
+                              prev.blendedPerMtok > 0
+                                ? Math.round(
+                                    ((row.blendedPerMtok - prev.blendedPerMtok) /
+                                      prev.blendedPerMtok) *
+                                      100,
+                                  )
+                                : null;
+                            return (
+                              <tr key={row.id} className="border-b border-[var(--line)]">
+                                <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs">
+                                  <span>{row.effectiveFrom}</span>
+                                  {idx === 0 && row.effectiveTo === null && (
+                                    <span className="ml-2 rounded border border-[var(--line)] px-1.5 py-0.5 text-[10px] text-[var(--mute)]">
+                                      Current
+                                    </span>
+                                  )}
+                                  {dropPct !== null && dropPct !== 0 && (
+                                    <span
+                                      className={`ml-2 rounded border px-1.5 py-0.5 text-[10px] ${
+                                        dropPct < 0
+                                          ? "border-emerald-500/40 text-emerald-300"
+                                          : "border-amber-500/40 text-amber-300"
+                                      }`}
+                                    >
+                                      {dropPct > 0 ? `+${dropPct}%` : `${dropPct}%`}
+                                    </span>
+                                  )}
+                                </td>
+                                <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                                  {formatPrice(row.inputPerMtok)}
+                                </td>
+                                <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                                  {formatPrice(row.outputPerMtok)}
+                                </td>
+                                <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                                  {formatPrice(row.cachedInputPerMtok)}
+                                </td>
+                                <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                                  {formatPrice(row.blendedPerMtok)}
+                                </td>
+                              </tr>
+                            );
+                          })
+                        ) : (
+                          <tr className="border-b border-[var(--line)]">
+                            <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs">
+                              {model.priceSourcePublisher === "OpenRouter" ||
+                              model.priceSourceUrl.includes("openrouter.ai")
+                                ? `OpenRouter (${model.priceCheckedAt ?? "date unknown"})`
+                                : (model.priceCheckedAt ?? "Price not verified")}
+                            </td>
+                            <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                              {formatPrice(model.inputPerMtok)}
+                            </td>
+                            <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                              {formatPrice(model.outputPerMtok)}
+                            </td>
+                            <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                              {formatPrice(model.cachedInputPerMtok)}
+                            </td>
+                            <td className="whitespace-nowrap py-3 pr-4 font-mono">
+                              {formatPrice(blended)}
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            ),
+            benchmarks: (
+              <div aria-labelledby="benchmarks-heading">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h2 id="benchmarks-heading" className="font-display text-xl font-semibold">
+                    Benchmarks
+                    <TermHint termId="benchmark" />
+                  </h2>
+                  <Link
+                    href="/benchmarks"
+                    className="text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+                  >
+                    Lab-reported vs independent scores &rarr;
+                  </Link>
+                </div>
+                <div className="mt-4 space-y-6">
+                  <ModelBenchmarkGraph model={model} allModels={allModels} />
+                  <BenchmarkList scores={model.scores} />
+                </div>
+              </div>
+            ),
+          }}
+        />
       </main>
       <Footer />
     </div>

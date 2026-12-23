@@ -104,7 +104,7 @@ export function buildModelJsonLd(model: ModelItem) {
     description: model.description,
     url: `${SITE_URL}/m/${model.slug}`,
     datePublished: model.releasedAt,
-    dateModified: model.priceCheckedAt,
+    dateModified: model.priceCheckedAt ?? model.releasedAt,
     creator: {
       "@type": "Organization",
       name: model.companyName,
@@ -122,4 +122,28 @@ export function buildModelJsonLd(model: ModelItem) {
   }
 
   return base;
+}
+
+export function buildWebSiteJsonLd() {
+  return {
+    "@context": "https://schema.org",
+    "@type": "WebSite",
+    name: "checkModels",
+    url: SITE_URL,
+    description:
+      "Fast, minimal public directory to compare AI models by pricing, context, capabilities, and verified benchmarks.",
+  };
+}
+
+export function buildBreadcrumbJsonLd(items: Array<{ name: string; path: string }>) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: items.map((item, idx) => ({
+      "@type": "ListItem",
+      position: idx + 1,
+      name: item.name,
+      item: `${SITE_URL}${item.path}`,
+    })),
+  };
 }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { TermHint } from "@/components/TermHint";
 import type { ChartPoint } from "@/lib/data/explore-fixture";
 import { formatPrice, formatTokens } from "@/lib/pricing";
 
@@ -21,12 +22,27 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin }: ExploreTableP
         <thead>
           <tr className="border-b border-[var(--line)] text-[11px] uppercase tracking-wider text-[var(--mute)]">
             <th className="px-4 py-3 font-medium">Model</th>
-            <th className="px-3 py-3 font-medium">Blended ($/1M)</th>
-            <th className="px-3 py-3 font-medium">In / Out ($/1M)</th>
-            <th className="px-3 py-3 font-medium">Intelligence</th>
-            <th className="px-3 py-3 font-medium">Speed (v3)</th>
-            <th className="px-3 py-3 font-medium">Context</th>
-            <th className="px-3 py-3 font-medium">Weights</th>
+            <th className="px-3 py-3 font-medium">
+              Blended ($ / 1M tokens)
+              <TermHint termId="blended-price" />
+            </th>
+            <th className="px-3 py-3 font-medium">
+              Input / Output ($ / 1M tokens)
+              <TermHint termId="input-vs-output-price" />
+            </th>
+            <th className="px-3 py-3 font-medium">
+              Intelligence Index
+              <TermHint termId="intelligence-index" />
+            </th>
+            <th className="px-3 py-3 font-medium">Speed (tokens/sec)</th>
+            <th className="px-3 py-3 font-medium">
+              Context window
+              <TermHint termId="context-window" />
+            </th>
+            <th className="px-3 py-3 font-medium">
+              Weights
+              <TermHint termId="open-weights" />
+            </th>
             <th className="px-3 py-3 font-medium">Released</th>
             <th className="px-4 py-3 text-right font-medium">Pin / Details</th>
           </tr>
@@ -54,10 +70,10 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin }: ExploreTableP
                 <td className="px-3 py-3 font-mono text-[var(--ink)]">
                   {p.intelligenceIndex !== null
                     ? `${p.intelligenceIndex} (${p.intelligenceIndexVersion})`
-                    : "—"}
+                    : "No score"}
                 </td>
                 <td className="px-3 py-3 font-mono text-[var(--ink)]">
-                  {p.speedTokensPerSec !== null ? `${p.speedTokensPerSec} t/s` : "—"}
+                  {p.speedTokensPerSec !== null ? `${p.speedTokensPerSec} tokens/sec` : "No score"}
                 </td>
                 <td className="px-3 py-3 font-mono text-[var(--ink)]">
                   {formatTokens(p.contextTokens)}

@@ -70,47 +70,68 @@ export class MemoryRateLimiter implements RateLimiter {
 }
 
 export class UpstashRateLimiter implements RateLimiter {
+  private readonly fallbackLimiter: MemoryRateLimiter;
+
   constructor(
     private readonly restUrl: string,
     private readonly restToken: string,
     private readonly limit = DEFAULT_LIMIT,
     private readonly windowSeconds = 60,
     private readonly prefix = "ratelimit",
-  ) {}
+  ) {
+    this.fallbackLimiter = new MemoryRateLimiter(limit, windowSeconds * 1000);
+  }
 
   async check(key: string): Promise<RateLimitResult> {
     const bucketKey = `${this.prefix}:${key}:${Math.floor(Date.now() / (this.windowSeconds * 1000))}`;
-    const res = await fetch(`${this.restUrl}/pipeline`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${this.restToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify([
-        ["INCR", bucketKey],
-        ["EXPIRE", bucketKey, String(this.windowSeconds), "NX"],
-      ]),
-      cache: "no-store",
-      signal: AbortSignal.timeout(3000),
-    });
+    try {
+      const res = await fetch(`${this.restUrl}/pipeline`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.restToken}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify([
+          ["INCR", bucketKey],
+          ["EXPIRE", bucketKey, String(this.windowSeconds), "NX"],
+        ]),
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      });
 
-    if (!res.ok) {
-      throw new Error(`Upstash rate limit request failed with ${res.status}`);
+      if (!res.ok) {
+        throw new Error(`Upstash rate limit request failed with ${res.status}`);
+      }
+
+      const data = (await res.json()) as Array<{ result?: number }>;
+      if (!Array.isArray(data)) {
+        throw new Error("Upstash rate limit returned invalid payload");
+      }
+      const rawResult = data[0]?.result;
+      const count = rawResult === undefined ? 1 : Number(rawResult);
+      if (!Number.isFinite(count)) {
+        throw new Error("Upstash rate limit returned non-numeric count");
+      }
+      return {
+        allowed: count <= this.limit,
+        limit: this.limit,
+        remaining: Math.max(this.limit - count, 0),
+        resetSeconds: this.windowSeconds,
+      };
+    } catch (err) {
+      logError("upstash_rate_limit_failed", {
+        prefix: this.prefix,
+        message: err instanceof Error ? err.message : "unknown",
+      });
+      return this.fallbackLimiter.check(key);
     }
-
-    const data = (await res.json()) as Array<{ result?: number }>;
-    const count = Number(data[0]?.result ?? 1);
-    return {
-      allowed: count <= this.limit,
-      limit: this.limit,
-      remaining: Math.max(this.limit - count, 0),
-      resetSeconds: this.windowSeconds,
-    };
   }
 }
 
 let sharedLimiter: RateLimiter | null = null;
 let sharedSensitiveLimiter: RateLimiter | null = null;
+let sharedAdminLimiter: RateLimiter | null = null;
+let sharedAuthLimiter: RateLimiter | null = null;
 
 function createLimiter(limit: number, prefix: string): RateLimiter {
   const url = process.env.UPSTASH_REDIS_REST_URL;
@@ -141,9 +162,25 @@ export function getSensitiveApiRateLimiter(): RateLimiter {
   return sharedSensitiveLimiter;
 }
 
+export function getAdminRateLimiter(): RateLimiter {
+  if (!sharedAdminLimiter) {
+    sharedAdminLimiter = createLimiter(SENSITIVE_LIMIT, "ratelimit:admin");
+  }
+  return sharedAdminLimiter;
+}
+
+export function getAuthRateLimiter(): RateLimiter {
+  if (!sharedAuthLimiter) {
+    sharedAuthLimiter = createLimiter(SENSITIVE_LIMIT, "ratelimit:auth");
+  }
+  return sharedAuthLimiter;
+}
+
 export function resetMemoryRateLimiterForTests() {
   sharedLimiter = null;
   sharedSensitiveLimiter = null;
+  sharedAdminLimiter = null;
+  sharedAuthLimiter = null;
 }
 
 /**

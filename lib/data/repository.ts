@@ -1,14 +1,54 @@
 import { unstable_cache } from "next/cache";
 import { asc, desc, eq, isNull } from "drizzle-orm";
+import { getCompanyPalette } from "@/lib/brand";
 import { COMPANIES, MODELS } from "@/lib/data/models";
-import type { CompanyItem, CompanySlug, ModelItem } from "@/lib/data/types";
+import type {
+  CompanyItem,
+  CompanySlug,
+  ModelItem,
+  ModelPriceHistoryPoint,
+} from "@/lib/data/types";
+import { computeBlendedPrice } from "@/lib/pricing";
 import { createDbClient } from "@/lib/db";
 import { companies, models, prices, scores, benchmarks, sources } from "@/lib/db/schema";
 import { MODELS_PUBLIC_TAG, companyTag, modelTag } from "@/lib/cache/tags";
-import { maybeTriggerBackgroundSync } from "@/lib/sync/live-sync";
 
 const FALLBACK_COMPANY_META = new Map(COMPANIES.map((c) => [c.slug, c]));
 const FALLBACK_MODEL_META = new Map(MODELS.map((m) => [m.slug, m]));
+
+let lastGoodCompanies: CompanyItem[] | null = null;
+let lastGoodModels: ModelItem[] | null = null;
+
+export class DatabaseUnavailableError extends Error {
+  constructor(message = "Database is temporarily unavailable.") {
+    super(message);
+    this.name = "DatabaseUnavailableError";
+  }
+}
+
+export interface ActivePriceMeta {
+  effectiveFrom: Date;
+  notes: string | null;
+  sourceUrl: string | null;
+  sourcePublisher: string | null;
+}
+
+export function resolvePriceCheckedAt(
+  price: ActivePriceMeta | undefined,
+  modelMeta: Pick<ModelItem, "priceCheckedAt"> | undefined,
+): string | null {
+  if (
+    price &&
+    (price.notes?.includes("verified:") ||
+      price.sourceUrl?.includes("openrouter.ai") ||
+      price.sourcePublisher === "OpenRouter" ||
+      !modelMeta ||
+      modelMeta.priceCheckedAt !== null)
+  ) {
+    return price.effectiveFrom.toISOString().slice(0, 10);
+  }
+  return modelMeta?.priceCheckedAt ?? null;
+}
 
 function hasDatabaseConfigured(): boolean {
   const url = process.env.DATABASE_URL;
@@ -24,30 +64,35 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
   try {
     const rows = await db.select().from(companies).orderBy(asc(companies.sortOrder));
     if (rows.length === 0) {
-      return COMPANIES;
+      if (lastGoodCompanies) return lastGoodCompanies;
+      throw new DatabaseUnavailableError("Companies table is empty.");
     }
 
-    return rows.map((row) => {
+    const result = rows.map((row) => {
       const slug = row.slug as CompanySlug;
       const meta = FALLBACK_COMPANY_META.get(slug);
+      const palette = getCompanyPalette(slug);
       return {
         slug,
         name: row.name,
         website: row.website ?? meta?.website ?? "https://checkmodels.dev",
         blurb: row.blurb ?? meta?.blurb ?? "",
         guide: meta?.guide ?? "",
-        accentColor: meta?.accentColor ?? "#141414",
-        surfaceBg: meta?.surfaceBg ?? "#f4f1ea",
-        surfaceInk: meta?.surfaceInk ?? "#141414",
+        accentColor: palette.accent,
+        surfaceBg: palette.cardBg,
+        surfaceInk: palette.cardInk,
         sortOrder: row.sortOrder,
       };
     });
+    lastGoodCompanies = result;
+    return result;
   } catch (err) {
-    console.warn(
-      "fetchCompaniesFromDb failed; using static fallback:",
+    console.error(
+      "[repository] fetchCompaniesFromDb failed while DATABASE_URL is configured:",
       err instanceof Error ? err.message : err,
     );
-    return COMPANIES;
+    if (lastGoodCompanies) return lastGoodCompanies;
+    throw new DatabaseUnavailableError();
   } finally {
     await client.end();
   }
@@ -58,13 +103,12 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
     return MODELS;
   }
 
-  maybeTriggerBackgroundSync();
-
   const { db, client } = createDbClient();
   try {
     const modelRows = await db.select().from(models).orderBy(desc(models.releasedAt));
     if (modelRows.length === 0) {
-      return MODELS;
+      if (lastGoodModels) return lastGoodModels;
+      throw new DatabaseUnavailableError("Models table is empty.");
     }
 
     const companyRows = await db.select().from(companies);
@@ -77,7 +121,9 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         outputPerMtok: prices.outputPerMtok,
         cachedInputPerMtok: prices.cachedInputPerMtok,
         effectiveFrom: prices.effectiveFrom,
+        notes: prices.notes,
         sourceUrl: sources.url,
+        sourcePublisher: sources.publisher,
       })
       .from(prices)
       .innerJoin(sources, eq(prices.sourceId, sources.id))
@@ -101,7 +147,9 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
       })
       .from(scores)
       .innerJoin(benchmarks, eq(scores.benchmarkId, benchmarks.id))
-      .innerJoin(sources, eq(scores.sourceId, sources.id));
+      .innerJoin(sources, eq(scores.sourceId, sources.id))
+      .where(eq(scores.isPreferred, true))
+      .orderBy(desc(scores.measuredAt), desc(scores.id));
 
     const scoresByModelId = new Map<number, ModelItem["scores"]>();
     for (const s of scoreRows) {
@@ -121,14 +169,17 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
       scoresByModelId.set(s.modelId, list);
     }
 
-    return modelRows.map((row) => {
+    const result = modelRows.map((row) => {
       const comp = companyById.get(row.companyId);
       const compSlug = (comp?.slug ?? "openai") as CompanySlug;
       const compMeta = FALLBACK_COMPANY_META.get(compSlug);
+      const palette = getCompanyPalette(compSlug);
       const modelMeta = FALLBACK_MODEL_META.get(row.slug);
       const price = priceByModelId.get(row.id);
       const modelScores = scoresByModelId.get(row.id) ?? [];
       const aaIndexScore = modelScores.find((s) => s.benchmarkSlug === "aa-intelligence-index");
+      const aaSpeedScore = modelScores.find((s) => s.benchmarkSlug === "aa-output-speed");
+      const aaTtftScore = modelScores.find((s) => s.benchmarkSlug === "aa-ttft");
 
       return {
         slug: row.slug,
@@ -137,7 +188,8 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         name: row.name,
         family: row.family ?? row.name,
         apiId: row.apiId,
-        tier: row.tier ?? "General",
+        tier: row.tier === "Live" ? "General" : (row.tier ?? "General"),
+        status: row.status ?? modelMeta?.status ?? "active",
         modalitiesIn: row.modalitiesIn,
         modalitiesOut: row.modalitiesOut,
         contextTokens: row.contextTokens,
@@ -151,32 +203,70 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         inputPerMtok: price?.inputPerMtok ? Number(price.inputPerMtok) : null,
         outputPerMtok: price?.outputPerMtok ? Number(price.outputPerMtok) : null,
         cachedInputPerMtok: price?.cachedInputPerMtok ? Number(price.cachedInputPerMtok) : null,
-        intelligenceIndex: modelMeta?.intelligenceIndex ?? aaIndexScore?.valueNum ?? null,
-        intelligenceIndexName:
-          modelMeta?.intelligenceIndexName ?? (aaIndexScore ? aaIndexScore.benchmarkName : null),
-        intelligenceIndexDate:
-          modelMeta?.intelligenceIndexDate ?? (aaIndexScore ? aaIndexScore.measuredAt : null),
+        intelligenceIndex: aaIndexScore?.valueNum ?? null,
+        intelligenceIndexName: aaIndexScore ? aaIndexScore.benchmarkName : null,
+        intelligenceIndexDate: aaIndexScore ? aaIndexScore.measuredAt : null,
+        intelligenceIndexVersion: null,
+        intelligenceIndexVariant: null,
+        speedTokensPerSec: aaSpeedScore?.valueNum ?? null,
+        ttftSeconds: aaTtftScore?.valueNum ?? null,
         priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "https://checkmodels.dev",
-        priceCheckedAt: price
-          ? price.effectiveFrom.toISOString().slice(0, 10)
-          : (modelMeta?.priceCheckedAt ?? "—"),
+        priceSourcePublisher: price?.sourcePublisher ?? null,
+        priceCheckedAt: resolvePriceCheckedAt(price, modelMeta),
         providerDocsUrl: modelMeta?.providerDocsUrl ?? comp?.website ?? "https://checkmodels.dev",
-        cardBg: modelMeta?.cardBg ?? compMeta?.surfaceBg ?? "#f4f1ea",
-        cardSpine: modelMeta?.cardSpine ?? compMeta?.accentColor ?? "#141414",
-        cardInk: modelMeta?.cardInk ?? compMeta?.surfaceInk ?? "#141414",
+        cardBg: palette.cardBg,
+        cardSpine: palette.cardSpine,
+        cardInk: palette.cardInk,
         baseTiltDeg: modelMeta?.baseTiltDeg ?? 0,
         scores: modelScores,
       };
     });
+    lastGoodModels = result;
+    return result;
   } catch (err) {
-    console.warn(
-      "fetchModelsFromDb failed; using static fallback:",
+    console.error(
+      "[repository] fetchModelsFromDb failed while DATABASE_URL is configured:",
       err instanceof Error ? err.message : err,
     );
-    return MODELS;
+    if (lastGoodModels) return lastGoodModels;
+    throw new DatabaseUnavailableError();
   } finally {
     await client.end();
   }
+}
+
+async function fetchLastUpdatedLabelFromDb(): Promise<string> {
+  if (!hasDatabaseConfigured()) {
+    return "Static catalog";
+  }
+  const { db, client } = createDbClient();
+  try {
+    const [latestPrice] = await db
+      .select({ effectiveFrom: prices.effectiveFrom })
+      .from(prices)
+      .where(isNull(prices.effectiveTo))
+      .orderBy(desc(prices.effectiveFrom))
+      .limit(1);
+    if (latestPrice?.effectiveFrom) {
+      return `Updated ${latestPrice.effectiveFrom.toISOString().slice(0, 10)}`;
+    }
+    return "Database active";
+  } catch {
+    return "Database active";
+  } finally {
+    await client.end();
+  }
+}
+
+export async function getLastUpdatedLabel(): Promise<string> {
+  if (!hasDatabaseConfigured()) {
+    return "Static catalog";
+  }
+  return withPublicCache(
+    fetchLastUpdatedLabelFromDb,
+    ["public-last-updated-v1"],
+    [MODELS_PUBLIC_TAG],
+  );
 }
 
 async function withPublicCache<T>(
@@ -222,5 +312,82 @@ export function getModelsByCompany(companySlug: string): Promise<ModelItem[]> {
     },
     [`repository:company:${companySlug}`],
     [MODELS_PUBLIC_TAG, companyTag(companySlug)],
+  );
+}
+
+export async function fetchModelPriceHistoryFromDb(
+  slug: string,
+): Promise<ModelPriceHistoryPoint[]> {
+  if (!hasDatabaseConfigured()) {
+    const m = FALLBACK_MODEL_META.get(slug);
+    if (!m) return [];
+    return [
+      {
+        id: 1,
+        effectiveFrom: m.priceCheckedAt ?? m.releasedAt,
+        effectiveTo: null,
+        inputPerMtok: m.inputPerMtok,
+        outputPerMtok: m.outputPerMtok,
+        cachedInputPerMtok: m.cachedInputPerMtok,
+        blendedPerMtok: computeBlendedPrice(m.inputPerMtok, m.outputPerMtok),
+        sourceUrl: m.priceSourceUrl,
+        sourcePublisher: m.priceSourcePublisher ?? null,
+      },
+    ];
+  }
+
+  const { db, client } = createDbClient();
+  try {
+    const [modelRow] = await db
+      .select({ id: models.id })
+      .from(models)
+      .where(eq(models.slug, slug))
+      .limit(1);
+    if (!modelRow) return [];
+
+    const rows = await db
+      .select({
+        id: prices.id,
+        inputPerMtok: prices.inputPerMtok,
+        outputPerMtok: prices.outputPerMtok,
+        cachedInputPerMtok: prices.cachedInputPerMtok,
+        effectiveFrom: prices.effectiveFrom,
+        effectiveTo: prices.effectiveTo,
+        sourceUrl: sources.url,
+        sourcePublisher: sources.publisher,
+      })
+      .from(prices)
+      .innerJoin(sources, eq(prices.sourceId, sources.id))
+      .where(eq(prices.modelId, modelRow.id))
+      .orderBy(asc(prices.effectiveFrom));
+
+    return rows.map((r) => {
+      const inp = r.inputPerMtok !== null ? Number(r.inputPerMtok) : null;
+      const out = r.outputPerMtok !== null ? Number(r.outputPerMtok) : null;
+      const cached = r.cachedInputPerMtok !== null ? Number(r.cachedInputPerMtok) : null;
+      return {
+        id: r.id,
+        effectiveFrom: r.effectiveFrom.toISOString().slice(0, 10),
+        effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().slice(0, 10) : null,
+        inputPerMtok: inp,
+        outputPerMtok: out,
+        cachedInputPerMtok: cached,
+        blendedPerMtok: computeBlendedPrice(inp, out),
+        sourceUrl: r.sourceUrl,
+        sourcePublisher: r.sourcePublisher,
+      };
+    });
+  } catch {
+    return [];
+  } finally {
+    await client.end();
+  }
+}
+
+export function getModelPriceHistory(slug: string): Promise<ModelPriceHistoryPoint[]> {
+  return withPublicCache(
+    () => fetchModelPriceHistoryFromDb(slug),
+    [`repository:price-history:${slug}`],
+    [MODELS_PUBLIC_TAG, modelTag(slug)],
   );
 }

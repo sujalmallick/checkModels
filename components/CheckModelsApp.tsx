@@ -1,25 +1,44 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CompanyItem, CompanySlug, ModelItem, UsePickerPreset } from "@/lib/data/types";
 import {
   applySearchQueryToFilterState,
+  clearExploreFilters,
   parseFilterStateFromSearchParams,
   serializeFilterStateToSearchParams,
   type ExploreFilterState,
 } from "@/lib/filters";
 import { formatStarCount, GITHUB_REPO_URL } from "@/lib/github/stars";
+import { pickOrbitModels } from "@/lib/orbit";
 import { parseQuery } from "@/lib/query";
-import { MiniSearchProvider } from "@/lib/search";
+import { filterAndSortModels } from "@/lib/query/filter-models";
+import type { SearchProvider } from "@/lib/search";
 import { Logo } from "@/components/Logo";
 import { Footer } from "@/components/Footer";
 import { SearchBox } from "@/components/SearchBox";
-import { ModelDetailDrawer } from "@/components/ModelDetailDrawer";
-import { CompareModal } from "@/components/CompareModal";
-import { OrbitView } from "@/views/orbit/OrbitView";
-import { ListView } from "@/views/list/ListView";
+import { OrbitStage } from "@/views/orbit/OrbitStage";
+
+const ListView = dynamic(
+  () => import("@/views/list/ListView").then((m) => m.ListView),
+  {
+    loading: () => (
+      <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-[var(--mute)] sm:px-6">
+        Loading model list&hellip;
+      </div>
+    ),
+  },
+);
+
+const ModelDetailDrawer = dynamic(
+  () => import("@/components/ModelDetailDrawer").then((m) => m.ModelDetailDrawer),
+);
+
+const CompareModal = dynamic(
+  () => import("@/components/CompareModal").then((m) => m.CompareModal),
+);
 
 const ExploreView = dynamic(
   () => import("@/views/explore/ExploreView").then((m) => m.ExploreView),
@@ -40,43 +59,76 @@ interface CheckModelsAppProps {
   presets: UsePickerPreset[];
   lastUpdatedLabel: string;
   githubStars?: number | null;
+  srOnlyDirectory?: React.ReactNode;
 }
 
 export function CheckModelsApp({
   companies,
   models,
   presets,
+  lastUpdatedLabel,
   githubStars = null,
+  srOnlyDirectory,
 }: CheckModelsAppProps) {
-  const searchParams = useSearchParams();
-
-  const [view, setView] = useState<ViewMode>(() => {
-    const v = searchParams.get("view");
-    return v === "orbit" || v === "list" || v === "explore" ? v : "orbit";
-  });
-  const [activeCompany, setActiveCompany] = useState<CompanySlug>(() => {
-    const c = searchParams.get("company") as CompanySlug | null;
-    return c && companies.some((comp) => comp.slug === c) ? c : (companies[0]?.slug ?? "anthropic");
-  });
-  const [searchQuery, setSearchQuery] = useState(() => searchParams.get("q") ?? "");
-  const [selectedSlug, setSelectedSlug] = useState<string | null>(() => {
-    const m = searchParams.get("model");
-    return m && models.some((mod) => mod.slug === m) ? m : null;
-  });
-  const [compareSlugs, setCompareSlugs] = useState<string[]>(() => {
-    const cmp = searchParams.get("compare");
-    if (!cmp) return [];
-    return cmp
-      .split(",")
-      .filter((slug) => models.some((mod) => mod.slug === slug))
-      .slice(0, 3);
-  });
+  const appRootRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const didInitFromUrlRef = useRef(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobilePrototype, setMobilePrototype] = useState<"a" | "b" | undefined>(undefined);
+  const [view, setView] = useState<ViewMode>("orbit");
+  const [activeCompany, setActiveCompany] = useState<CompanySlug | "all">(
+    companies[0]?.slug ?? "anthropic",
+  );
+  const [searchQuery, setSearchQuery] = useState("");
+  const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
+  const [compareSlugs, setCompareSlugs] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
   const [nerdStats, setNerdStats] = useState(false);
   const [githubToast, setGithubToast] = useState<string | null>(null);
   const [exploreFilters, setExploreFilters] = useState<ExploreFilterState>(() =>
-    parseFilterStateFromSearchParams(searchParams),
+    clearExploreFilters(),
   );
+
+  // Hydrate URL query params on mount so initial SSR HTML renders the hero without Suspense bailout
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (!params.toString()) {
+      didInitFromUrlRef.current = true;
+      return;
+    }
+    queueMicrotask(() => {
+      const rawM = params.get("m");
+      if (rawM === "a" || rawM === "b") setMobilePrototype(rawM);
+
+      const v = params.get("view");
+      if (v === "orbit" || v === "list" || v === "explore") setView(v);
+
+      const c = params.get("company");
+      if (c === "all" || (c && companies.some((comp) => comp.slug === c))) {
+        setActiveCompany(c);
+      }
+
+      const q = params.get("q");
+      if (q) setSearchQuery(q);
+
+      const m = params.get("model");
+      if (m && models.some((mod) => mod.slug === m)) setSelectedSlug(m);
+
+      const cmp = params.get("compare");
+      if (cmp) {
+        setCompareSlugs(
+          cmp
+            .split(",")
+            .filter((slug) => models.some((mod) => mod.slug === slug))
+            .slice(0, 3),
+        );
+      }
+
+      setExploreFilters(parseFilterStateFromSearchParams(params));
+      didInitFromUrlRef.current = true;
+    });
+  }, [companies, models]);
 
   const handleSearchChange = useCallback((nextQuery: string) => {
     setSearchQuery(nextQuery);
@@ -94,11 +146,32 @@ export function CheckModelsApp({
     return () => window.clearTimeout(timer);
   }, [githubToast]);
 
+  // Keep --header-h synced with actual header height so sticky CompanyTabs never hides behind header
+  useEffect(() => {
+    const headerEl = headerRef.current;
+    const rootEl = appRootRef.current;
+    if (!headerEl || !rootEl) return;
+
+    const syncHeight = () => {
+      const h = Math.ceil(headerEl.getBoundingClientRect().height);
+      if (h > 0) rootEl.style.setProperty("--header-h", `${h}px`);
+    };
+    syncHeight();
+
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(headerEl);
+    return () => observer.disconnect();
+  }, []);
+
   // Sync URL state
   useEffect(() => {
+    if (!didInitFromUrlRef.current) return;
     let params = new URLSearchParams();
     if (view !== "orbit") params.set("view", view);
-    if (view === "list" && activeCompany !== "anthropic") params.set("company", activeCompany);
+    if (view === "list" && activeCompany !== (companies[0]?.slug ?? "anthropic")) {
+      params.set("company", activeCompany);
+    }
     if (view === "explore") {
       params = serializeFilterStateToSearchParams(exploreFilters, params);
     } else if (searchQuery.trim()) {
@@ -106,10 +179,47 @@ export function CheckModelsApp({
     }
     if (selectedSlug) params.set("model", selectedSlug);
     if (compareSlugs.length > 0) params.set("compare", compareSlugs.join(","));
+    if (mobilePrototype) params.set("m", mobilePrototype);
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
-  }, [view, activeCompany, searchQuery, selectedSlug, compareSlugs, exploreFilters]);
+  }, [view, activeCompany, companies, searchQuery, selectedSlug, compareSlugs, exploreFilters, mobilePrototype]);
+
+  // Close mobile menu on Escape (restoring focus) or outside click
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setMobileMenuOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
+        setMobileMenuOpen(false);
+      }
+    };
+
+    window.addEventListener("keydown", onKeyDown);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [mobileMenuOpen]);
+
+  // Automatically close mobile menu if viewport grows to >= 640px
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 640px)");
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setMobileMenuOpen(false);
+    };
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
 
   // Keyboard shortcut 'C' to open compare modal
   useEffect(() => {
@@ -119,7 +229,8 @@ export function CheckModelsApp({
         !e.metaKey &&
         !e.ctrlKey &&
         document.activeElement?.tagName !== "INPUT" &&
-        document.activeElement?.tagName !== "TEXTAREA"
+        document.activeElement?.tagName !== "TEXTAREA" &&
+        document.activeElement?.tagName !== "SELECT"
       ) {
         if (compareSlugs.length > 0) {
           e.preventDefault();
@@ -131,52 +242,48 @@ export function CheckModelsApp({
     return () => window.removeEventListener("keydown", onKey);
   }, [compareSlugs.length]);
 
-  const searchProvider = useMemo(
-    () =>
-      new MiniSearchProvider(
-        models.map((m) => ({
-          slug: m.slug,
-          name: m.name,
-          apiId: m.apiId ?? "",
-          companyName: m.companyName,
-          companySlug: m.companySlug,
-          bestFor: m.bestFor,
-          family: m.family,
-        })),
-      ),
-    [models],
-  );
+  const [searchState, setSearchState] = useState<{
+    models: ModelItem[];
+    provider: SearchProvider;
+  } | null>(null);
 
   const parsedQuery = useMemo(() => parseQuery(searchQuery), [searchQuery]);
+  const searchProvider = searchState?.models === models ? searchState.provider : null;
 
-  const filteredModels = useMemo(() => {
-    let result = models;
+  useEffect(() => {
+    if (!parsedQuery.textTerms || searchProvider) return;
+    let cancelled = false;
+    void import("@/lib/search").then(({ MiniSearchProvider }) => {
+      if (cancelled) return;
+      setSearchState({
+        models,
+        provider: new MiniSearchProvider(
+          models.map((m) => ({
+            slug: m.slug,
+            name: m.name,
+            apiId: m.apiId ?? "",
+            companyName: m.companyName,
+            companySlug: m.companySlug,
+            bestFor: m.bestFor,
+            family: m.family,
+          })),
+        ),
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [models, parsedQuery.textTerms, searchProvider]);
 
-    if (parsedQuery.openWeights === true) {
-      result = result.filter((m) => m.openWeights);
-    }
-    if (parsedQuery.maxOutputPrice !== null) {
-      const cap = parsedQuery.maxOutputPrice;
-      result = result.filter((m) => m.outputPerMtok !== null && m.outputPerMtok <= cap);
-    }
-    if (parsedQuery.minContextTokens !== null) {
-      const minCtx = parsedQuery.minContextTokens;
-      result = result.filter((m) => m.contextTokens !== null && m.contextTokens >= minCtx);
-    }
-    if (parsedQuery.modality !== null) {
-      const mod = parsedQuery.modality;
-      result = result.filter((m) => m.modalitiesIn.includes(mod));
-    }
-    if (parsedQuery.textTerms) {
-      const hits = searchProvider.search(parsedQuery.textTerms);
-      const hitOrder = new Map(hits.map((h, i) => [h.slug, i]));
-      result = result
-        .filter((m) => hitOrder.has(m.slug))
-        .sort((a, b) => (hitOrder.get(a.slug) ?? 999) - (hitOrder.get(b.slug) ?? 999));
-    }
-
-    return result;
-  }, [models, parsedQuery, searchProvider]);
+  const filteredModels = useMemo(
+    () =>
+      filterAndSortModels(models, {
+        parsedQuery,
+        searchProvider,
+        allowAaMetrics: true,
+      }),
+    [models, parsedQuery, searchProvider],
+  );
 
   const toggleCompare = useCallback((slug: string) => {
     setCompareSlugs((prev) => {
@@ -196,50 +303,50 @@ export function CheckModelsApp({
     [models, compareSlugs],
   );
 
-  const orbitModels = useMemo(() => {
-    const byCompany = new Map<string, ModelItem[]>();
-    for (const m of filteredModels) {
-      const list = byCompany.get(m.companySlug) ?? [];
-      list.push(m);
-      byCompany.set(m.companySlug, list);
-    }
-    const picked: ModelItem[] = [];
-    const queues = Array.from(byCompany.values());
-    let round = 0;
-    while (picked.length < 14 && queues.some((q) => round < q.length)) {
-      for (const q of queues) {
-        if (round < q.length && picked.length < 14) {
-          picked.push(q[round]!);
-        }
-      }
-      round += 1;
-    }
-    return picked;
+  const [orbitModels, setOrbitModels] = useState<ModelItem[]>(() =>
+    pickOrbitModels(filteredModels, { count: 12, rng: () => 0.5 }),
+  );
+
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      setOrbitModels(pickOrbitModels(filteredModels, { count: 12 }));
+    });
+    return () => cancelAnimationFrame(id);
+  }, [filteredModels]);
+
+  const handleShuffleOrbit = useCallback(() => {
+    setOrbitModels((prev) =>
+      pickOrbitModels(filteredModels, {
+        count: 12,
+        exclude: prev.map((m) => m.slug),
+      }),
+    );
   }, [filteredModels]);
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div ref={appRootRef} className="flex min-h-screen flex-col">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--paper)]/90 backdrop-blur-md">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--paper)]/80 backdrop-blur-2xl backdrop-saturate-150"
+      >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
-          {/* Left: checkModels Logo & subtle count */}
+          {/* Left: checkModels Logo */}
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
             <button
               type="button"
-              onClick={() => setView("orbit")}
-              className="text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ink)]"
+              onClick={() => {
+                setView("orbit");
+                setMobileMenuOpen(false);
+              }}
+              className="touch-target-44 text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ink)]"
             >
               <Logo />
             </button>
-            <span className="hidden border-l border-[var(--line)] pl-4 text-xs text-[var(--mute)] xl:inline-block">
-              {filteredModels.length === models.length
-                ? `${models.length} models · ${companies.length} labs`
-                : `${filteredModels.length} of ${models.length} models`}
-            </span>
           </div>
 
-          {/* Center: Search */}
-          <div className="order-last w-full sm:order-none sm:w-auto sm:flex-1 sm:max-w-[360px]">
+          {/* Center: Search (desktop/tablet >=640px) */}
+          <div className="hidden sm:block sm:flex-1 sm:max-w-[360px]">
             <SearchBox
               value={searchQuery}
               onChange={handleSearchChange}
@@ -249,30 +356,15 @@ export function CheckModelsApp({
             />
           </div>
 
-          {/* Right: Compare Tray + GitHub Stars */}
+          {/* Right: GitHub Stars + Mobile Menu Button */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            <button
-              type="button"
-              onClick={() => setCompareOpen(true)}
-              className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors sm:px-3.5 sm:py-1.5 sm:text-xs ${
-                compareSlugs.length > 0
-                  ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
-                  : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"
-              }`}
-            >
-              Compare ({compareSlugs.length}/3)
-            </button>
-
-            <span aria-hidden="true" className="hidden h-4 w-px bg-[var(--line)] sm:block" />
-
             <a
               href={GITHUB_REPO_URL}
               target="_blank"
               rel="noopener noreferrer"
               onClick={() => setGithubToast("Opening GitHub — star checkModels if it helps!")}
-              aria-label={`View checkModels on GitHub (${githubStars ?? 0} stars)`}
               data-testid="header-github-link"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:px-3 sm:py-1.5 sm:text-xs"
+              className="touch-target-44 inline-flex items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:px-3 sm:py-1.5 sm:text-xs"
             >
               <svg aria-hidden="true" viewBox="0 0 16 16" className="h-3.5 w-3.5 fill-current">
                 <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
@@ -284,61 +376,160 @@ export function CheckModelsApp({
               >
                 <path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z" />
               </svg>
+              <span className="sr-only">View checkModels on GitHub (</span>
               <span className="font-mono tabular-nums" data-testid="header-github-stars">
                 {formatStarCount(githubStars ?? 0)}
               </span>
+              <span className="sr-only"> stars)</span>
             </a>
+
+            <button
+              ref={menuButtonRef}
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              data-testid="mobile-menu-button"
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-menu"
+              className="touch-target-44 inline-flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:hidden"
+            >
+              {mobileMenuOpen ? (
+                <svg
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                >
+                  <path d="M4 4l8 8M12 4l-8 8" />
+                </svg>
+              ) : (
+                <svg
+                  aria-hidden="true"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                >
+                  <path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11" />
+                </svg>
+              )}
+            </button>
           </div>
         </div>
+
+        {/* Mobile Menu Dropdown */}
+        {mobileMenuOpen && (
+          <div
+            id="mobile-nav-menu"
+            className="absolute inset-x-0 top-full max-h-[calc(100dvh-var(--header-h,56px))] overflow-y-auto border-b border-[var(--line)] bg-[var(--paper)] px-3 py-4 shadow-2xl backdrop-blur-md sm:hidden"
+          >
+            <div className="mx-auto max-w-md space-y-4">
+              <SearchBox
+                value={searchQuery}
+                onChange={handleSearchChange}
+                parsedQuery={parsedQuery}
+                suggestions={filteredModels}
+                onSelectModel={(slug) => {
+                  setSelectedSlug(slug);
+                  setMobileMenuOpen(false);
+                }}
+              />
+
+              <div className="space-y-1.5">
+                <p className="px-1 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)]">
+                  Views
+                </p>
+                <div className="grid grid-cols-3 gap-2">
+                  {(
+                    [
+                      { id: "orbit", label: "Orbit" },
+                      { id: "list", label: "Model list" },
+                      { id: "explore", label: "Analytics" },
+                    ] as const
+                  ).map((item) => {
+                    const active = view === item.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => {
+                          setView(item.id);
+                          setMobileMenuOpen(false);
+                        }}
+                        className={`inline-flex min-h-[44px] items-center justify-center rounded-xl border px-3 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                          active
+                            ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                            : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                {compareSlugs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCompareOpen(true);
+                      setMobileMenuOpen(false);
+                    }}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                  >
+                    Compare ({compareSlugs.length}/3)
+                  </button>
+                )}
+              </div>
+
+              <nav aria-label="Mobile navigation" className="space-y-1.5">
+                <p className="px-1 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)]">
+                  Pages
+                </p>
+                <div className="grid grid-cols-2 gap-2">
+                  {[
+                    { href: "/compare", label: "Compare" },
+                    { href: "/benchmarks", label: "Benchmarks" },
+                    { href: "/changelog", label: "Changelog" },
+                    { href: "/use/coding-agents", label: "Use cases" },
+                    { href: "/glossary", label: "Glossary" },
+                  ].map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="inline-flex min-h-[44px] items-center justify-between rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                    >
+                      <span>{item.label}</span>
+                      <span aria-hidden="true" className="text-[var(--mute)]">
+                        &rarr;
+                      </span>
+                    </Link>
+                  ))}
+                </div>
+              </nav>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* Active View Plugin */}
       <main className="flex-1">
-        {view !== "orbit" && (
-          <nav
-            aria-label="View navigation"
-            className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 pt-4 sm:px-6"
-          >
-            <div className="flex flex-wrap items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)]/80 p-1 text-xs">
-              <button
-                type="button"
-                onClick={() => setView("orbit")}
-                className="rounded-full px-3 py-1 text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
-              >
-                Orbit
-              </button>
-              <button
-                type="button"
-                onClick={() => setView("list")}
-                className={`rounded-full px-3 py-1 transition-colors ${
-                  view === "list"
-                    ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
-                    : "text-[var(--mute)] hover:text-[var(--ink)]"
-                }`}
-              >
-                Company Table
-              </button>
-              <button
-                type="button"
-                onClick={() => setView("explore")}
-                className={`rounded-full px-3 py-1 transition-colors ${
-                  view === "explore"
-                    ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
-                    : "text-[var(--mute)] hover:text-[var(--ink)]"
-                }`}
-              >
-                Explore
-              </button>
-            </div>
-          </nav>
-        )}
-
+        {srOnlyDirectory}
         {view === "orbit" && (
-          <OrbitView
+          <OrbitStage
             models={orbitModels}
             onSelectModel={(slug) => setSelectedSlug(slug)}
             onSwitchToList={() => setView("list")}
-            onSwitchToExplore={() => setView("explore")}
+            onShuffle={handleShuffleOrbit}
+            mobilePrototype={mobilePrototype}
           />
         )}
 
@@ -352,11 +543,14 @@ export function CheckModelsApp({
             nerdStats={nerdStats}
             compareSlugs={compareSlugs}
             presets={presets}
+            lastUpdatedLabel={lastUpdatedLabel}
             onSelectCompany={setActiveCompany}
-            onSelectPreset={(q) => setSearchQuery(q)}
+            onSelectPreset={handleSearchChange}
             onToggleNerd={() => setNerdStats((prev) => !prev)}
             onSelectModel={(slug) => setSelectedSlug(slug)}
             onToggleCompare={toggleCompare}
+            onBackToOrbit={() => setView("orbit")}
+            onOpenAnalytics={() => setView("explore")}
           />
         )}
 
@@ -366,28 +560,47 @@ export function CheckModelsApp({
             models={models}
             filterState={exploreFilters}
             onFilterStateChange={handleExploreFiltersChange}
+            onBackToList={() => setView("list")}
           />
         )}
       </main>
 
       <Footer onSelectView={setView} />
 
+      {/* Visible Compare Floating Dock */}
+      {compareSlugs.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setCompareOpen(true)}
+          data-testid="compare-dock-button"
+          className={`fixed right-4 z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--ink)] px-4 py-2 text-xs font-medium text-[var(--paper)] shadow-lg transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:right-6 ${
+            view === "orbit" ? "bottom-20 md:bottom-20" : "bottom-5 sm:bottom-6"
+          }`}
+        >
+          <span>Compare ({compareSlugs.length}/3)</span>
+        </button>
+      )}
+
       {/* Detail Drawer */}
-      <ModelDetailDrawer
-        model={selectedModel}
-        isCompared={selectedModel ? compareSlugs.includes(selectedModel.slug) : false}
-        canAddCompare={compareSlugs.length < 3}
-        onClose={() => setSelectedSlug(null)}
-        onToggleCompare={toggleCompare}
-      />
+      {selectedModel && (
+        <ModelDetailDrawer
+          model={selectedModel}
+          isCompared={compareSlugs.includes(selectedModel.slug)}
+          canAddCompare={compareSlugs.length < 3}
+          onClose={() => setSelectedSlug(null)}
+          onToggleCompare={toggleCompare}
+        />
+      )}
 
       {/* Compare Modal */}
-      <CompareModal
-        open={compareOpen}
-        models={comparedModels}
-        onClose={() => setCompareOpen(false)}
-        onRemove={(slug) => setCompareSlugs((prev) => prev.filter((s) => s !== slug))}
-      />
+      {compareOpen && (
+        <CompareModal
+          open={compareOpen}
+          models={comparedModels}
+          onClose={() => setCompareOpen(false)}
+          onRemove={(slug) => setCompareSlugs((prev) => prev.filter((s) => s !== slug))}
+        />
+      )}
 
       {/* GitHub Star Toast */}
       {githubToast && (

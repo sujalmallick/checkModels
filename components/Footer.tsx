@@ -10,7 +10,7 @@ interface FooterProps {
 
 const EXPLORE_VIEWS = [
   { id: "orbit", label: "3D Orbit" },
-  { id: "list", label: "Company Table" },
+  { id: "list", label: "Model list" },
   { id: "explore", label: "Price vs. Context" },
 ] as const;
 
@@ -18,6 +18,7 @@ const RESOURCE_LINKS = [
   { href: "/benchmarks", label: "Benchmarks" },
   { href: "/compare", label: "Compare" },
   { href: "/changelog", label: "Changelog" },
+  { href: "/glossary", label: "Glossary" },
 ] as const;
 
 export function Footer({ onSelectView }: FooterProps) {
@@ -47,8 +48,7 @@ export function Footer({ onSelectView }: FooterProps) {
               </Link>
             )}
             <p className="text-sm text-[var(--mute)]">
-              Fast, minimal AI model directory. Every price and benchmark cites a primary source and
-              date—unpublished values stay <span className="font-mono">—</span>.
+              Minimal AI model directory with source-verified pricing and benchmarks.
             </p>
             <p className="text-xs text-[var(--mute)]">
               Made by Sujal Mallick (
@@ -128,14 +128,6 @@ export function Footer({ onSelectView }: FooterProps) {
                     </Link>
                   </li>
                 ))}
-                <li>
-                  <a
-                    href="/api/v1/models"
-                    className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                  >
-                    JSON API
-                  </a>
-                </li>
                 <li>
                   <a
                     href={GITHUB_REPO_URL}

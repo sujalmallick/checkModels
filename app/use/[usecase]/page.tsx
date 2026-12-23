@@ -3,10 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getModels } from "@/lib/data/repository";
 import { formatTokens } from "@/lib/pricing";
-import { USE_CASE_PAGES } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, USE_CASE_PAGES } from "@/lib/seo";
+import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { Footer } from "@/components/Footer";
 import { PriceCell } from "@/components/PriceCell";
 import { SubpageHeader } from "@/components/SubpageHeader";
+import { UseCasePickerHelper } from "@/components/UseCasePickerHelper";
+
+export const revalidate = 300;
 
 interface UseCasePageProps {
   params: Promise<{ usecase: string }>;
@@ -23,6 +28,7 @@ export async function generateMetadata({ params }: UseCasePageProps): Promise<Me
   return {
     title: `${entry.title} | checkModels`,
     description: entry.summary,
+    alternates: { canonical: `/use/${entry.slug}` },
   };
 }
 
@@ -33,9 +39,17 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
 
   const allModels = await getModels();
   const matchingModels = allModels.filter(entry.filter);
+  const breadcrumbLd = buildBreadcrumbJsonLd([
+    { name: "Home", path: "/" },
+    { name: entry.title, path: `/use/${entry.slug}` },
+  ]);
 
   return (
     <div className="min-h-screen">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(breadcrumbLd) }}
+      />
       <SubpageHeader />
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
         <header className="space-y-3 border-b border-[var(--line)] pb-8">
@@ -46,7 +60,9 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
           <p className="max-w-2xl text-base text-[var(--mute)]">{entry.summary}</p>
         </header>
 
-        <div className="mt-4 divide-y divide-[var(--line)]">
+        <UseCasePickerHelper models={allModels} initialUseCase={entry.slug} />
+
+        <div className="mt-6 divide-y divide-[var(--line)]">
           {matchingModels.map((model) => (
             <article
               key={model.slug}
@@ -77,6 +93,7 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
           ))}
         </div>
       </main>
+      <Footer />
     </div>
   );
 }

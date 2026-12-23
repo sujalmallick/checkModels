@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import { Inter, Inter_Tight } from "next/font/google";
 import { SITE_URL } from "@/lib/seo";
@@ -18,11 +18,35 @@ const interTight = Inter_Tight({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#121211",
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: "checkModels — AI Model Directory",
   description:
     "Fast, minimal public directory to compare AI models by pricing, context, capabilities, and verified benchmarks.",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    siteName: "checkModels",
+    url: SITE_URL,
+    title: "checkModels — AI Model Directory",
+    description:
+      "Fast, minimal public directory to compare AI models by pricing, context, capabilities, and verified benchmarks.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "checkModels — AI Model Directory",
+    description:
+      "Fast, minimal public directory to compare AI models by pricing, context, capabilities, and verified benchmarks.",
+  },
 };
 
 export default function RootLayout({
@@ -31,10 +55,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${interTight.variable}`}>
+    <html lang="en" className={`${inter.variable} ${interTight.variable}`} suppressHydrationWarning>
       <body className="min-h-screen antialiased">
         {children}
-        <Analytics />
+        {process.env.VERCEL === "1" ? <Analytics /> : null}
       </body>
     </html>
   );

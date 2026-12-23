@@ -21,6 +21,34 @@ describe("Phase 5 changelog & RSS", () => {
     expect(entry).not.toBeNull();
     expect(entry?.kind).toBe("price");
     expect(entry?.summary).toContain("$3 / $15 → $2.50 / $12");
+    expect(entry?.priceChangePct).toBe(-19);
+  });
+
+  it("includes price-drop and deprecation badges in RSS XML", () => {
+    const xml = buildRssXml([
+      {
+        id: "drop-1",
+        modelSlug: "gemini-4-neon",
+        modelName: "Gemini 4 Neon",
+        companyName: "Google",
+        kind: "price",
+        summary: "Price halved.",
+        happenedAt: "2026-12-12T00:00:00Z",
+        priceChangePct: -50,
+      },
+      {
+        id: "dep-1",
+        modelSlug: "legacy-1",
+        modelName: "Legacy 1",
+        companyName: "OpenAI",
+        kind: "deprecation",
+        summary: "Sunset scheduled.",
+        happenedAt: "2026-12-13T00:00:00Z",
+        deprecationDate: "2027-02-01",
+      },
+    ]);
+    expect(xml).toContain("[-50%]");
+    expect(xml).toContain("[Deprecating 2027-02-01]");
   });
 
   it("returns null when prices are unchanged", () => {

@@ -1,15 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  AA_FIXTURE_DATE,
-  AA_INDEX_NAME,
-  AA_INDEX_VERSION,
-  computeBlendedPricePerMtok,
-  getExploreFixturePoints,
-  type ChartPoint,
-} from "@/lib/data/explore-fixture";
+import type { ChartPoint } from "@/lib/data/explore-fixture";
 import type { CompanyItem, ModelItem } from "@/lib/data/types";
+import { computeBlendedPrice } from "@/lib/pricing";
 import {
   clearExploreFilters,
   filterChartPoints,
@@ -17,16 +11,12 @@ import {
   serializeFilterStateToSearchParams,
   type ExploreFilterState,
 } from "@/lib/filters";
-import {
-  getPlottablePoints,
-  LENS_CONFIGS,
-  selectRendererMode,
-  type ExploreLens,
-} from "./chart-math";
+import { getPlottablePoints, LENS_CONFIGS, type ExploreLens } from "./chart-math";
 import { ExploreChartSvg } from "./ExploreChartSvg";
 import { ExploreFilterBar } from "./ExploreFilterBar";
 import { ExploreShelf } from "./ExploreShelf";
 import { ExploreTable } from "./ExploreTable";
+import { TermHint } from "@/components/TermHint";
 
 interface ExploreViewProps {
   companies: CompanyItem[];
@@ -36,6 +26,7 @@ interface ExploreViewProps {
   initialPoints?: ChartPoint[];
   isLoading?: boolean;
   errorMessage?: string | null;
+  onBackToList?: () => void;
 }
 
 export function ExploreView({
@@ -46,38 +37,36 @@ export function ExploreView({
   initialPoints,
   isLoading = false,
   errorMessage = null,
+  onBackToList,
 }: ExploreViewProps) {
   const allPoints = useMemo(() => {
     if (initialPoints) return initialPoints;
-    const fixture = getExploreFixturePoints();
-    if (!models || models.length === 0) return fixture;
+    if (!models || models.length === 0) return [];
 
-    const fixtureBySlug = new Map(fixture.map((f) => [f.slug, f]));
     return models.map((m): ChartPoint => {
-      const fx = fixtureBySlug.get(m.slug);
+      const blended = computeBlendedPrice(m.inputPerMtok, m.outputPerMtok);
       return {
         slug: m.slug,
-        externalSlug: fx?.externalSlug ?? m.slug,
+        externalSlug: m.slug,
         name: m.name,
         companySlug: m.companySlug,
         companyName: m.companyName,
         inputPerMtok: m.inputPerMtok,
         outputPerMtok: m.outputPerMtok,
-        blendedPerMtok: computeBlendedPricePerMtok(m.inputPerMtok, m.outputPerMtok),
-        intelligenceIndex: m.intelligenceIndex ?? fx?.intelligenceIndex ?? null,
-        intelligenceIndexName:
-          m.intelligenceIndexName ?? fx?.intelligenceIndexName ?? AA_INDEX_NAME,
-        intelligenceIndexVersion: fx?.intelligenceIndexVersion ?? AA_INDEX_VERSION,
-        highestEffortVariant: fx?.highestEffortVariant ?? "standard",
-        speedTokensPerSec: fx?.speedTokensPerSec ?? null,
+        blendedPerMtok: blended !== null ? Number(blended.toFixed(4)) : null,
+        intelligenceIndex: m.intelligenceIndex ?? null,
+        intelligenceIndexName: m.intelligenceIndexName ?? "Not measured",
+        intelligenceIndexVersion: m.intelligenceIndexVersion ?? "—",
+        highestEffortVariant: m.intelligenceIndexVariant ?? "—",
+        speedTokensPerSec: m.speedTokensPerSec ?? null,
         contextTokens: m.contextTokens,
-        benchmarkCostUsd: fx?.benchmarkCostUsd ?? null,
+        benchmarkCostUsd: null,
         openWeights: m.openWeights,
         modalitiesIn: m.modalitiesIn,
         releasedAt: m.releasedAt,
-        measuredAt: m.intelligenceIndexDate ?? fx?.measuredAt ?? AA_FIXTURE_DATE,
+        measuredAt: m.intelligenceIndexDate ?? m.priceCheckedAt ?? "—",
         bestFor: m.bestFor || m.description || m.companyName,
-        sourceUrl: m.priceSourceUrl || "https://artificialanalysis.ai/",
+        sourceUrl: m.priceSourceUrl || "https://checkmodels.dev",
       };
     });
   }, [initialPoints, models]);
@@ -112,7 +101,9 @@ export function ExploreView({
     [onFilterStateChange],
   );
 
-  const [lens, setLens] = useState<ExploreLens>("value");
+  const [lens, setLens] = useState<ExploreLens>(() =>
+    getPlottablePoints(allPoints, "value").plotted.length < 5 ? "memory" : "value",
+  );
   const [showFrontier, setShowFrontier] = useState(true);
   const [fadeNonFrontier, setFadeNonFrontier] = useState(false);
   const [viewAsTable, setViewAsTable] = useState(false);
@@ -169,23 +160,33 @@ export function ExploreView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [pinnedSlugs.length]);
 
-  const rendererMode = selectRendererMode(plotted.length);
-
   return (
     <section className="mx-auto max-w-6xl space-y-5 px-3 py-6 sm:px-6 sm:py-8">
       {/* Header & Controls */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
+          {onBackToList && (
+            <button
+              type="button"
+              onClick={onBackToList}
+              className="touch-target-44 mb-2 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+            >
+              &larr; Back to Model list
+            </button>
+          )}
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ink)]">
-            Explore Models
+            Model Analytics
           </h1>
           <p className="mt-1 text-sm text-[var(--mute)]">
-            Compare Intelligence Index against blended price, speed, and context. Click any dot to
-            pin up to 3 models.
+            Compare overall capability (Intelligence Index
+            <TermHint termId="intelligence-index" />) against blended price
+            <TermHint termId="blended-price" />, output speed
+            <TermHint termId="tokens-per-second" />, and context window
+            <TermHint termId="context-window" />. Click any dot to pin up to 3 models.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-5 text-xs">
           {/* Lens selector */}
           <div
             role="group"
@@ -198,7 +199,7 @@ export function ExploreView({
                 type="button"
                 aria-pressed={lens === id}
                 onClick={() => setLens(id)}
-                className={`rounded-full px-3 py-1.5 transition-colors ${
+                className={`touch-target-44 rounded-full px-3 py-1.5 transition-colors ${
                   lens === id
                     ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
                     : "text-[var(--mute)] hover:text-[var(--ink)]"
@@ -210,7 +211,7 @@ export function ExploreView({
           </div>
 
           {lens === "value" && (
-            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[var(--ink)]">
+            <label className="touch-target-44 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[var(--ink)]">
               <input
                 type="checkbox"
                 checked={fadeNonFrontier}
@@ -220,7 +221,10 @@ export function ExploreView({
                 }}
                 className="h-3.5 w-3.5 accent-[var(--ink)]"
               />
-              <span>Focus frontier</span>
+              <span className="inline-flex items-center">
+                Focus value frontier
+                <TermHint termId="value-frontier" />
+              </span>
             </label>
           )}
 
@@ -228,7 +232,7 @@ export function ExploreView({
             type="button"
             aria-pressed={viewAsTable}
             onClick={() => setViewAsTable((prev) => !prev)}
-            className={`rounded-full border px-3 py-1.5 font-medium transition-colors ${
+            className={`touch-target-44 rounded-full border px-3 py-1.5 font-medium transition-colors ${
               viewAsTable
                 ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
                 : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"
@@ -280,32 +284,23 @@ export function ExploreView({
         </div>
       ) : viewAsTable ? (
         <ExploreTable points={filteredPoints} pinnedSlugs={pinnedSlugs} onTogglePin={togglePin} />
+      ) : lens === "value" && plotted.length < 5 ? (
+        <div className="flex h-[240px] flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center">
+          <p className="text-sm text-[var(--mute)]">
+            Intelligence scores are pending a data-source agreement.
+          </p>
+        </div>
       ) : (
-        <>
-          {rendererMode === "canvas" ? (
-            <ExploreChartSvg
-              points={plotted}
-              lens={lens}
-              pinnedSlugs={pinnedSlugs}
-              searchHighlightSlugs={searchHighlightSlugs}
-              showFrontier={showFrontier}
-              fadeNonFrontier={fadeNonFrontier}
-              onTogglePin={togglePin}
-              onUnpinAll={() => setPinnedSlugs([])}
-            />
-          ) : (
-            <ExploreChartSvg
-              points={plotted}
-              lens={lens}
-              pinnedSlugs={pinnedSlugs}
-              searchHighlightSlugs={searchHighlightSlugs}
-              showFrontier={showFrontier}
-              fadeNonFrontier={fadeNonFrontier}
-              onTogglePin={togglePin}
-              onUnpinAll={() => setPinnedSlugs([])}
-            />
-          )}
-        </>
+        <ExploreChartSvg
+          points={plotted}
+          lens={lens}
+          pinnedSlugs={pinnedSlugs}
+          searchHighlightSlugs={searchHighlightSlugs}
+          showFrontier={showFrontier}
+          fadeNonFrontier={fadeNonFrontier}
+          onTogglePin={togglePin}
+          onUnpinAll={() => setPinnedSlugs([])}
+        />
       )}
 
       {/* Pinned compare shelf */}

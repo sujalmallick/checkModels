@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
-import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import { expandBenchmarkScores } from "@/lib/benchmarks/format";
+import { computeBlendedPrice, formatPrice } from "@/lib/pricing";
 
 interface ModelBenchmarkGraphProps {
   model: ModelItem;
@@ -23,62 +24,43 @@ function getPeerStats(benchmarkSlug: string, allModels: ModelItem[]) {
 }
 
 export function ModelBenchmarkGraph({ model, allModels }: ModelBenchmarkGraphProps) {
-  const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
-  const allBlended = allModels
-    .map((m) => computeBlendedPrice(m.inputPerMtok, m.outputPerMtok))
-    .filter((v): v is number => v !== null)
-    .sort((a, b) => a - b);
-  const medianBlended =
-    allBlended.length > 0 ? (allBlended[Math.floor(allBlended.length / 2)] ?? null) : null;
-
   const numericScores = model.scores.filter((s) => s.valueNum !== null);
-  const sameCompanyPeers = allModels
-    .filter((m) => m.companySlug === model.companySlug && m.intelligenceIndex !== null)
-    .sort((a, b) => (b.intelligenceIndex ?? 0) - (a.intelligenceIndex ?? 0))
-    .slice(0, 5);
+  const parsedBarScores =
+    numericScores.length === 0
+      ? expandBenchmarkScores(model.scores).filter((s) => s.barPct !== null && s.isPercentage)
+      : [];
+
+  const supportsTextChatPeers =
+    model.modalitiesOut.includes("text") &&
+    !model.modalitiesOut.includes("image") &&
+    !model.modalitiesOut.includes("video");
+
+  const sameCompanyPeers = supportsTextChatPeers
+    ? allModels
+        .filter(
+          (m) =>
+            m.slug !== model.slug &&
+            m.companySlug === model.companySlug &&
+            (m.status ?? "active") === "active" &&
+            m.intelligenceIndex !== null &&
+            m.modalitiesOut.includes("text") &&
+            !m.modalitiesOut.includes("image") &&
+            !m.modalitiesOut.includes("video"),
+        )
+        .sort((a, b) => (b.intelligenceIndex ?? 0) - (a.intelligenceIndex ?? 0))
+        .slice(0, 5)
+    : [];
+
+  if (
+    numericScores.length === 0 &&
+    parsedBarScores.length === 0 &&
+    sameCompanyPeers.length === 0
+  ) {
+    return null;
+  }
 
   return (
     <div className="space-y-5">
-      {/* Developer Snapshot */}
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5">
-          <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">
-            Blended Cost (3:1)
-          </p>
-          <p className="mt-1 font-mono text-lg font-semibold text-[var(--ink)]">
-            {formatPrice(blended)}
-            <span className="ml-1 text-xs font-normal text-[var(--mute)]">/1M</span>
-          </p>
-          <p className="mt-0.5 text-[11px] text-[var(--mute)]">
-            {medianBlended !== null
-              ? `Catalog median: ${formatPrice(medianBlended)}/1M`
-              : "Unpublished"}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5">
-          <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">Context Window</p>
-          <p className="mt-1 font-mono text-lg font-semibold text-[var(--ink)]">
-            {formatTokens(model.contextTokens)}
-          </p>
-          <p className="mt-0.5 text-[11px] text-[var(--mute)]">
-            Max output: {formatTokens(model.maxOutputTokens)}
-          </p>
-        </div>
-
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3.5">
-          <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">
-            Hosting &amp; Fit
-          </p>
-          <p className="mt-1 text-sm font-semibold text-[var(--ink)]">
-            {model.openWeights ? "Open weights (self-hostable)" : "Hosted API only"}
-          </p>
-          <p className="mt-0.5 line-clamp-1 text-[11px] text-[var(--mute)]">
-            {model.bestFor || model.tier}
-          </p>
-        </div>
-      </div>
-
       {/* Benchmark Bar Chart */}
       {numericScores.length > 0 ? (
         <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
@@ -135,43 +117,84 @@ export function ModelBenchmarkGraph({ model, allModels }: ModelBenchmarkGraphPro
           </div>
         </div>
       ) : (
-        sameCompanyPeers.length > 0 && (
-          <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="font-display text-sm font-semibold text-[var(--ink)]">
-                Top Scored {model.companyName} Alternatives
-              </h3>
-              <span className="text-[11px] text-[var(--mute)]">AA Intelligence Index (v3.0)</span>
-            </div>
-            <div className="space-y-2.5">
-              {sameCompanyPeers.map((peer) => {
-                const idx = peer.intelligenceIndex ?? 0;
-                return (
-                  <div key={peer.slug} className="space-y-1">
-                    <div className="flex items-baseline justify-between text-xs">
-                      <Link
-                        href={`/m/${peer.slug}`}
-                        className="font-medium text-[var(--ink)] underline-offset-2 hover:underline"
-                      >
-                        {peer.name}
-                      </Link>
-                      <span className="font-mono text-[var(--mute)]">
-                        {idx} ·{" "}
-                        {formatPrice(computeBlendedPrice(peer.inputPerMtok, peer.outputPerMtok))}/1M
-                      </span>
+        <>
+          {parsedBarScores.length > 0 && (
+            <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-display text-sm font-semibold text-[var(--ink)]">
+                  Capability Scores
+                </h3>
+                <span className="text-[11px] text-[var(--mute)]">0–100% scale</span>
+              </div>
+
+              <div className="space-y-3.5">
+                {parsedBarScores.map((score) => {
+                  const pct = Math.min(100, Math.max(2, score.barPct ?? 0));
+                  return (
+                    <div key={score.key} className="space-y-1">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+                        <span className="font-medium text-[var(--ink)]">{score.name}</span>
+                        <span className="font-mono text-[var(--ink)]">
+                          {score.scoreLabel}
+                          {score.detailNote && (
+                            <span className="ml-2 font-sans text-[11px] text-[var(--mute)]">
+                              ({score.detailNote})
+                            </span>
+                          )}
+                        </span>
+                      </div>
+
+                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--paper)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--ink)] transition-all"
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
                     </div>
-                    <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--paper)]">
-                      <div
-                        className="h-full rounded-full bg-[var(--ink)]/80"
-                        style={{ width: `${Math.min(100, Math.max(4, idx))}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
-          </div>
-        )
+          )}
+
+          {sameCompanyPeers.length > 0 && (
+            <div className="space-y-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="font-display text-sm font-semibold text-[var(--ink)]">
+                  Top Scored {model.companyName} Alternatives
+                </h3>
+                <span className="text-[11px] text-[var(--mute)]">AA Intelligence Index (v3.0)</span>
+              </div>
+              <div className="space-y-2.5">
+                {sameCompanyPeers.map((peer) => {
+                  const idx = peer.intelligenceIndex ?? 0;
+                  return (
+                    <div key={peer.slug} className="space-y-1">
+                      <div className="flex items-baseline justify-between text-xs">
+                        <Link
+                          href={`/m/${peer.slug}`}
+                          className="font-medium text-[var(--ink)] underline-offset-2 hover:underline"
+                        >
+                          {peer.name}
+                        </Link>
+                        <span className="font-mono text-[var(--mute)]">
+                          {idx} ·{" "}
+                          {formatPrice(computeBlendedPrice(peer.inputPerMtok, peer.outputPerMtok))}/1M
+                        </span>
+                      </div>
+                      <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--paper)]">
+                        <div
+                          className="h-full rounded-full bg-[var(--ink)]/80"
+                          style={{ width: `${Math.min(100, Math.max(4, idx))}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

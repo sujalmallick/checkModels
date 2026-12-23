@@ -5,7 +5,7 @@ import {
   buildPublicModelsPayload,
   computeEtag,
 } from "@/lib/api/models-payload";
-import { getCompanies, getModels } from "@/lib/data/repository";
+import { getCompanies, getLastUpdatedLabel, getModels } from "@/lib/data/repository";
 import { getClientIp, getPublicApiRateLimiter } from "@/lib/rate-limit";
 import { trackSecuritySpike } from "@/lib/logging";
 
@@ -21,6 +21,26 @@ export const publicModelsQuerySchema = z
       .regex(/^[a-z0-9-]+$/i)
       .optional(),
     open_weights: z.enum(["true", "false"]).optional(),
+    q: z.string().trim().min(1).max(100).optional(),
+    max_output_price: z
+      .string()
+      .trim()
+      .regex(/^\d+(\.\d+)?$/)
+      .refine((v) => {
+        const n = Number(v);
+        return Number.isFinite(n) && n > 0 && n <= 10_000;
+      })
+      .optional(),
+    min_context: z
+      .string()
+      .trim()
+      .regex(/^\d+$/)
+      .refine((v) => {
+        const n = Number(v);
+        return Number.isInteger(n) && n >= 1 && n <= 10_000_000;
+      })
+      .optional(),
+    sort: z.enum(["default", "cheapest", "context"]).optional(),
   })
   .strict();
 
@@ -32,11 +52,13 @@ export async function handlePublicModelsRequest(
   request: Request,
   rawQuery?: Record<string, string>,
 ): Promise<NextResponse> {
+  let parsedQuery: z.infer<typeof publicModelsQuerySchema> | undefined;
   if (rawQuery) {
     const parsed = publicModelsQuerySchema.safeParse(rawQuery);
     if (!parsed.success) {
       return apiError(400, "invalid_query", "Invalid or unsupported query parameters.");
     }
+    parsedQuery = parsed.data;
   }
 
   const ip = getClientIp(request);
@@ -57,12 +79,42 @@ export async function handlePublicModelsRequest(
     });
   }
 
-  const [models, companies] = await Promise.all([getModels(), getCompanies()]);
+  let models;
+  let companies;
+  let dbUpdatedLabel: string;
+  try {
+    [models, companies, dbUpdatedLabel] = await Promise.all([
+      getModels(),
+      getCompanies(),
+      getLastUpdatedLabel(),
+    ]);
+  } catch {
+    return apiError(
+      503,
+      "service_unavailable",
+      "Database temporarily unavailable. Please retry shortly.",
+      {
+        ...rateHeaders,
+        "Retry-After": "30",
+      },
+    );
+  }
   const payload = buildPublicModelsPayload({
-    company: rawQuery?.company ?? null,
-    openWeightsOnly: rawQuery?.open_weights === "true",
+    company: parsedQuery?.company ?? null,
+    openWeightsOnly: parsedQuery?.open_weights === "true",
+    openWeights:
+      parsedQuery?.open_weights === "true"
+        ? true
+        : parsedQuery?.open_weights === "false"
+          ? false
+          : undefined,
+    q: parsedQuery?.q ?? null,
+    maxOutputPrice: parsedQuery?.max_output_price ? Number(parsedQuery.max_output_price) : null,
+    minContextTokens: parsedQuery?.min_context ? Number(parsedQuery.min_context) : null,
+    sort: parsedQuery?.sort ?? "default",
     models,
     companies,
+    updatedLabel: dbUpdatedLabel === "Static catalog" ? undefined : dbUpdatedLabel,
   });
   const body = JSON.stringify(payload);
   if (Buffer.byteLength(body, "utf8") > MAX_PUBLIC_JSON_BYTES) {
