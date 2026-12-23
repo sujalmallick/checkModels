@@ -10,6 +10,8 @@ import { CopyApiIdButton } from "@/components/CopyApiIdButton";
 import { BenchmarkList } from "@/components/BenchmarkList";
 import { ModelBenchmarkGraph } from "@/components/BenchmarkBars";
 import { ModelPriceHistoryChart } from "@/components/ModelPriceHistoryChart";
+import { ApiCodeSnippets } from "@/components/ApiCodeSnippets";
+import { WorkloadCostCalculator } from "@/components/WorkloadCostCalculator";
 import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { TermHint } from "@/components/TermHint";
@@ -180,6 +182,19 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                 : "Parameter count not published; cannot estimate memory."}
             </p>
           )}
+        </section>
+
+        {/* API Snippets */}
+        <section aria-labelledby="api-snippets-heading" className="border-b border-[var(--line)] py-8">
+          <ApiCodeSnippets model={model} />
+        </section>
+
+        {/* Workload Cost Calculator */}
+        <section
+          aria-labelledby="cost-calculator-heading"
+          className="border-b border-[var(--line)] py-8"
+        >
+          <WorkloadCostCalculator models={[model]} allModels={allModels} />
         </section>
 
         {/* Price History */}

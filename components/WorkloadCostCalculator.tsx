@@ -1,0 +1,432 @@
+"use client";
+
+import { useId, useMemo, useState } from "react";
+import Link from "next/link";
+import type { ModelItem } from "@/lib/data/types";
+import {
+  WORKLOAD_PRESETS,
+  estimateWorkloadCost,
+  findCheaperAlternatives,
+  formatUsd,
+  type WorkloadParams,
+  type WorkloadPresetId,
+} from "@/lib/calculator";
+import { CompanyLogo } from "@/components/CompanyLogo";
+
+interface WorkloadCostCalculatorProps {
+  models: ModelItem[];
+  allModels?: ModelItem[];
+  headingId?: string;
+}
+
+const PRESET_LIST = [WORKLOAD_PRESETS.chat, WORKLOAD_PRESETS.coding, WORKLOAD_PRESETS.bulk];
+
+function parsePositiveInt(raw: string): number {
+  const parsed = Number.parseInt(raw, 10);
+  if (!Number.isFinite(parsed) || parsed < 0) return 0;
+  return parsed;
+}
+
+export function WorkloadCostCalculator({
+  models,
+  allModels,
+  headingId = "cost-calculator-heading",
+}: WorkloadCostCalculatorProps) {
+  const [activePreset, setActivePreset] = useState<WorkloadPresetId | null>("chat");
+  const [params, setParams] = useState<WorkloadParams>({
+    inputTokensPerReq: WORKLOAD_PRESETS.chat.inputTokensPerReq,
+    outputTokensPerReq: WORKLOAD_PRESETS.chat.outputTokensPerReq,
+    requestsPerDay: WORKLOAD_PRESETS.chat.requestsPerDay,
+    cacheHitRatio: WORKLOAD_PRESETS.chat.cacheHitRatio,
+  });
+
+  const baseId = useId();
+  const requestsId = `${baseId}-requests`;
+  const inputTokensId = `${baseId}-input-tokens`;
+  const outputTokensId = `${baseId}-output-tokens`;
+  const cacheSliderId = `${baseId}-cache-pct`;
+
+  const applyPreset = (presetId: WorkloadPresetId) => {
+    const preset = WORKLOAD_PRESETS[presetId];
+    setActivePreset(presetId);
+    setParams({
+      inputTokensPerReq: preset.inputTokensPerReq,
+      outputTokensPerReq: preset.outputTokensPerReq,
+      requestsPerDay: preset.requestsPerDay,
+      cacheHitRatio: preset.cacheHitRatio,
+    });
+  };
+
+  const updateParam = <K extends keyof WorkloadParams>(key: K, value: number) => {
+    setActivePreset(null);
+    setParams((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const singleModel = models.length === 1 ? models[0]! : null;
+
+  const singleEstimate = useMemo(
+    () => (singleModel ? estimateWorkloadCost(singleModel, params) : null),
+    [singleModel, params],
+  );
+
+  const alternatives = useMemo(() => {
+    if (!singleModel || !allModels || allModels.length === 0) return [];
+    return findCheaperAlternatives(singleModel, allModels, params, 3);
+  }, [singleModel, allModels, params]);
+
+  const multiEstimates = useMemo(() => {
+    if (models.length <= 1) return [];
+    return models.map((m) => ({
+      model: m,
+      estimate: estimateWorkloadCost(m, params),
+    }));
+  }, [models, params]);
+
+  const maxMonthlyUsd = useMemo(() => {
+    let max = 0;
+    for (const row of multiEstimates) {
+      if (row.estimate.monthlyUsd !== null && row.estimate.monthlyUsd > max) {
+        max = row.estimate.monthlyUsd;
+      }
+    }
+    return max;
+  }, [multiEstimates]);
+
+  const lowestMonthlyUsd = useMemo(() => {
+    const priced = multiEstimates
+      .map((r) => r.estimate.monthlyUsd)
+      .filter((v): v is number => v !== null);
+    if (priced.length < 2) return null;
+    const min = Math.min(...priced);
+    const max = Math.max(...priced);
+    return min < max ? min : null;
+  }, [multiEstimates]);
+
+  if (models.length === 0) return null;
+
+  const cachePct = Math.round(params.cacheHitRatio * 100);
+
+  return (
+    <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 sm:p-6">
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <div>
+          <h2 id={headingId} className="font-display text-xl font-semibold text-[var(--ink)]">
+            Workload cost calculator
+          </h2>
+          <p className="mt-1 text-xs text-[var(--mute)]">
+            Estimate per-request, daily, 30-day monthly, and annual API spend for your traffic.
+          </p>
+        </div>
+        <span className="font-mono text-xs text-[var(--mute)]">
+          {(params.requestsPerDay * 30).toLocaleString("en-US")} req / 30d
+        </span>
+      </div>
+
+      {/* Preset buttons */}
+      <div
+        role="group"
+        aria-label="Workload presets"
+        className="mt-4 flex flex-wrap gap-2"
+      >
+        {PRESET_LIST.map((preset) => {
+          const isSelected = activePreset === preset.id;
+          return (
+            <button
+              key={preset.id}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => applyPreset(preset.id)}
+              className={`min-h-[44px] rounded-full border px-4 py-2 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                isSelected
+                  ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                  : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--ink)]"
+              }`}
+            >
+              {preset.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Numeric & slider controls */}
+      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="space-y-1.5">
+          <label
+            htmlFor={requestsId}
+            className="block text-xs font-medium text-[var(--mute)]"
+          >
+            Requests / day
+          </label>
+          <input
+            id={requestsId}
+            type="number"
+            min={0}
+            step={50}
+            value={params.requestsPerDay}
+            onChange={(e) => updateParam("requestsPerDay", parsePositiveInt(e.target.value))}
+            className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor={inputTokensId}
+            className="block text-xs font-medium text-[var(--mute)]"
+          >
+            Avg input tokens / req
+          </label>
+          <input
+            id={inputTokensId}
+            type="number"
+            min={0}
+            step={100}
+            value={params.inputTokensPerReq}
+            onChange={(e) => updateParam("inputTokensPerReq", parsePositiveInt(e.target.value))}
+            className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label
+            htmlFor={outputTokensId}
+            className="block text-xs font-medium text-[var(--mute)]"
+          >
+            Avg output tokens / req
+          </label>
+          <input
+            id={outputTokensId}
+            type="number"
+            min={0}
+            step={50}
+            value={params.outputTokensPerReq}
+            onChange={(e) => updateParam("outputTokensPerReq", parsePositiveInt(e.target.value))}
+            className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <label htmlFor={cacheSliderId} className="font-medium text-[var(--mute)]">
+              Cached input %
+            </label>
+            <span className="font-mono font-medium tabular-nums text-[var(--ink)]">
+              {cachePct}%
+            </span>
+          </div>
+          <div className="flex min-h-[44px] items-center rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3">
+            <input
+              id={cacheSliderId}
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={cachePct}
+              onChange={(e) =>
+                updateParam("cacheHitRatio", Math.min(100, Math.max(0, Number(e.target.value))) / 100)
+              }
+              className="h-6 w-full cursor-pointer accent-[var(--ink)]"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Single-model output */}
+      {singleModel && singleEstimate && (
+        <div className="mt-5 space-y-5">
+          {!singleEstimate.hasPricing ? (
+            <div className="rounded-xl border border-[var(--line)] bg-[var(--paper)] px-4 py-4 text-sm">
+              <p className="font-medium text-[var(--ink)]">Price not published</p>
+              <p className="mt-1 text-xs text-[var(--mute)]">
+                Token pricing is not published for {singleModel.name}, so workload cost cannot be
+                estimated.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3.5">
+                  <p className="text-xs text-[var(--mute)]">Per request</p>
+                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--ink)]">
+                    {formatUsd(singleEstimate.perRequestUsd)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3.5">
+                  <p className="text-xs text-[var(--mute)]">Daily</p>
+                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--ink)]">
+                    {formatUsd(singleEstimate.dailyUsd)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3.5">
+                  <p className="text-xs text-[var(--mute)]">Monthly (30d)</p>
+                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--ink)]">
+                    {formatUsd(singleEstimate.monthlyUsd)}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-[var(--line)] bg-[var(--paper)] p-3.5">
+                  <p className="text-xs text-[var(--mute)]">Annual</p>
+                  <p className="mt-1 font-mono text-lg font-semibold tabular-nums text-[var(--ink)]">
+                    {formatUsd(singleEstimate.annualUsd)}
+                  </p>
+                </div>
+              </div>
+
+              {params.cacheHitRatio > 0 && singleModel.cachedInputPerMtok === null && (
+                <p className="text-xs text-[var(--mute)]">
+                  Cached input rate is not published for this model; cached tokens are calculated at
+                  the standard input rate.
+                </p>
+              )}
+            </>
+          )}
+
+          {alternatives.length > 0 && (
+            <div className="border-t border-[var(--line)] pt-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h3 className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+                  Cheaper alternatives for this workload
+                </h3>
+                <span className="text-[11px] text-[var(--mute)]">Monthly (30d) comparison</span>
+              </div>
+              <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {alternatives.map((alt) => (
+                  <Link
+                    key={alt.model.slug}
+                    href={`/m/${alt.model.slug}`}
+                    className="flex min-h-[44px] items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3.5 py-2.5 transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <CompanyLogo slug={alt.model.companySlug} size={14} />
+                        <span className="truncate text-xs font-medium text-[var(--ink)]">
+                          {alt.model.name}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 font-mono text-xs tabular-nums text-[var(--mute)]">
+                        {formatUsd(alt.monthlyUsd)} / mo
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-emerald-300">
+                      -{Math.round(alt.savingsPct)}%
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Multi-model comparison mode */}
+      {models.length > 1 && (
+        <div className="mt-5 space-y-4">
+          <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--paper)] p-4">
+            <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+              Monthly (30d) cost comparison
+            </p>
+            {multiEstimates.map(({ model, estimate }) => {
+              const barPct =
+                estimate.hasPricing && estimate.monthlyUsd !== null && maxMonthlyUsd > 0
+                  ? Math.max(2, (estimate.monthlyUsd / maxMonthlyUsd) * 100)
+                  : 0;
+              const isLowest =
+                lowestMonthlyUsd !== null &&
+                estimate.monthlyUsd !== null &&
+                estimate.monthlyUsd === lowestMonthlyUsd;
+
+              return (
+                <div key={model.slug} className="space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <CompanyLogo slug={model.companySlug} size={14} />
+                      <Link
+                        href={`/m/${model.slug}`}
+                        className="font-medium text-[var(--ink)] hover:underline"
+                      >
+                        {model.name}
+                      </Link>
+                      {isLowest && (
+                        <span className="rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">
+                          Lowest
+                        </span>
+                      )}
+                    </div>
+                    <span className="font-mono font-medium tabular-nums text-[var(--ink)]">
+                      {estimate.hasPricing ? `${formatUsd(estimate.monthlyUsd)} / mo` : "Price not published"}
+                    </span>
+                  </div>
+                  <div
+                    aria-hidden="true"
+                    className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface)]"
+                  >
+                    {estimate.hasPricing && (
+                      <div
+                        className="h-full rounded-full bg-[var(--ink)]/85 transition-all"
+                        style={{
+                          width: `${estimate.monthlyUsd === 0 ? 0 : barPct}%`,
+                        }}
+                      />
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="overflow-x-auto rounded-xl border border-[var(--line)] bg-[var(--paper)]">
+            <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--line)] text-[11px] uppercase tracking-wider text-[var(--mute)]">
+                  <th scope="col" className="px-3.5 py-2.5">
+                    Model
+                  </th>
+                  <th scope="col" className="px-3.5 py-2.5 text-right">
+                    Per request
+                  </th>
+                  <th scope="col" className="px-3.5 py-2.5 text-right">
+                    Daily
+                  </th>
+                  <th scope="col" className="px-3.5 py-2.5 text-right">
+                    Monthly (30d)
+                  </th>
+                  <th scope="col" className="px-3.5 py-2.5 text-right">
+                    Annual
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {multiEstimates.map(({ model, estimate }) => (
+                  <tr key={model.slug}>
+                    <td className="px-3.5 py-2.5 font-medium text-[var(--ink)]">{model.name}</td>
+                    {estimate.hasPricing ? (
+                      <>
+                        <td className="px-3.5 py-2.5 text-right font-mono tabular-nums text-[var(--ink)]">
+                          {formatUsd(estimate.perRequestUsd)}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-mono tabular-nums text-[var(--ink)]">
+                          {formatUsd(estimate.dailyUsd)}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-mono font-semibold tabular-nums text-[var(--ink)]">
+                          {formatUsd(estimate.monthlyUsd)}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-mono tabular-nums text-[var(--ink)]">
+                          {formatUsd(estimate.annualUsd)}
+                        </td>
+                      </>
+                    ) : (
+                      <td
+                        colSpan={4}
+                        className="px-3.5 py-2.5 text-right text-[var(--mute)]"
+                      >
+                        Price not published
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

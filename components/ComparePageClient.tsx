@@ -8,6 +8,7 @@ import { expandBenchmarkScores } from "@/lib/benchmarks/format";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { TermHint } from "@/components/TermHint";
+import { WorkloadCostCalculator } from "@/components/WorkloadCostCalculator";
 
 interface ComparePageClientProps {
   models: ModelItem[];
@@ -146,8 +147,9 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
           </p>
         </div>
       ) : (
-        <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
-          <table className="w-full border-collapse text-left text-sm">
+        <>
+          <div className="overflow-x-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
+            <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-[var(--line)]">
                 <th className="py-3 pr-4 text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
@@ -360,6 +362,11 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
             </tbody>
           </table>
         </div>
+
+          <section aria-labelledby="cost-calculator-heading">
+            <WorkloadCostCalculator models={selectedModels} />
+          </section>
+        </>
       )}
     </div>
   );

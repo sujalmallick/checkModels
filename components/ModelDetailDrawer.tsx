@@ -6,6 +6,7 @@ import type { ModelItem } from "@/lib/data/types";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { BenchmarkList } from "@/components/BenchmarkList";
+import { ApiCodeSnippets } from "@/components/ApiCodeSnippets";
 
 interface ModelDetailDrawerProps {
   model: ModelItem | null;
@@ -228,6 +229,10 @@ export function ModelDetailDrawer({
             </p>
           </div>
         )}
+
+        <div className="mt-5">
+          <ApiCodeSnippets key={model.slug} model={model} compact />
+        </div>
 
         <div className="mt-5 space-y-2">
           <h3 className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
