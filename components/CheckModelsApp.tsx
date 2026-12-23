@@ -328,7 +328,7 @@ export function CheckModelsApp({
       {/* Top Bar */}
       <header
         ref={headerRef}
-        className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--paper)]/90 backdrop-blur-md"
+        className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--paper)]/90 backdrop-blur-md"
       >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
           {/* Left: checkModels Logo */}
@@ -428,7 +428,7 @@ export function CheckModelsApp({
         {mobileMenuOpen && (
           <div
             id="mobile-nav-menu"
-            className="absolute inset-x-0 top-full max-h-[calc(100dvh-var(--header-h,56px))] overflow-y-auto border-b border-[var(--line)] bg-[var(--paper)]/95 px-3 py-4 backdrop-blur-md sm:hidden"
+            className="absolute inset-x-0 top-full max-h-[calc(100dvh-var(--header-h,56px))] overflow-y-auto border-b border-[var(--line)] bg-[var(--paper)] px-3 py-4 shadow-2xl backdrop-blur-md sm:hidden"
           >
             <div className="mx-auto max-w-md space-y-4">
               <SearchBox
