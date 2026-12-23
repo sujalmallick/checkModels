@@ -1,9 +1,18 @@
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import { createWriteDbClient, type DbClient } from "@/lib/db";
-import { auditLog, changelog, models, prices, sources, stagingChanges } from "@/lib/db/schema";
+import {
+  auditLog,
+  benchmarks,
+  changelog,
+  models,
+  prices,
+  scores,
+  sources,
+  stagingChanges,
+} from "@/lib/db/schema";
 import { stripControlChars, validateIngestionUrl } from "@/lib/security/sanitize";
 
 export const MAX_AUTO_PRICE_RATIO = 3;
@@ -36,9 +45,20 @@ export function isSafeAutoPriceChange(
   if (nextIn === null && nextOut === null) return false;
 
   for (const val of [nextIn, nextOut]) {
-    if (val !== null && (!Number.isFinite(val) || val <= 0)) {
+    if (val !== null && (!Number.isFinite(val) || val < 0)) {
       return false;
     }
+  }
+
+  if (nextIn === 0 && nextOut === 0) {
+    if (!current) return true;
+    const currentInZeroOrNull = current.inputPerMtok === null || current.inputPerMtok === 0;
+    const currentOutZeroOrNull = current.outputPerMtok === null || current.outputPerMtok === 0;
+    return currentInZeroOrNull && currentOutZeroOrNull;
+  }
+
+  if (nextIn === 0 || nextOut === 0) {
+    return false;
   }
 
   if (!current) return true;
@@ -48,6 +68,9 @@ export function isSafeAutoPriceChange(
     [current.outputPerMtok, nextOut],
   ];
   for (const [oldVal, newVal] of pairs) {
+    if (oldVal === 0 && newVal !== null && newVal > 0) {
+      return false;
+    }
     if (oldVal !== null && oldVal > 0 && newVal !== null && newVal > 0) {
       const ratio = Math.max(newVal / oldVal, oldVal / newVal);
       if (ratio > MAX_AUTO_PRICE_RATIO) return false;
@@ -67,6 +90,7 @@ export const OpenRouterModelSchema = z
   .object({
     id: z.string().min(1).max(200),
     canonical_slug: z.string().max(200).optional(),
+    expiration_date: z.string().nullable().optional(),
     is_open_weight: z.boolean().optional(),
     name: z.string().min(1).max(200),
     created: z.number().finite().optional(),
@@ -237,6 +261,13 @@ const TRACKED_COMPANIES: Record<
     website: "https://www.deepseek.com",
     blurb: "Cost-efficient open-weight reasoning and chat models.",
     sortOrder: 3,
+  },
+  meta: {
+    slug: "meta",
+    name: "Meta",
+    website: "https://llama.meta.com",
+    blurb: "Open-weight Llama and Muse models.",
+    sortOrder: 4,
   },
   "meta-llama": {
     slug: "meta",
@@ -475,11 +506,76 @@ async function fetchArtificialAnalysisModels(apiKey: string): Promise<{
   return { models: parsed.models, version: parsed.version, droppedCount: parsed.droppedCount };
 }
 
-function selectTrackedOpenRouterModels(allModels: OpenRouterModel[]): Array<{
+export const AA_BENCHMARK_SLUGS = [
+  "aa-intelligence-index",
+  "aa-coding-index",
+  "aa-agentic-index",
+  "aa-output-speed",
+  "aa-ttft",
+] as const;
+
+export interface AaScoreSnapshot {
+  intelligenceIndex: number | null;
+  codingIndex: number | null;
+  agenticIndex: number | null;
+  outputTokensPerSec: number | null;
+  ttftSeconds: number | null;
+  aaVersion?: string | null;
+  measuredAt?: string;
+}
+
+export const AA_SCORE_TOLERANCE = 0.001;
+
+export function areAaScoresUnchanged(
+  aaScores: AaScoreSnapshot,
+  existingPreferredScores: ReadonlyMap<string, number>,
+  tolerance = AA_SCORE_TOLERANCE,
+): boolean {
+  const metricEntries: Array<[string, number | null]> = [
+    ["aa-intelligence-index", aaScores.intelligenceIndex],
+    ["aa-coding-index", aaScores.codingIndex],
+    ["aa-agentic-index", aaScores.agenticIndex],
+    ["aa-output-speed", aaScores.outputTokensPerSec],
+    ["aa-ttft", aaScores.ttftSeconds],
+  ];
+  const nonNullMetrics = metricEntries.filter(
+    (entry): entry is [string, number] =>
+      typeof entry[1] === "number" && Number.isFinite(entry[1]),
+  );
+  if (nonNullMetrics.length === 0) return true;
+
+  return nonNullMetrics.every(([benchmarkSlug, nextValue]) => {
+    const currentValue = existingPreferredScores.get(benchmarkSlug);
+    if (currentValue === undefined) return false;
+    return Math.abs(currentValue - nextValue) <= tolerance;
+  });
+}
+
+export interface ExistingModelIdentifiers {
+  slugs?: Set<string>;
+  apiIds?: Set<string>;
+}
+
+export function selectTrackedOpenRouterModels(
+  allModels: OpenRouterModel[],
+  existingIdentifiers?: ExistingModelIdentifiers,
+): Array<{
   companyMeta: (typeof TRACKED_COMPANIES)[string];
   model: OpenRouterModel;
 }> {
-  const byCompany = new Map<string, OpenRouterModel[]>();
+  const byCompany = new Map<
+    string,
+    Array<{ companyMeta: (typeof TRACKED_COMPANIES)[string]; model: OpenRouterModel }>
+  >();
+  const companyOrder: Array<(typeof TRACKED_COMPANIES)[string]> = [];
+  const seenCompanySlugs = new Set<string>();
+
+  for (const companyMeta of Object.values(TRACKED_COMPANIES)) {
+    if (!seenCompanySlugs.has(companyMeta.slug)) {
+      seenCompanySlugs.add(companyMeta.slug);
+      companyOrder.push(companyMeta);
+    }
+  }
 
   for (const m of allModels) {
     if (!m.id || m.id.includes(":")) continue;
@@ -488,20 +584,72 @@ function selectTrackedOpenRouterModels(allModels: OpenRouterModel[]): Array<{
     if (!companyMeta) continue;
 
     const list = byCompany.get(companyMeta.slug) ?? [];
-    list.push(m);
+    list.push({ companyMeta, model: m });
     byCompany.set(companyMeta.slug, list);
   }
 
+  for (const list of byCompany.values()) {
+    list.sort((a, b) => (b.model.created ?? 0) - (a.model.created ?? 0));
+  }
+
+  const selectedIds = new Set<string>();
+  const claimedApiIds = new Set<string>();
+  const claimedSlugs = new Set<string>();
   const selected: Array<{
     companyMeta: (typeof TRACKED_COMPANIES)[string];
     model: OpenRouterModel;
   }> = [];
 
-  for (const companyMeta of Object.values(TRACKED_COMPANIES)) {
+  const slugs = existingIdentifiers?.slugs;
+  const apiIds = existingIdentifiers?.apiIds;
+
+  if (slugs?.size || apiIds?.size) {
+    // Pass 1: direct matches on m.id or toModelSlug(m.id) across the full catalog.
+    for (const companyMeta of companyOrder) {
+      const list = byCompany.get(companyMeta.slug) ?? [];
+      for (const entry of list) {
+        const modelSlug = toModelSlug(entry.model.id);
+        const matchesApiId = Boolean(apiIds?.has(entry.model.id));
+        const matchesSlug = Boolean(slugs?.has(modelSlug));
+        if (matchesApiId || matchesSlug) {
+          if (!selectedIds.has(entry.model.id)) {
+            selectedIds.add(entry.model.id);
+            selected.push(entry);
+          }
+          if (matchesApiId) claimedApiIds.add(entry.model.id);
+          if (matchesSlug) claimedSlugs.add(modelSlug);
+        }
+      }
+    }
+
+    // Pass 2: fallback matches on canonical_slug when not already claimed.
+    for (const companyMeta of companyOrder) {
+      const list = byCompany.get(companyMeta.slug) ?? [];
+      for (const entry of list) {
+        if (selectedIds.has(entry.model.id)) continue;
+        const canon = entry.model.canonical_slug?.trim();
+        if (!canon) continue;
+        const canonSlug = toModelSlug(canon);
+        const matchesCanonApiId = Boolean(apiIds?.has(canon)) && !claimedApiIds.has(canon);
+        const matchesCanonSlug = Boolean(slugs?.has(canonSlug)) && !claimedSlugs.has(canonSlug);
+        if (matchesCanonApiId || matchesCanonSlug) {
+          selectedIds.add(entry.model.id);
+          selected.push(entry);
+          if (matchesCanonApiId) claimedApiIds.add(canon);
+          if (matchesCanonSlug) claimedSlugs.add(canonSlug);
+        }
+      }
+    }
+  }
+
+  // Pass 3: up to MAX_MODELS_PER_COMPANY newest models per company slug (without duplicates).
+  for (const companyMeta of companyOrder) {
     const list = byCompany.get(companyMeta.slug) ?? [];
-    list.sort((a, b) => (b.created ?? 0) - (a.created ?? 0));
-    for (const model of list.slice(0, MAX_MODELS_PER_COMPANY)) {
-      selected.push({ companyMeta, model });
+    for (const entry of list.slice(0, MAX_MODELS_PER_COMPANY)) {
+      if (!selectedIds.has(entry.model.id)) {
+        selectedIds.add(entry.model.id);
+        selected.push(entry);
+      }
     }
   }
 
@@ -530,15 +678,12 @@ export async function syncLiveModels(
   const now = new Date();
   const warnings: string[] = [];
 
-  let selected: Array<{
-    companyMeta: (typeof TRACKED_COMPANIES)[string];
-    model: OpenRouterModel;
-  }> = [];
+  let orModels: OpenRouterModel[] = [];
   let droppedOpenRouter = 0;
 
   if (sourceMode === "all" || sourceMode === "openrouter") {
     const orResult = await fetchOpenRouterModels();
-    selected = selectTrackedOpenRouterModels(orResult.models);
+    orModels = orResult.models;
     droppedOpenRouter = orResult.droppedCount;
     if (droppedOpenRouter > 0) {
       warnings.push(`OpenRouter skipped ${droppedOpenRouter} malformed rows`);
@@ -586,6 +731,7 @@ export async function syncLiveModels(
   let stagedScores = 0;
   let autoUpdatedPrices = 0;
   let autoFilledSpecs = 0;
+  let recordedDeprecations = 0;
   let aaMatched = 0;
 
   try {
@@ -624,15 +770,103 @@ export async function syncLiveModels(
           id: models.id,
           slug: models.slug,
           name: models.name,
+          apiId: models.apiId,
+          status: models.status,
           contextTokens: models.contextTokens,
           maxOutputTokens: models.maxOutputTokens,
         })
         .from(models);
       const modelBySlug = new Map(existingModels.map((m) => [m.slug, m]));
+      const modelByApiId = new Map(
+        existingModels
+          .filter((m): m is typeof m & { apiId: string } => Boolean(m.apiId))
+          .map((m) => [m.apiId, m]),
+      );
+      const selected =
+        orModels.length > 0
+          ? selectTrackedOpenRouterModels(orModels, {
+              slugs: new Set(modelBySlug.keys()),
+              apiIds: new Set(modelByApiId.keys()),
+            })
+          : [];
+
+      const preferredAaScoresByModel = new Map<number, Map<string, number>>();
+      if (aaModels.length > 0) {
+        const existingPreferredRows = await txDb
+          .select({
+            modelId: scores.modelId,
+            benchmarkSlug: benchmarks.slug,
+            valueNum: scores.valueNum,
+          })
+          .from(scores)
+          .innerJoin(benchmarks, eq(scores.benchmarkId, benchmarks.id))
+          .where(
+            and(
+              eq(scores.isPreferred, true),
+              inArray(benchmarks.slug, [...AA_BENCHMARK_SLUGS]),
+            ),
+          )
+          .orderBy(desc(scores.measuredAt), desc(scores.id));
+
+        for (const row of existingPreferredRows) {
+          if (row.valueNum === null) continue;
+          const num = Number(row.valueNum);
+          if (!Number.isFinite(num)) continue;
+          let byBench = preferredAaScoresByModel.get(row.modelId);
+          if (!byBench) {
+            byBench = new Map<string, number>();
+            preferredAaScoresByModel.set(row.modelId, byBench);
+          }
+          if (!byBench.has(row.benchmarkSlug)) {
+            byBench.set(row.benchmarkSlug, num);
+          }
+        }
+      }
+
+      const stageAaScoreIfChanged = async (params: {
+        modelId: number;
+        slug: string;
+        name: string;
+        aaScores: AaScoreSnapshot;
+        aaBySlugMatch: AaModel | undefined;
+      }): Promise<boolean> => {
+        const existingPreferred =
+          preferredAaScoresByModel.get(params.modelId) ?? new Map<string, number>();
+        if (areAaScoresUnchanged(params.aaScores, existingPreferred)) {
+          return false;
+        }
+        if (await hasPendingStagingChange(txDb, "score", params.slug)) {
+          return false;
+        }
+        await txDb.insert(stagingChanges).values({
+          entity: "score",
+          entityId: params.modelId,
+          payload: {
+            slug: params.slug,
+            name: params.name,
+            aaScores: params.aaScores,
+            sourceUrl: AA_SOURCE_URL,
+            sourcePublisher: "Artificial Analysis",
+            fetchedAt: now.toISOString(),
+          },
+          sourceId: aaSourceId,
+          confidence: params.aaBySlugMatch ? "0.900" : "0.750",
+          state: "pending",
+        });
+        return true;
+      };
+
       const handledAaSlugs = new Set<string>();
 
       for (const { companyMeta, model } of selected) {
-        const slug = toModelSlug(model.id);
+        const rawSlug = toModelSlug(model.id);
+        const canon = model.canonical_slug?.trim();
+        const existingModel =
+          modelByApiId.get(model.id) ??
+          modelBySlug.get(rawSlug) ??
+          (canon ? (modelByApiId.get(canon) ?? modelBySlug.get(toModelSlug(canon))) : undefined) ??
+          null;
+        const slug = existingModel?.slug ?? rawSlug;
         const displayName = cleanDisplayName(model.name, companyMeta.name);
         const releasedAt = model.created ? new Date(model.created * 1000).toISOString() : null;
         const modalitiesIn = model.architecture?.input_modalities ?? ["text"];
@@ -649,12 +883,15 @@ export async function syncLiveModels(
         const outputPerMtok = toPerMtokString(model.pricing?.completion);
         const cachedInputPerMtok = toPerMtokString(model.pricing?.input_cache_read);
 
-        const aaBySlugMatch = aaBySlug.get(slug);
-        const aaByNameMatch = aaByNormName.get(normalizeMatchKey(displayName));
+        const aaBySlugMatch =
+          aaBySlug.get(slug) ?? (rawSlug !== slug ? aaBySlug.get(rawSlug) : undefined);
+        const aaByNameMatch =
+          (existingModel ? aaByNormName.get(normalizeMatchKey(existingModel.name)) : undefined) ??
+          aaByNormName.get(normalizeMatchKey(displayName));
         const aaMatch = aaBySlugMatch ?? aaByNameMatch;
         if (aaMatch) aaMatched += 1;
 
-        const aaScores =
+        const aaScores: AaScoreSnapshot | null =
           aaMatch && (aaMatch.evaluations || aaMatch.performance_v3)
             ? {
                 intelligenceIndex:
@@ -669,7 +906,6 @@ export async function syncLiveModels(
               }
             : null;
 
-        const existingModel = modelBySlug.get(slug) ?? null;
         const existingModelId = existingModel?.id ?? null;
 
         if (!existingModelId) {
@@ -767,6 +1003,7 @@ export async function syncLiveModels(
                 inputPerMtok,
                 outputPerMtok,
                 cachedInputPerMtok,
+                notes: "verified: openrouter-sync",
                 isPreferred: true,
                 effectiveFrom: now,
                 effectiveTo: null,
@@ -821,28 +1058,49 @@ export async function syncLiveModels(
           }
         }
 
-        if (aaScores && !(await hasPendingStagingChange(txDb, "score", slug))) {
+        const rawExpiration =
+          typeof model.expiration_date === "string"
+            ? stripControlChars(model.expiration_date).trim().slice(0, 64)
+            : "";
+        if (rawExpiration && existingModel?.status === "active") {
+          const existingDeprecations = await txDb
+            .select({ id: changelog.id, summary: changelog.summary })
+            .from(changelog)
+            .where(
+              and(eq(changelog.modelId, existingModelId), eq(changelog.kind, "deprecation")),
+            );
+          const alreadyLogged = existingDeprecations.some((row) =>
+            row.summary.includes(rawExpiration),
+          );
+          if (!alreadyLogged) {
+            await txDb.insert(changelog).values({
+              modelId: existingModelId,
+              kind: "deprecation",
+              summary: `OpenRouter scheduled deprecation for ${displayName} on ${rawExpiration}`,
+              happenedAt: now,
+            });
+            recordedDeprecations += 1;
+            warnings.push(`Deprecation notice recorded for ${slug} (${rawExpiration})`);
+          }
+        }
+
+        if (aaScores) {
           handledAaSlugs.add(slug);
-          await txDb.insert(stagingChanges).values({
-            entity: "score",
-            entityId: existingModelId,
-            payload: {
+          if (
+            await stageAaScoreIfChanged({
+              modelId: existingModelId,
               slug,
               name: displayName,
               aaScores,
-              sourceUrl: AA_SOURCE_URL,
-              sourcePublisher: "Artificial Analysis",
-              fetchedAt: now.toISOString(),
-            },
-            sourceId: aaSourceId,
-            confidence: aaBySlugMatch ? "0.900" : "0.750",
-            state: "pending",
-          });
-          stagedScores += 1;
+              aaBySlugMatch,
+            })
+          ) {
+            stagedScores += 1;
+          }
         }
       }
 
-      // Match AA metrics against existing catalog models outside the top-5 recent OpenRouter slice
+      // Match AA metrics against existing catalog models outside the OpenRouter slice
       if (aaModels.length > 0) {
         for (const existing of existingModels) {
           if (handledAaSlugs.has(existing.slug)) continue;
@@ -852,9 +1110,8 @@ export async function syncLiveModels(
           if (!aaMatch || (!aaMatch.evaluations && !aaMatch.performance_v3)) continue;
 
           aaMatched += 1;
-          if (await hasPendingStagingChange(txDb, "score", existing.slug)) continue;
 
-          const aaScores = {
+          const aaScores: AaScoreSnapshot = {
             intelligenceIndex:
               aaMatch.evaluations?.artificial_analysis_intelligence_index ?? null,
             codingIndex: aaMatch.evaluations?.artificial_analysis_coding_index ?? null,
@@ -865,22 +1122,17 @@ export async function syncLiveModels(
             measuredAt: aaMatch.release_date ?? now.toISOString(),
           };
 
-          await txDb.insert(stagingChanges).values({
-            entity: "score",
-            entityId: existing.id,
-            payload: {
+          if (
+            await stageAaScoreIfChanged({
+              modelId: existing.id,
               slug: existing.slug,
               name: existing.name,
               aaScores,
-              sourceUrl: AA_SOURCE_URL,
-              sourcePublisher: "Artificial Analysis",
-              fetchedAt: now.toISOString(),
-            },
-            sourceId: aaSourceId,
-            confidence: aaBySlugMatch ? "0.900" : "0.750",
-            state: "pending",
-          });
-          stagedScores += 1;
+              aaBySlugMatch,
+            })
+          ) {
+            stagedScores += 1;
+          }
         }
       }
     });
@@ -889,7 +1141,7 @@ export async function syncLiveModels(
   }
 
   let revalidated = false;
-  if (autoUpdatedPrices > 0 || autoFilledSpecs > 0) {
+  if (autoUpdatedPrices > 0 || autoFilledSpecs > 0 || recordedDeprecations > 0) {
     try {
       revalidateTag(MODELS_PUBLIC_TAG, "max");
       revalidated = true;

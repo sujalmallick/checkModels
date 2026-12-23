@@ -392,6 +392,7 @@ export async function approveStagedChange(params: {
           outputPerMtok: payload.outputPerMtok != null ? String(payload.outputPerMtok) : null,
           cachedInputPerMtok:
             payload.cachedInputPerMtok != null ? String(payload.cachedInputPerMtok) : null,
+          notes: "verified: admin-approved",
           isPreferred: true,
           effectiveFrom: now,
           effectiveTo: null,
@@ -426,7 +427,7 @@ export async function approveStagedChange(params: {
           ["aa-ttft", "Artificial Analysis Time to First Token", aa.ttftSeconds, "s"],
         ];
         for (const [bSlug, bName, val, unit] of pairs) {
-          if (typeof val !== "number") continue;
+          if (typeof val !== "number" || !Number.isFinite(val)) continue;
           let [bench] = await tx
             .select({ id: benchmarks.id })
             .from(benchmarks)
@@ -446,6 +447,17 @@ export async function approveStagedChange(params: {
             bench = insertedBench;
           }
           if (bench) {
+            await tx
+              .update(scores)
+              .set({ isPreferred: false })
+              .where(
+                and(
+                  eq(scores.modelId, targetModelId),
+                  eq(scores.benchmarkId, bench.id),
+                  eq(scores.isPreferred, true),
+                ),
+              );
+
             await tx.insert(scores).values({
               modelId: targetModelId,
               benchmarkId: bench.id,
@@ -477,7 +489,11 @@ export async function approveStagedChange(params: {
       });
     });
 
-    revalidateTag(MODELS_PUBLIC_TAG, "max");
+    try {
+      revalidateTag(MODELS_PUBLIC_TAG, "max");
+    } catch {
+      // No incremental cache in CLI or unit-test environment
+    }
   } finally {
     await pool.end();
   }

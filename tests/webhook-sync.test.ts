@@ -1,5 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as webhookPost } from "@/app/api/webhooks/sync/route";
+import * as dbModule from "@/lib/db";
+import { companies, models, prices, sources } from "@/lib/db/schema";
 import {
   SchemaDriftError,
   assertNoSchemaDrift,
@@ -8,6 +10,7 @@ import {
 import {
   MAX_WEBHOOK_BODY_BYTES,
   WebhookPayloadSchema,
+  processWebhookPayload,
   signWebhookPayload,
   verifyWebhookSignature,
 } from "@/lib/sync/webhook";
@@ -205,5 +208,79 @@ describe("Phase 1: sync retries & schema drift guard", () => {
     expect(() => assertNoSchemaDrift("OpenRouter", 8, 10)).not.toThrow();
     expect(() => assertNoSchemaDrift("OpenRouter", 4, 10)).toThrow(SchemaDriftError);
     expect(() => assertNoSchemaDrift("Artificial Analysis", 0, 5)).toThrow(SchemaDriftError);
+  });
+});
+
+describe("Webhook DB persistence", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("marks auto-updated webhook prices with verified: webhook-sync notes", async () => {
+    const insertedPrices: Array<Record<string, unknown>> = [];
+
+    const mockTx = {
+      select: () => ({
+        from: (table: unknown) => ({
+          where: () => ({
+            limit: async () => {
+              if (table === sources) return [{ id: 5 }];
+              if (table === models) {
+                return [
+                  {
+                    id: 21,
+                    slug: "claude-sonnet-4",
+                    name: "Claude Sonnet 4",
+                    companyId: 1,
+                    contextTokens: 200000,
+                    maxOutputTokens: 8192,
+                  },
+                ];
+              }
+              if (table === companies) return [{ slug: "anthropic" }];
+              if (table === prices) return [{ inputPerMtok: "3", outputPerMtok: "15" }];
+              return [];
+            },
+          }),
+        }),
+      }),
+      update: () => ({
+        set: () => ({
+          where: async () => {},
+        }),
+      }),
+      insert: (table: unknown) => ({
+        values: async (vals: Record<string, unknown>) => {
+          if (table === prices) insertedPrices.push(vals);
+        },
+      }),
+    };
+
+    vi.spyOn(dbModule, "createWriteDbClient").mockReturnValue({
+      db: {
+        transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(mockTx),
+      } as unknown as ReturnType<typeof dbModule.createWriteDbClient>["db"],
+      client: { end: async () => {} },
+    });
+
+    const result = await processWebhookPayload({
+      event: "model.update",
+      sourceUrl: "https://openrouter.ai/api/v1/models",
+      sourcePublisher: "OpenRouter",
+      model: {
+        slug: "claude-sonnet-4",
+        inputPerMtok: 4,
+        outputPerMtok: 18,
+      },
+    });
+
+    expect(result).toEqual({
+      event: "model.update",
+      slug: "claude-sonnet-4",
+      action: "auto_updated_price",
+      revalidated: false,
+    });
+    expect(insertedPrices).toHaveLength(1);
+    expect(insertedPrices[0]?.notes).toBe("verified: webhook-sync");
   });
 });

@@ -284,6 +284,7 @@ export async function processWebhookPayload(
                 payload.model.cachedInputPerMtok != null
                   ? String(payload.model.cachedInputPerMtok)
                   : null,
+              notes: "verified: webhook-sync",
               isPreferred: true,
               effectiveFrom: now,
               effectiveTo: null,
