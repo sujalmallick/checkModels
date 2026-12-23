@@ -130,14 +130,6 @@ export function Footer({ onSelectView }: FooterProps) {
                 ))}
                 <li>
                   <a
-                    href="/api/v1/models"
-                    className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                  >
-                    JSON API
-                  </a>
-                </li>
-                <li>
-                  <a
                     href={GITHUB_REPO_URL}
                     target="_blank"
                     rel="noopener noreferrer"

@@ -106,29 +106,47 @@ export function ListView({
             </button>
           ) : null}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <nav
+          aria-label="Model tools"
+          className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-[var(--line)] bg-[var(--surface)]/80 p-1"
+        >
           <Link
             href="/use/coding-agents"
-            className="touch-target-44 inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+            className="touch-target-44 inline-flex min-h-[34px] items-center rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
           >
             Model Picker
           </Link>
           <Link
             href="/glossary"
-            className="touch-target-44 inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+            className="touch-target-44 inline-flex min-h-[34px] items-center rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
           >
             Glossary
           </Link>
           {onOpenAnalytics && (
-            <button
-              type="button"
-              onClick={onOpenAnalytics}
-              className="touch-target-44 inline-flex h-8 items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
-            >
-              Analytics
-            </button>
+            <>
+              <span aria-hidden="true" className="h-3.5 w-px bg-[var(--line)]" />
+              <button
+                type="button"
+                onClick={onOpenAnalytics}
+                className="touch-target-44 inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[var(--ink)] px-3 py-1.5 text-xs font-medium text-[var(--paper)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              >
+                <svg
+                  aria-hidden="true"
+                  width="13"
+                  height="13"
+                  viewBox="0 0 16 16"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                >
+                  <path d="M3.5 13V9.5M8 13V3.5M12.5 13V6.5" />
+                </svg>
+                <span>Analytics</span>
+              </button>
+            </>
           )}
-        </div>
+        </nav>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
         <UsePicker presets={presets} activeQuery={searchQuery} onSelect={onSelectPreset} />

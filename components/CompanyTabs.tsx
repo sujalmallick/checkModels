@@ -39,7 +39,7 @@ export function CompanyTabs({ companies, activeSlug, onSelect }: CompanyTabsProp
   };
 
   return (
-    <div className="sticky top-[var(--header-h,112px)] z-20 -mx-3 border-b border-[var(--line)] bg-[var(--paper)]/95 px-3 pt-2 backdrop-blur-sm sm:top-[var(--header-h,69px)] sm:-mx-6 sm:px-6">
+    <div className="sticky top-[var(--header-h,112px)] z-20 -mx-3 border-b border-[var(--line)] bg-[var(--paper)]/85 px-3 pt-2 backdrop-blur-xl sm:top-[var(--header-h,69px)] sm:-mx-6 sm:px-6">
       <div
         ref={listRef}
         role="tablist"

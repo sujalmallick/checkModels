@@ -328,7 +328,7 @@ export function CheckModelsApp({
       {/* Top Bar */}
       <header
         ref={headerRef}
-        className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--paper)]/90 backdrop-blur-md"
+        className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--paper)]/80 backdrop-blur-2xl backdrop-saturate-150"
       >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
           {/* Left: checkModels Logo */}
