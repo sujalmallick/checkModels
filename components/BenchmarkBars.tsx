@@ -51,11 +51,7 @@ export function ModelBenchmarkGraph({ model, allModels }: ModelBenchmarkGraphPro
         .slice(0, 5)
     : [];
 
-  if (
-    numericScores.length === 0 &&
-    parsedBarScores.length === 0 &&
-    sameCompanyPeers.length === 0
-  ) {
+  if (numericScores.length === 0 && parsedBarScores.length === 0 && sameCompanyPeers.length === 0) {
     return null;
   }
 
@@ -179,7 +175,8 @@ export function ModelBenchmarkGraph({ model, allModels }: ModelBenchmarkGraphPro
                         </Link>
                         <span className="font-mono text-[var(--mute)]">
                           {idx} ·{" "}
-                          {formatPrice(computeBlendedPrice(peer.inputPerMtok, peer.outputPerMtok))}/1M
+                          {formatPrice(computeBlendedPrice(peer.inputPerMtok, peer.outputPerMtok))}
+                          /1M
                         </span>
                       </div>
                       <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--paper)]">

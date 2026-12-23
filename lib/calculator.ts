@@ -193,9 +193,7 @@ const LEGACY_SLUG_PATTERNS = [
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const MAX_ALTERNATIVE_AGE_LAG_DAYS = 365;
 
-export function getModalityCategory(
-  model: Pick<ModelItem, "modalitiesOut">,
-): ModalityCategory {
+export function getModalityCategory(model: Pick<ModelItem, "modalitiesOut">): ModalityCategory {
   const outs = (model.modalitiesOut ?? []).map((m) => m.trim().toLowerCase());
   if (outs.includes("image")) return "image";
   if (outs.includes("video")) return "video";
@@ -365,7 +363,10 @@ interface ProviderApiConfig {
   kind: "anthropic" | "openai";
 }
 
-function resolveProviderApiConfig(model: Pick<ModelItem, "companySlug">, modelId: string): ProviderApiConfig {
+function resolveProviderApiConfig(
+  model: Pick<ModelItem, "companySlug">,
+  modelId: string,
+): ProviderApiConfig {
   if (modelId.includes("/")) {
     return {
       endpointUrl: "https://openrouter.ai/api/v1/chat/completions",
@@ -431,7 +432,8 @@ function resolveProviderApiConfig(model: Pick<ModelItem, "companySlug">, modelId
 export function buildApiSnippets(
   model: Pick<ModelItem, "apiId" | "slug" | "companySlug" | "openWeights">,
 ): ApiSnippets {
-  const cleanId = sanitizeModelId(model.apiId ?? model.slug) || sanitizeModelId(model.slug) || "model";
+  const cleanId =
+    sanitizeModelId(model.apiId ?? model.slug) || sanitizeModelId(model.slug) || "model";
   const jsonModelId = JSON.stringify(cleanId);
   const config = resolveProviderApiConfig(model, cleanId);
 

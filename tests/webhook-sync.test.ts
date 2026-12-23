@@ -2,11 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { POST as webhookPost } from "@/app/api/webhooks/sync/route";
 import * as dbModule from "@/lib/db";
 import { companies, models, prices, sources } from "@/lib/db/schema";
-import {
-  SchemaDriftError,
-  assertNoSchemaDrift,
-  fetchJsonWithRetry,
-} from "@/lib/sync/live-sync";
+import { SchemaDriftError, assertNoSchemaDrift, fetchJsonWithRetry } from "@/lib/sync/live-sync";
 import {
   MAX_WEBHOOK_BODY_BYTES,
   WebhookPayloadSchema,

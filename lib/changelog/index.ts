@@ -215,9 +215,7 @@ export async function getChangelogItems(): Promise<ChangelogItem[]> {
         null;
       const pctMatch = r.summary.match(/\(([+-]?\d+)%\)/)?.[1];
       const priceChangePct =
-        pctMatch !== undefined
-          ? Number(pctMatch)
-          : parsePriceChangePctFromSummary(r.summary);
+        pctMatch !== undefined ? Number(pctMatch) : parsePriceChangePctFromSummary(r.summary);
       return {
         id: `db-${r.id}`,
         modelSlug: r.modelSlug,
@@ -232,7 +230,9 @@ export async function getChangelogItems(): Promise<ChangelogItem[]> {
     });
 
     // Surface any model status marked deprecated/sunset if not already logged
-    const loggedSlugs = new Set(items.filter((i) => i.kind === "deprecation").map((i) => i.modelSlug));
+    const loggedSlugs = new Set(
+      items.filter((i) => i.kind === "deprecation").map((i) => i.modelSlug),
+    );
     for (const m of dbModels) {
       if (m.status && /deprecat|sunset/i.test(m.status) && !loggedSlugs.has(m.slug)) {
         const depDate = m.status.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? null;
@@ -243,7 +243,8 @@ export async function getChangelogItems(): Promise<ChangelogItem[]> {
           companyName: m.companyName,
           kind: "deprecation",
           summary: `${m.companyName} ${m.name} status: ${m.status}.`,
-          happenedAt: depDate ?? (m.releasedAt ? m.releasedAt.toISOString().slice(0, 10) : "2026-01-01"),
+          happenedAt:
+            depDate ?? (m.releasedAt ? m.releasedAt.toISOString().slice(0, 10) : "2026-01-01"),
           deprecationDate: depDate,
         });
       }
@@ -273,7 +274,9 @@ export function buildRssXml(items: ChangelogItem[]): string {
   const itemXml = items
     .map((item) => {
       const badge =
-        item.priceChangePct !== undefined && item.priceChangePct !== null && item.priceChangePct !== 0
+        item.priceChangePct !== undefined &&
+        item.priceChangePct !== null &&
+        item.priceChangePct !== 0
           ? ` [${item.priceChangePct > 0 ? `+${item.priceChangePct}%` : `${item.priceChangePct}%`}]`
           : item.kind === "deprecation"
             ? item.deprecationDate

@@ -208,7 +208,11 @@ export function parseArtificialAnalysisPayload(raw: unknown): {
   return { models: valid, version };
 }
 
-export function assertNoSchemaDrift(sourceName: string, validCount: number, totalCount: number): void {
+export function assertNoSchemaDrift(
+  sourceName: string,
+  validCount: number,
+  totalCount: number,
+): void {
   if (totalCount === 0) return;
   const dropRatio = (totalCount - validCount) / totalCount;
   if (validCount === 0 || dropRatio > SCHEMA_DRIFT_MAX_DROP_RATIO) {
@@ -594,8 +598,7 @@ export function areAaScoresUnchanged(
     ["aa-ttft", aaScores.ttftSeconds],
   ];
   const nonNullMetrics = metricEntries.filter(
-    (entry): entry is [string, number] =>
-      typeof entry[1] === "number" && Number.isFinite(entry[1]),
+    (entry): entry is [string, number] => typeof entry[1] === "number" && Number.isFinite(entry[1]),
   );
   if (nonNullMetrics.length === 0) return true;
 
@@ -726,9 +729,7 @@ export interface SyncLiveModelsOptions {
   source?: "all" | "openrouter" | "artificialanalysis";
 }
 
-export async function syncLiveModels(
-  options: SyncLiveModelsOptions = {},
-): Promise<LiveSyncResult> {
+export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promise<LiveSyncResult> {
   const sourceMode = options.source ?? "all";
   const now = new Date();
   const warnings: string[] = [];
@@ -858,10 +859,7 @@ export async function syncLiveModels(
           .from(scores)
           .innerJoin(benchmarks, eq(scores.benchmarkId, benchmarks.id))
           .where(
-            and(
-              eq(scores.isPreferred, true),
-              inArray(benchmarks.slug, [...AA_BENCHMARK_SLUGS]),
-            ),
+            and(eq(scores.isPreferred, true), inArray(benchmarks.slug, [...AA_BENCHMARK_SLUGS])),
           )
           .orderBy(desc(scores.measuredAt), desc(scores.id));
 
@@ -1034,8 +1032,7 @@ export async function syncLiveModels(
         const contextTokens =
           model.context_length && model.context_length > 0 ? model.context_length : null;
         const maxOutputTokens =
-          model.top_provider?.max_completion_tokens &&
-          model.top_provider.max_completion_tokens > 0
+          model.top_provider?.max_completion_tokens && model.top_provider.max_completion_tokens > 0
             ? model.top_provider.max_completion_tokens
             : null;
         const description = cleanModelDescription(model.description);
@@ -1059,8 +1056,7 @@ export async function syncLiveModels(
                   aaMatch.evaluations?.artificial_analysis_intelligence_index ?? null,
                 codingIndex: aaMatch.evaluations?.artificial_analysis_coding_index ?? null,
                 agenticIndex: aaMatch.evaluations?.artificial_analysis_agentic_index ?? null,
-                outputTokensPerSec:
-                  aaMatch.performance_v3?.mean_output_tokens_per_second ?? null,
+                outputTokensPerSec: aaMatch.performance_v3?.mean_output_tokens_per_second ?? null,
                 ttftSeconds: aaMatch.performance_v3?.mean_time_to_first_token_seconds ?? null,
                 aaVersion,
                 measuredAt: aaMatch.release_date ?? now.toISOString(),
@@ -1357,8 +1353,7 @@ export async function syncLiveModels(
           aaMatched += 1;
 
           const aaScores: AaScoreSnapshot = {
-            intelligenceIndex:
-              aaMatch.evaluations?.artificial_analysis_intelligence_index ?? null,
+            intelligenceIndex: aaMatch.evaluations?.artificial_analysis_intelligence_index ?? null,
             codingIndex: aaMatch.evaluations?.artificial_analysis_coding_index ?? null,
             agenticIndex: aaMatch.evaluations?.artificial_analysis_agentic_index ?? null,
             outputTokensPerSec: aaMatch.performance_v3?.mean_output_tokens_per_second ?? null,

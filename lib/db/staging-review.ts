@@ -188,7 +188,9 @@ export async function listStagedChanges(
         stagedCount: count(),
       })
       .from(stagingChanges)
-      .where(and(gte(stagingChanges.createdAt, windowStart), lt(stagingChanges.createdAt, windowEnd)))
+      .where(
+        and(gte(stagingChanges.createdAt, windowStart), lt(stagingChanges.createdAt, windowEnd)),
+      )
       .groupBy(stagedDayExpr),
     db
       .select({
@@ -207,7 +209,10 @@ export async function listStagedChanges(
       })
       .from(stagingChanges)
       .where(
-        and(gte(stagingChanges.createdAt, selectedStart), lt(stagingChanges.createdAt, selectedEnd)),
+        and(
+          gte(stagingChanges.createdAt, selectedStart),
+          lt(stagingChanges.createdAt, selectedEnd),
+        ),
       ),
     db
       .select({
@@ -281,7 +286,11 @@ export async function listStagedChanges(
     d.setUTCHours(0, 0, 0, 0);
     d.setUTCDate(d.getUTCDate() - i);
     const key = toDayKey(d);
-    const label = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+    const label = d.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      timeZone: "UTC",
+    });
     const entry = {
       date: key,
       label,
@@ -364,7 +373,9 @@ export async function listStagedChanges(
   return { rows: enrichedRows, recentAudit, analytics };
 }
 
-type StagingTx = Parameters<Parameters<ReturnType<typeof drizzle<typeof schema>>["transaction"]>[0]>[0];
+type StagingTx = Parameters<
+  Parameters<ReturnType<typeof drizzle<typeof schema>>["transaction"]>[0]
+>[0];
 
 async function upsertPreferredScore(
   tx: StagingTx,
@@ -602,8 +613,10 @@ export async function approveStagedChange(params: {
         });
 
         if (row.entity === "price") {
-          const prevIn = prevActivePrice?.inputPerMtok != null ? Number(prevActivePrice.inputPerMtok) : null;
-          const prevOut = prevActivePrice?.outputPerMtok != null ? Number(prevActivePrice.outputPerMtok) : null;
+          const prevIn =
+            prevActivePrice?.inputPerMtok != null ? Number(prevActivePrice.inputPerMtok) : null;
+          const prevOut =
+            prevActivePrice?.outputPerMtok != null ? Number(prevActivePrice.outputPerMtok) : null;
           const deltaText =
             prevIn !== null && prevOut !== null && nextIn !== null && nextOut !== null
               ? `$${prevIn} / $${prevOut} → $${nextIn} / $${nextOut}`
@@ -622,7 +635,12 @@ export async function approveStagedChange(params: {
       if (targetModelId && payload.aaScores && typeof payload.aaScores === "object") {
         const aa = payload.aaScores as Record<string, unknown>;
         const pairs: Array<[string, string, unknown, string]> = [
-          ["aa-intelligence-index", "Artificial Analysis Intelligence Index", aa.intelligenceIndex, "index"],
+          [
+            "aa-intelligence-index",
+            "Artificial Analysis Intelligence Index",
+            aa.intelligenceIndex,
+            "index",
+          ],
           ["aa-coding-index", "Artificial Analysis Coding Index", aa.codingIndex, "index"],
           ["aa-agentic-index", "Artificial Analysis Agentic Index", aa.agenticIndex, "index"],
           ["aa-output-speed", "Artificial Analysis Output Speed", aa.outputTokensPerSec, "tok/s"],
@@ -695,7 +713,9 @@ export async function approveStagedChange(params: {
         }
 
         const unit =
-          typeof payload.unit === "string" && payload.unit.trim() !== "" ? payload.unit.trim() : null;
+          typeof payload.unit === "string" && payload.unit.trim() !== ""
+            ? payload.unit.trim()
+            : null;
         const harness =
           typeof payload.harness === "string" && payload.harness.trim() !== ""
             ? payload.harness.trim()

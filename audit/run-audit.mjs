@@ -77,13 +77,23 @@ async function main() {
     if (r.headers["content-type"]?.includes("text/html") && r.status === 200) {
       const title = extractMatches(r.text, /<title>([^<]*)<\/title>/gi)[0] ?? null;
       const metaDesc =
-        extractMatches(r.text, /<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/gi)[0] ??
-        extractMatches(r.text, /<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["']/gi)[0] ??
+        extractMatches(
+          r.text,
+          /<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/gi,
+        )[0] ??
+        extractMatches(
+          r.text,
+          /<meta[^>]*content=["']([^"']*)["'][^>]*name=["']description["']/gi,
+        )[0] ??
         null;
       const canonical =
-        extractMatches(r.text, /<link[^>]*rel=["']canonical["'][^>]*href=["']([^"']*)["']/gi)[0] ?? null;
+        extractMatches(r.text, /<link[^>]*rel=["']canonical["'][^>]*href=["']([^"']*)["']/gi)[0] ??
+        null;
       const ogTitle =
-        extractMatches(r.text, /<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["']/gi)[0] ?? null;
+        extractMatches(
+          r.text,
+          /<meta[^>]*property=["']og:title["'][^>]*content=["']([^"']*)["']/gi,
+        )[0] ?? null;
       const hasJsonLd = /<script[^>]*type=["']application\/ld\+json["'][^>]*>/i.test(r.text);
       report.seoChecks.push({ path: p, title, metaDesc, canonical, ogTitle, hasJsonLd });
 
@@ -169,8 +179,12 @@ async function main() {
 
   const invalidQueryRes = await timedFetch(`${BASE_URL}/api/v1/models?unknown_param=1`);
   const dataJsonRes = await timedFetch(`${BASE_URL}/data/models.json`);
-  const aaFieldLeakApi = /artificialanalysis|intelligenceIndex|intelligence_index/i.test(apiModelsRes.text);
-  const aaFieldLeakDataJson = /artificialanalysis|intelligenceIndex|intelligence_index/i.test(dataJsonRes.text);
+  const aaFieldLeakApi = /artificialanalysis|intelligenceIndex|intelligence_index/i.test(
+    apiModelsRes.text,
+  );
+  const aaFieldLeakDataJson = /artificialanalysis|intelligenceIndex|intelligence_index/i.test(
+    dataJsonRes.text,
+  );
 
   // Rate limit test (61 requests with synthetic unique IP header? Check if x-forwarded-for is used)
   const rlStatuses = [];

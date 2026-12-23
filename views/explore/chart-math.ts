@@ -33,8 +33,7 @@ export interface LensConfig {
   formatTickY: (v: number) => string;
 }
 
-const formatPriceTick = (v: number) =>
-  v < 1 ? `$${v.toFixed(2).replace(/0$/, "")}` : `$${v}`;
+const formatPriceTick = (v: number) => (v < 1 ? `$${v.toFixed(2).replace(/0$/, "")}` : `$${v}`);
 
 export const LENS_CONFIGS: Record<ExploreLens, LensConfig> = {
   value: {

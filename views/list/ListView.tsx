@@ -164,10 +164,7 @@ export function ListView({
         >
           <div className="flex flex-wrap items-baseline justify-between gap-2">
             <div className="flex flex-wrap items-baseline gap-3">
-              <h2
-                id="heading-all-labs"
-                className="font-display text-xl font-semibold sm:text-2xl"
-              >
+              <h2 id="heading-all-labs" className="font-display text-xl font-semibold sm:text-2xl">
                 All Labs
               </h2>
               <span className="text-xs text-[var(--mute)]">

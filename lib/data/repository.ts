@@ -2,12 +2,7 @@ import { unstable_cache } from "next/cache";
 import { asc, desc, eq, isNull } from "drizzle-orm";
 import { getCompanyPalette } from "@/lib/brand";
 import { COMPANIES, MODELS } from "@/lib/data/models";
-import type {
-  CompanyItem,
-  CompanySlug,
-  ModelItem,
-  ModelPriceHistoryPoint,
-} from "@/lib/data/types";
+import type { CompanyItem, CompanySlug, ModelItem, ModelPriceHistoryPoint } from "@/lib/data/types";
 import { computeBlendedPrice } from "@/lib/pricing";
 import { createDbClient } from "@/lib/db";
 import { companies, models, prices, scores, benchmarks, sources } from "@/lib/db/schema";

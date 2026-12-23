@@ -339,22 +339,14 @@ export function OrbitView({
         W < 480 && H > W && layoutModeRef.current === "orbit" ? mobileProtoRef.current : undefined;
 
       const metrics = computeOrbitLayout(W, H);
-      let {
-        cardWidth: BW,
-        cardHeight: BH,
-        ringCx,
-        ringCy,
-        ringRx,
-        ringRy,
-      } = metrics;
-      const {
-        isMobile: mobile,
-        gridCols: cols,
-      } = metrics;
+      let { cardWidth: BW, cardHeight: BH, ringCx, ringCy, ringRx, ringRy } = metrics;
+      const { isMobile: mobile, gridCols: cols } = metrics;
 
       let gridLayout: ReturnType<typeof computeGridSlotLayout> | null = null;
       if (layoutModeRef.current === "grid") {
-        const stageHeroEl = stage.parentElement?.querySelector("[data-stage-hero]") as HTMLElement | null;
+        const stageHeroEl = stage.parentElement?.querySelector(
+          "[data-stage-hero]",
+        ) as HTMLElement | null;
         const localHeroEl = heroRef.current ?? stageHeroEl;
         const heroScale = W < 640 ? 0.58 : 0.64;
         const heroTop = W < 640 ? 8 : 12;
@@ -402,7 +394,8 @@ export function OrbitView({
       }
 
       if (proto === "b" && !coverflowSwipeRef.current) {
-        coverflowPosRef.current += (coverflowTargetRef.current - coverflowPosRef.current) * Math.min(1, dt * 12);
+        coverflowPosRef.current +=
+          (coverflowTargetRef.current - coverflowPosRef.current) * Math.min(1, dt * 12);
       }
 
       const { pts, total } = sampleSuperellipse(ringRx, ringRy, ringCx, ringCy);
@@ -609,8 +602,7 @@ export function OrbitView({
     isPortraitNarrow &&
     layoutMode === "orbit" &&
     (mobilePrototype === "a" || mobilePrototype === "b");
-  const isCoverflowProto =
-    isPortraitNarrow && layoutMode === "orbit" && mobilePrototype === "b";
+  const isCoverflowProto = isPortraitNarrow && layoutMode === "orbit" && mobilePrototype === "b";
 
   return (
     <div
@@ -713,78 +705,78 @@ export function OrbitView({
     >
       {/* Center headline layered above cards (z-30) */}
       {showHero && (
-      <div
-        ref={heroRef}
-        className={`pointer-events-none absolute inset-x-0 z-30 mx-auto max-w-[288px] px-4 text-center transition-all duration-500 sm:max-w-2xl sm:px-6 ${
-          layoutMode === "grid"
-            ? "top-2 origin-top translate-y-0 scale-[0.58] py-2 sm:top-5 sm:scale-[0.62]"
-            : isStackedProto
-              ? "top-2.5 translate-y-0 py-1"
-              : isCompactLandscape
-                ? "top-[44%] -translate-y-1/2 py-2"
-                : "top-[48%] -translate-y-1/2 sm:top-1/2"
-        }`}
-      >
-        <h1
-          className={`font-display font-medium leading-[1.02] tracking-[-0.045em] ${
-            isCompactLandscape ? "text-[22px]" : "text-[26px] sm:text-[clamp(30px,4vw,56px)]"
+        <div
+          ref={heroRef}
+          className={`pointer-events-none absolute inset-x-0 z-30 mx-auto max-w-[288px] px-4 text-center transition-all duration-500 sm:max-w-2xl sm:px-6 ${
+            layoutMode === "grid"
+              ? "top-2 origin-top translate-y-0 scale-[0.58] py-2 sm:top-5 sm:scale-[0.62]"
+              : isStackedProto
+                ? "top-2.5 translate-y-0 py-1"
+                : isCompactLandscape
+                  ? "top-[44%] -translate-y-1/2 py-2"
+                  : "top-[48%] -translate-y-1/2 sm:top-1/2"
           }`}
         >
-          One Map for
-          <br />
-          Every{" "}
-          {miniModel && miniColors && (
+          <h1
+            className={`font-display font-medium leading-[1.02] tracking-[-0.045em] ${
+              isCompactLandscape ? "text-[22px]" : "text-[26px] sm:text-[clamp(30px,4vw,56px)]"
+            }`}
+          >
+            One Map for
+            <br />
+            Every{" "}
+            {miniModel && miniColors && (
+              <button
+                type="button"
+                onClick={shuffleRing}
+                title="Click to shuffle model orbit"
+                aria-label={`Shuffle model orbit (${miniModel.companyName})`}
+                className="pointer-events-auto relative mx-1 inline-flex items-center justify-center align-middle text-[var(--ink)] transition-transform hover:scale-110 sm:h-[0.78em] sm:w-[0.64em] sm:-rotate-9 sm:rounded-[5px] sm:border sm:border-[var(--line)] sm:bg-[var(--mini-bg)] sm:text-[var(--mini-ink)] sm:shadow-sm"
+                style={
+                  {
+                    "--mini-bg": miniColors.bg,
+                    "--mini-ink": miniColors.ink,
+                  } as React.CSSProperties
+                }
+              >
+                <CompanyLogo slug={miniModel.companySlug} size={18} />
+              </button>
+            )}{" "}
+            AI Model.
+          </h1>
+          <p className="mx-auto mt-2 max-w-sm text-xs text-[var(--mute)] sm:text-sm">
+            Compare models across pricing, context, and verified benchmarks.
+          </p>
+          <div
+            className={`pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 ${
+              isCompactLandscape ? "mt-2.5" : "mt-4"
+            }`}
+          >
             <button
               type="button"
-              onClick={shuffleRing}
-              title="Click to shuffle model orbit"
-              aria-label={`Shuffle model orbit (${miniModel.companyName})`}
-              className="pointer-events-auto relative mx-1 inline-flex items-center justify-center align-middle text-[var(--ink)] transition-transform hover:scale-110 sm:h-[0.78em] sm:w-[0.64em] sm:-rotate-9 sm:rounded-[5px] sm:border sm:border-[var(--line)] sm:bg-[var(--mini-bg)] sm:text-[var(--mini-ink)] sm:shadow-sm"
-              style={
-                {
-                  "--mini-bg": miniColors.bg,
-                  "--mini-ink": miniColors.ink,
-                } as React.CSSProperties
-              }
+              onClick={onSwitchToList}
+              className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--ink)] px-5 text-xs font-medium text-[var(--paper)] transition-transform hover:scale-[1.02] sm:text-sm"
             >
-              <CompanyLogo slug={miniModel.companySlug} size={18} />
+              <span>Explore</span>
+              <span aria-hidden="true">→</span>
             </button>
-          )}{" "}
-          AI Model.
-        </h1>
-        <p className="mx-auto mt-2 max-w-sm text-xs text-[var(--mute)] sm:text-sm">
-          Compare models across pricing, context, and verified benchmarks.
-        </p>
-        <div
-          className={`pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 sm:gap-3 ${
-            isCompactLandscape ? "mt-2.5" : "mt-4"
-          }`}
-        >
-          <button
-            type="button"
-            onClick={onSwitchToList}
-            className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-[var(--ink)] px-5 text-xs font-medium text-[var(--paper)] transition-transform hover:scale-[1.02] sm:text-sm"
-          >
-            <span>Explore</span>
-            <span aria-hidden="true">→</span>
-          </button>
-          <Link
-            href="/compare"
-            className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/90 px-5 text-xs font-medium text-[var(--ink)] backdrop-blur-sm transition-colors hover:border-[var(--ink)] sm:text-sm"
-          >
-            Compare
-          </Link>
+            <Link
+              href="/compare"
+              className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/90 px-5 text-xs font-medium text-[var(--ink)] backdrop-blur-sm transition-colors hover:border-[var(--ink)] sm:text-sm"
+            >
+              Compare
+            </Link>
+          </div>
+          {models.length === 0 && (
+            <p
+              role="status"
+              data-testid="orbit-empty-state"
+              className="mx-auto mt-3 max-w-xs rounded-full border border-[var(--line)] bg-[var(--surface)]/95 px-3.5 py-1.5 text-xs text-[var(--mute)] backdrop-blur-sm"
+            >
+              No models match your search. Clear or adjust the search filter.
+            </p>
+          )}
         </div>
-        {models.length === 0 && (
-          <p
-            role="status"
-            data-testid="orbit-empty-state"
-            className="mx-auto mt-3 max-w-xs rounded-full border border-[var(--line)] bg-[var(--surface)]/95 px-3.5 py-1.5 text-xs text-[var(--mute)] backdrop-blur-sm"
-          >
-            No models match your search. Clear or adjust the search filter.
-          </p>
-        )}
-      </div>
       )}
 
       {!showHero && models.length === 0 && (
@@ -803,102 +795,102 @@ export function OrbitView({
       {models.map((model, i) => {
         const cardColors = getAccessibleCardColors(model);
         return (
-        <button
-          key={model.slug}
-          ref={(el) => {
-            cardRefs.current[i] = el;
-          }}
-          type="button"
-          onPointerEnter={() => setHoveredSlug(model.slug)}
-          onPointerLeave={() => setHoveredSlug((cur) => (cur === model.slug ? null : cur))}
-          onPointerDown={(e) => {
-            suppressClickRef.current = false;
-            if (!isCoverflowProto) {
-              e.stopPropagation();
-            }
-            const rect = stageRef.current?.getBoundingClientRect();
-            if (!rect) return;
-            const x = e.clientX - rect.left;
-            const y = e.clientY - rect.top;
-            dragRef.current = {
-              slug: model.slug,
-              startX: x,
-              startY: y,
-              lastX: x,
-              lastY: y,
-              vx: 0,
-              vy: 0,
-              moved: false,
-            };
-          }}
-          onClick={(e) => {
-            if (suppressClickRef.current) {
+          <button
+            key={model.slug}
+            ref={(el) => {
+              cardRefs.current[i] = el;
+            }}
+            type="button"
+            onPointerEnter={() => setHoveredSlug(model.slug)}
+            onPointerLeave={() => setHoveredSlug((cur) => (cur === model.slug ? null : cur))}
+            onPointerDown={(e) => {
               suppressClickRef.current = false;
-              return;
-            }
-            if (e.detail === 0) {
+              if (!isCoverflowProto) {
+                e.stopPropagation();
+              }
+              const rect = stageRef.current?.getBoundingClientRect();
+              if (!rect) return;
+              const x = e.clientX - rect.left;
+              const y = e.clientY - rect.top;
+              dragRef.current = {
+                slug: model.slug,
+                startX: x,
+                startY: y,
+                lastX: x,
+                lastY: y,
+                vx: 0,
+                vy: 0,
+                moved: false,
+              };
+            }}
+            onClick={(e) => {
+              if (suppressClickRef.current) {
+                suppressClickRef.current = false;
+                return;
+              }
+              if (e.detail === 0) {
+                clearClickTimer();
+                onSelectModel(model.slug);
+                return;
+              }
+              if (e.detail >= 2) {
+                clearClickTimer();
+                return;
+              }
+              scheduleSelectModel(model.slug);
+            }}
+            onDoubleClick={(e) => {
               clearClickTimer();
-              onSelectModel(model.slug);
-              return;
-            }
-            if (e.detail >= 2) {
-              clearClickTimer();
-              return;
-            }
-            scheduleSelectModel(model.slug);
-          }}
-          onDoubleClick={(e) => {
-            clearClickTimer();
-            e.stopPropagation();
-            router.push(`/m/${model.slug}`);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" || e.key === " ") {
-              e.preventDefault();
-              clearClickTimer();
-              suppressNextClick();
-              onSelectModel(model.slug);
-            }
-          }}
-          data-testid="orbit-card"
-          data-model-slug={model.slug}
-          className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-2 text-left transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)] sm:p-3.5"
-          style={{
-            backgroundColor: cardColors.bg,
-            color: cardColors.ink,
-            transformStyle: "preserve-3d",
-            boxShadow: `0 18px 34px rgba(58,44,28,0.22), inset 4px 0 0 ${cardColors.spine}`,
-          }}
-        >
-          <div className="flex items-start justify-between gap-1.5 sm:gap-2">
-            <CompanyLogo slug={model.companySlug} size={16} className="sm:h-5 sm:w-5" />
-            <span className="font-mono text-[9px] sm:text-[10px]">
-              {formatTokens(model.contextTokens)}
-            </span>
-          </div>
-
-          <div className="my-auto py-1 sm:py-2">
-            <p className="truncate text-[9px] uppercase tracking-wider sm:text-[10px]">
-              {model.companyName}
-            </p>
-            <p className="font-display mt-0.5 line-clamp-2 text-[11px] font-bold leading-tight tracking-tight sm:text-[15px]">
-              {model.name}
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-baseline justify-between gap-x-1 border-t border-current/15 pt-1 font-mono text-[10px] leading-tight tracking-tight sm:pt-2 sm:text-[11px]">
-            {model.inputPerMtok === null && model.outputPerMtok === null ? (
-              <span className="whitespace-normal">Price not published</span>
-            ) : (
-              <span className="whitespace-normal">
-                {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
+              e.stopPropagation();
+              router.push(`/m/${model.slug}`);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                clearClickTimer();
+                suppressNextClick();
+                onSelectModel(model.slug);
+              }
+            }}
+            data-testid="orbit-card"
+            data-model-slug={model.slug}
+            className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-2 text-left transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)] sm:p-3.5"
+            style={{
+              backgroundColor: cardColors.bg,
+              color: cardColors.ink,
+              transformStyle: "preserve-3d",
+              boxShadow: `0 18px 34px rgba(58,44,28,0.22), inset 4px 0 0 ${cardColors.spine}`,
+            }}
+          >
+            <div className="flex items-start justify-between gap-1.5 sm:gap-2">
+              <CompanyLogo slug={model.companySlug} size={16} className="sm:h-5 sm:w-5" />
+              <span className="font-mono text-[9px] sm:text-[10px]">
+                {formatTokens(model.contextTokens)}
               </span>
-            )}
-            <span className="shrink-0 text-[9px] sm:text-[10px]">
-              {model.openWeights ? "Open" : "API"}
-            </span>
-          </div>
-        </button>
+            </div>
+
+            <div className="my-auto py-1 sm:py-2">
+              <p className="truncate text-[9px] uppercase tracking-wider sm:text-[10px]">
+                {model.companyName}
+              </p>
+              <p className="font-display mt-0.5 line-clamp-2 text-[11px] font-bold leading-tight tracking-tight sm:text-[15px]">
+                {model.name}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-baseline justify-between gap-x-1 border-t border-current/15 pt-1 font-mono text-[10px] leading-tight tracking-tight sm:pt-2 sm:text-[11px]">
+              {model.inputPerMtok === null && model.outputPerMtok === null ? (
+                <span className="whitespace-normal">Price not published</span>
+              ) : (
+                <span className="whitespace-normal">
+                  {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
+                </span>
+              )}
+              <span className="shrink-0 text-[9px] sm:text-[10px]">
+                {model.openWeights ? "Open" : "API"}
+              </span>
+            </div>
+          </button>
         );
       })}
 

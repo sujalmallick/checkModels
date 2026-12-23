@@ -23,16 +23,18 @@ async function main() {
         throw new Error("Usage: tsx scripts/merge-company.ts --rollback <audit_log_id>");
       }
       await db.transaction(async (tx) => {
-        const [entry] = await tx
-          .select()
-          .from(auditLog)
-          .where(eq(auditLog.id, auditId))
-          .limit(1);
+        const [entry] = await tx.select().from(auditLog).where(eq(auditLog.id, auditId)).limit(1);
         if (!entry || entry.action !== "merge_company") {
           throw new Error(`Audit log #${auditId} is not a merge_company snapshot.`);
         }
         const details = entry.details as {
-          fromCompany: { slug: string; name: string; website: string | null; blurb: string | null; sortOrder: number };
+          fromCompany: {
+            slug: string;
+            name: string;
+            website: string | null;
+            blurb: string | null;
+            sortOrder: number;
+          };
           movedModelIds: number[];
         };
         const [restored] = await tx
@@ -69,11 +71,7 @@ async function main() {
       .from(companies)
       .where(eq(companies.slug, FROM_SLUG))
       .limit(1);
-    const [toComp] = await db
-      .select()
-      .from(companies)
-      .where(eq(companies.slug, TO_SLUG))
-      .limit(1);
+    const [toComp] = await db.select().from(companies).where(eq(companies.slug, TO_SLUG)).limit(1);
 
     if (!fromComp) {
       console.log(`Company "${FROM_SLUG}" not found (already merged).`);

@@ -278,12 +278,18 @@ describe("pickOrbitModels", () => {
 
   it("retains ties at the 4th ranked item so Shuffle can rotate without repeats", () => {
     const models: ModelItem[] = [
-      makeModel("gemini-4-hydrogen", "google", { name: "Gemini 4 Hydrogen", releasedAt: "2026-11-21" }),
+      makeModel("gemini-4-hydrogen", "google", {
+        name: "Gemini 4 Hydrogen",
+        releasedAt: "2026-11-21",
+      }),
       makeModel("gemini-4-neon", "google", { name: "Gemini 4 Neon", releasedAt: "2026-11-21" }),
       makeModel("gemini-4-carbon", "google", { name: "Gemini 4 Carbon", releasedAt: "2026-11-21" }),
       makeModel("gemini-4-argon", "google", { name: "Gemini 4 Argon", releasedAt: "2026-11-21" }),
       makeModel("gemini-4-xenon", "google", { name: "Gemini 4 Xenon", releasedAt: "2026-11-21" }),
-      makeModel("gemini-3-1-flash-lite", "google", { name: "Gemini 3.1 Flash-Lite", releasedAt: "2026-11-21" }),
+      makeModel("gemini-3-1-flash-lite", "google", {
+        name: "Gemini 3.1 Flash-Lite",
+        releasedAt: "2026-11-21",
+      }),
     ];
 
     const pickedSlugs: string[] = [];

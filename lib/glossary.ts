@@ -53,7 +53,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "Input is what you send; output is what the model writes back.",
     detail:
       "Providers bill separately for prompt tokens (input) and generated reply tokens (output). Output usually costs 3x to 5x more because generating each token takes extra compute.",
-    example: "At $2 / $10 per 1M: sending 500K input tokens costs $1.00; getting 100K output tokens costs $1.00.",
+    example:
+      "At $2 / $10 per 1M: sending 500K input tokens costs $1.00; getting 100K output tokens costs $1.00.",
   },
   {
     id: "price-per-1m-tokens",
@@ -62,7 +63,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "The cost in US dollars for every 1 million tokens processed.",
     detail:
       "Standard unit for comparing AI API pricing. Dividing the $/1M rate by 1,000 gives the cost per 1,000 tokens.",
-    example: "$0.50 per 1M tokens = $0.0005 per 1,000 tokens (less than a tenth of a cent per page).",
+    example:
+      "$0.50 per 1M tokens = $0.0005 per 1,000 tokens (less than a tenth of a cent per page).",
   },
   {
     id: "blended-price",
@@ -98,7 +100,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "How long you wait before the very first word starts appearing.",
     detail:
       "Think of it as initial lag. Low TTFT (< 0.5s) makes live voice and autocomplete feel instant; reasoning models often take 2–15s to think first.",
-    example: "TTFT 0.35s feels snappy in chat; TTFT 8s means the model spent ~8s reasoning internally first.",
+    example:
+      "TTFT 0.35s feels snappy in chat; TTFT 8s means the model spent ~8s reasoning internally first.",
   },
   {
     id: "open-weights",
@@ -116,7 +119,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "A model that generates hidden step-by-step thought tokens before replying.",
     detail:
       "Excels at multi-file debugging, math, and planning, but uses extra output tokens (higher bill & slower start) compared to fast chat models.",
-    example: "Ask it to refactor an auth bug: it plans edge cases internally first instead of guessing the first answer.",
+    example:
+      "Ask it to refactor an auth bug: it plans edge cases internally first instead of guessing the first answer.",
   },
   {
     id: "multimodal",
@@ -125,7 +129,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "Accepts images, screenshots, audio, or video alongside plain text.",
     detail:
       "Useful when your app reads UI screenshots, PDF charts, receipts, or voice notes directly without a separate OCR pipeline.",
-    example: 'Searching "vision under $2" filters for models that accept image inputs at low output cost.',
+    example:
+      'Searching "vision under $2" filters for models that accept image inputs at low output cost.',
   },
   {
     id: "quantization",
@@ -134,7 +139,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "Compressing model numbers so big open-weights models fit in smaller GPUs.",
     detail:
       "Each 1B parameters in 4-bit precision needs roughly 0.5 GB of GPU/unified memory plus ~2 GB runtime overhead.",
-    example: "A 32B open-weights model at 4-bit needs ~18 GB VRAM—fitting comfortably on a 24 GB GPU or Mac.",
+    example:
+      "A 32B open-weights model at 4-bit needs ~18 GB VRAM—fitting comfortably on a 24 GB GPU or Mac.",
   },
   {
     id: "intelligence-index",
@@ -143,7 +149,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "Artificial Analysis composite score across coding, math, and reasoning tests.",
     detail:
       "Combines standardized evaluations under one versioned scale so models can be plotted cleanly. Models without a score show No score.",
-    example: "On Analytics, a model at Intelligence 68 costing $1/1M beats a model at 62 costing $10/1M.",
+    example:
+      "On Analytics, a model at Intelligence 68 costing $1/1M beats a model at 62 costing $10/1M.",
   },
   {
     id: "benchmark",
@@ -152,7 +159,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "A standardized test measuring how accurately a model handles a real task.",
     detail:
       "For example, SWE-bench Verified tests real GitHub bug fixes, while GPQA Diamond tests graduate science reasoning.",
-    example: "SWE-bench 65% means the model solved 65 out of 100 real open-source repo issues autonomously.",
+    example:
+      "SWE-bench 65% means the model solved 65 out of 100 real open-source repo issues autonomously.",
   },
   {
     id: "lab-vs-independent-score",
@@ -161,7 +169,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "Maker-published numbers vs third-party evaluations under identical rules.",
     detail:
       "Lab numbers may use custom prompts or best-of-N retries. Independent evaluators run all models through the exact same harness.",
-    example: "checkModels separates Lab vs Independent pills on /benchmarks and never mixes index versions.",
+    example:
+      "checkModels separates Lab vs Independent pills on /benchmarks and never mixes index versions.",
   },
   {
     id: "frontier-model",
@@ -170,7 +179,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "A flagship model at the leading edge of capability.",
     detail:
       "Typically the strongest release from a major lab—best for hard architecture or ambiguous tasks, while smaller siblings handle cheap bulk tasks.",
-    example: "Route simple classification to a mini model ($0.10/1M) and escalate hard PR reviews to a frontier model.",
+    example:
+      "Route simple classification to a mini model ($0.10/1M) and escalate hard PR reviews to a frontier model.",
   },
   {
     id: "value-frontier",
@@ -179,7 +189,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "The efficiency curve of models giving the highest score at each price tier.",
     detail:
       "If a model sits on the value frontier, no cheaper model scores higher than it on the Intelligence Index.",
-    example: "Toggle 'Focus value frontier' in Analytics to fade dominated models and inspect top price-to-skill picks.",
+    example:
+      "Toggle 'Focus value frontier' in Analytics to fade dominated models and inspect top price-to-skill picks.",
   },
 ];
 

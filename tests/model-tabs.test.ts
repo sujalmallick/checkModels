@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  getNextModelTabIndex,
-  MODEL_DETAIL_TABS,
-  resolveModelTabId,
-} from "@/lib/model-tabs";
+import { getNextModelTabIndex, MODEL_DETAIL_TABS, resolveModelTabId } from "@/lib/model-tabs";
 
 describe("model detail tabs helpers", () => {
   it("lists all 6 tabs in the expected order", () => {

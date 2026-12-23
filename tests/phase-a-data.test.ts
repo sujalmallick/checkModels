@@ -359,8 +359,7 @@ describe("Part A: Seed completeness & truthful public JSON", () => {
         // 4. models or companies query
         return {
           from: (table: unknown) => {
-            const isCompanies =
-              table && typeof table === "object" && "sortOrder" in table;
+            const isCompanies = table && typeof table === "object" && "sortOrder" in table;
             if (isCompanies) {
               return Promise.resolve([
                 {

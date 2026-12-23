@@ -21,24 +21,19 @@ import { Footer } from "@/components/Footer";
 import { SearchBox } from "@/components/SearchBox";
 import { OrbitStage } from "@/views/orbit/OrbitStage";
 
-const ListView = dynamic(
-  () => import("@/views/list/ListView").then((m) => m.ListView),
-  {
-    loading: () => (
-      <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-[var(--mute)] sm:px-6">
-        Loading model list&hellip;
-      </div>
-    ),
-  },
+const ListView = dynamic(() => import("@/views/list/ListView").then((m) => m.ListView), {
+  loading: () => (
+    <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-[var(--mute)] sm:px-6">
+      Loading model list&hellip;
+    </div>
+  ),
+});
+
+const ModelDetailDrawer = dynamic(() =>
+  import("@/components/ModelDetailDrawer").then((m) => m.ModelDetailDrawer),
 );
 
-const ModelDetailDrawer = dynamic(
-  () => import("@/components/ModelDetailDrawer").then((m) => m.ModelDetailDrawer),
-);
-
-const CompareModal = dynamic(
-  () => import("@/components/CompareModal").then((m) => m.CompareModal),
-);
+const CompareModal = dynamic(() => import("@/components/CompareModal").then((m) => m.CompareModal));
 
 const ExploreView = dynamic(
   () => import("@/views/explore/ExploreView").then((m) => m.ExploreView),
@@ -183,7 +178,16 @@ export function CheckModelsApp({
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
-  }, [view, activeCompany, companies, searchQuery, selectedSlug, compareSlugs, exploreFilters, mobilePrototype]);
+  }, [
+    view,
+    activeCompany,
+    companies,
+    searchQuery,
+    selectedSlug,
+    compareSlugs,
+    exploreFilters,
+    mobilePrototype,
+  ]);
 
   // Close mobile menu on Escape (restoring focus) or outside click
   useEffect(() => {

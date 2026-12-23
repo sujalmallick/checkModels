@@ -31,7 +31,11 @@ function scoreForTask(model: ModelItem, task: PickerTask): number {
   }
 
   if (task === "coding") {
-    if (model.scores.some((s) => s.benchmarkSlug.includes("swe") || s.benchmarkSlug.includes("coding"))) {
+    if (
+      model.scores.some(
+        (s) => s.benchmarkSlug.includes("swe") || s.benchmarkSlug.includes("coding"),
+      )
+    ) {
       score += 25;
     }
     if (/code|coding|agent|swe|reason|opus|sonnet|gpt|deepseek/i.test(text)) score += 15;

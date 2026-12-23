@@ -31,29 +31,33 @@
 
 ## Tech Stack
 
-| Layer | Technology |
-| --- | --- |
-| **Framework** | Next.js 16 (App Router, Turbopack, React 19) |
-| **Language** | TypeScript (strict mode) |
-| **Styling** | Tailwind CSS, CSS theme tokens, `Inter` & `Inter Tight` (`next/font`) |
-| **Database** | PostgreSQL (Neon serverless) + Drizzle ORM + Zod |
-| **Charts & Search** | `d3-scale`, `d3-delaunay`, `d3-zoom`, `d3-selection`, MiniSearch |
-| **Testing & CI** | Vitest, Playwright, ESLint, Prettier, GitHub Actions, Gitleaks |
+| Layer               | Technology                                                            |
+| ------------------- | --------------------------------------------------------------------- |
+| **Framework**       | Next.js 16 (App Router, Turbopack, React 19)                          |
+| **Language**        | TypeScript (strict mode)                                              |
+| **Styling**         | Tailwind CSS, CSS theme tokens, `Inter` & `Inter Tight` (`next/font`) |
+| **Database**        | PostgreSQL (Neon serverless) + Drizzle ORM + Zod                      |
+| **Charts & Search** | `d3-scale`, `d3-delaunay`, `d3-zoom`, `d3-selection`, MiniSearch      |
+| **Testing & CI**    | Vitest, Playwright, ESLint, Prettier, GitHub Actions, Gitleaks        |
 
 ## Getting Started
 
 1. Copy environment variables:
+
    ```bash
    cp .env.example .env.local
    ```
+
    Set `DATABASE_URL` (pooled Neon URL) and `DATABASE_URL_UNPOOLED` (for migrations). For local review CLI writes, set `DATABASE_WRITE_URL`.
 
 2. Install dependencies:
+
    ```bash
    npm install
    ```
 
 3. Run migrations and seed data:
+
    ```bash
    npm run db:migrate
    npm run db:seed
@@ -66,16 +70,16 @@
 
 ## Scripts
 
-| Command | Description |
-| --- | --- |
-| `npm run dev` | Start local Next.js dev server |
-| `npm run build` | Build production bundle |
-| `npm run typecheck` | Run strict TypeScript check (`tsc --noEmit`) |
-| `npm run lint` | Run ESLint |
-| `npm run format:check` | Verify Prettier formatting |
-| `npm test` | Run Vitest unit tests |
-| `npm run test:e2e` | Run Playwright E2E tests |
-| `npm run review` | Local CLI to inspect, approve, or reject staged changes in `staging_changes` |
+| Command                | Description                                                                  |
+| ---------------------- | ---------------------------------------------------------------------------- |
+| `npm run dev`          | Start local Next.js dev server                                               |
+| `npm run build`        | Build production bundle                                                      |
+| `npm run typecheck`    | Run strict TypeScript check (`tsc --noEmit`)                                 |
+| `npm run lint`         | Run ESLint                                                                   |
+| `npm run format:check` | Verify Prettier formatting                                                   |
+| `npm test`             | Run Vitest unit tests                                                        |
+| `npm run test:e2e`     | Run Playwright E2E tests                                                     |
+| `npm run review`       | Local CLI to inspect, approve, or reject staged changes in `staging_changes` |
 
 ## Data & Security Notes
 

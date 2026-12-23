@@ -31,9 +31,7 @@ export function ModelDetailTabs({ panels }: ModelDetailTabsProps) {
     setActiveTab(tabId);
     if (typeof window !== "undefined") {
       const nextUrl =
-        tabId === "overview"
-          ? `${window.location.pathname}${window.location.search}`
-          : `#${tabId}`;
+        tabId === "overview" ? `${window.location.pathname}${window.location.search}` : `#${tabId}`;
       window.history.replaceState(null, "", nextUrl);
     }
   };

@@ -5,13 +5,11 @@ interface AdminAuthAlertProps {
 const ERROR_DETAILS: Record<string, { title: string; description: string }> = {
   forbidden: {
     title: "Access denied",
-    description:
-      "This GitHub account does not match the authorized admin ID for this deployment.",
+    description: "This GitHub account does not match the authorized admin ID for this deployment.",
   },
   invalid_state: {
     title: "Sign-in session expired",
-    description:
-      "The OAuth state check expired or did not match. Please try signing in again.",
+    description: "The OAuth state check expired or did not match. Please try signing in again.",
   },
   oauth_failed: {
     title: "GitHub sign-in failed",
