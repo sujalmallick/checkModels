@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getCompanies, getModelsByCompany } from "@/lib/data/repository";
 import { formatTokens } from "@/lib/pricing";
 import { buildBreadcrumbJsonLd, buildCompanySeoMetadata } from "@/lib/seo";
+import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { PriceCell } from "@/components/PriceCell";
 import { SubpageHeader } from "@/components/SubpageHeader";
@@ -48,7 +49,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
     <div className="min-h-screen">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbLd) }}
+        dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(breadcrumbLd) }}
       />
       <SubpageHeader />
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">

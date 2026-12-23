@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
-import { MODELS } from "@/lib/data/models";
+import { getModel } from "@/lib/data/repository";
+import type { ModelItem } from "@/lib/data/types";
 import { formatPrice, formatTokens } from "@/lib/pricing";
 
 export const size = {
@@ -10,7 +11,12 @@ export const contentType = "image/png";
 
 export default async function OpenGraphImage({ params }: { params: Promise<{ model: string }> }) {
   const { model: slug } = await params;
-  const model = MODELS.find((m) => m.slug === slug);
+  let model: ModelItem | null = null;
+  try {
+    model = await getModel(slug);
+  } catch {
+    model = null;
+  }
 
   const title = model ? model.name : "checkModels";
   const subtitle = model
@@ -39,7 +45,7 @@ export default async function OpenGraphImage({ params }: { params: Promise<{ mod
         <div style={{ fontSize: 30, color: "#6a665f" }}>{subtitle}</div>
       </div>
       <div style={{ fontSize: 22, color: "#86827a" }}>
-        {model ? model.bestFor : "Pricing, context, and verified benchmarks"}
+        {model?.bestFor || "Pricing, context, and verified benchmarks"}
       </div>
     </div>,
     { ...size },

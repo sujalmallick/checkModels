@@ -17,8 +17,8 @@ export default function ErrorPage({
         We couldn&apos;t load the model directory right now.
       </h1>
       <p className="mt-3 text-sm leading-relaxed text-[var(--mute)]">
-        The database is temporarily unreachable. Your request was safe, and you can try again in a
-        moment.
+        Something went wrong while loading this page. Your request was safe, and you can try again
+        in a moment.
       </p>
       <div className="mt-6 flex flex-wrap gap-3">
         <button

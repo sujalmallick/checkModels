@@ -1,5 +1,5 @@
 import { neon, Pool } from "@neondatabase/serverless";
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { drizzle as drizzleHttp } from "drizzle-orm/neon-http";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import { revalidateTag } from "next/cache";
@@ -87,64 +87,92 @@ function toDayKey(d: Date): string {
 
 export async function listStagedChanges(stateFilter: StagingState | "all" = "pending") {
   const db = drizzleHttp(neon(getReadOrWriteUrl()), { schema });
-  const [rows, recentAudit, allStagedMeta, recentAuditMeta, liveModels, activePrices] =
-    await Promise.all([
-      stateFilter === "all"
-        ? db.select().from(stagingChanges).orderBy(desc(stagingChanges.id)).limit(100)
-        : db
-            .select()
-            .from(stagingChanges)
-            .where(eq(stagingChanges.state, stateFilter))
-            .orderBy(desc(stagingChanges.id))
-            .limit(100),
-      db
-        .select({
-          id: auditLog.id,
-          actorGithubId: auditLog.actorGithubId,
-          action: auditLog.action,
-          targetType: auditLog.targetType,
-          targetId: auditLog.targetId,
-          details: auditLog.details,
-          createdAt: auditLog.createdAt,
-        })
-        .from(auditLog)
-        .orderBy(desc(auditLog.id))
-        .limit(20),
-      db
-        .select({
-          entity: stagingChanges.entity,
-          state: stagingChanges.state,
-          createdAt: stagingChanges.createdAt,
-        })
-        .from(stagingChanges)
-        .limit(1000),
-      db
-        .select({
-          action: auditLog.action,
-          createdAt: auditLog.createdAt,
-        })
-        .from(auditLog)
-        .orderBy(desc(auditLog.id))
-        .limit(1000),
-      db
-        .select({
-          id: models.id,
-          slug: models.slug,
-          name: models.name,
-          status: models.status,
-          contextTokens: models.contextTokens,
-          maxOutputTokens: models.maxOutputTokens,
-        })
-        .from(models),
-      db
-        .select({
-          modelId: prices.modelId,
-          inputPerMtok: prices.inputPerMtok,
-          outputPerMtok: prices.outputPerMtok,
-        })
-        .from(prices)
-        .where(isNull(prices.effectiveTo)),
-    ]);
+  const now = new Date();
+  const todayKey = toDayKey(now);
+  const windowStart = new Date(now);
+  windowStart.setUTCHours(0, 0, 0, 0);
+  windowStart.setUTCDate(windowStart.getUTCDate() - 6);
+  const windowEnd = new Date(now);
+  windowEnd.setUTCHours(0, 0, 0, 0);
+  windowEnd.setUTCDate(windowEnd.getUTCDate() + 1);
+
+  const stagedDayExpr = sql<string>`to_char(${stagingChanges.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+  const auditDayExpr = sql<string>`to_char(${auditLog.createdAt} AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
+
+  const [
+    rows,
+    recentAudit,
+    pendingByEntity,
+    stagedByDay,
+    auditByDay,
+    liveModels,
+    activePrices,
+  ] = await Promise.all([
+    stateFilter === "all"
+      ? db.select().from(stagingChanges).orderBy(desc(stagingChanges.id)).limit(100)
+      : db
+          .select()
+          .from(stagingChanges)
+          .where(eq(stagingChanges.state, stateFilter))
+          .orderBy(desc(stagingChanges.id))
+          .limit(100),
+    db
+      .select({
+        id: auditLog.id,
+        actorGithubId: auditLog.actorGithubId,
+        action: auditLog.action,
+        targetType: auditLog.targetType,
+        targetId: auditLog.targetId,
+        details: auditLog.details,
+        createdAt: auditLog.createdAt,
+      })
+      .from(auditLog)
+      .orderBy(desc(auditLog.id))
+      .limit(20),
+    db
+      .select({
+        entity: stagingChanges.entity,
+        pendingCount: count(),
+      })
+      .from(stagingChanges)
+      .where(eq(stagingChanges.state, "pending"))
+      .groupBy(stagingChanges.entity),
+    db
+      .select({
+        day: stagedDayExpr,
+        stagedCount: count(),
+      })
+      .from(stagingChanges)
+      .where(and(gte(stagingChanges.createdAt, windowStart), lt(stagingChanges.createdAt, windowEnd)))
+      .groupBy(stagedDayExpr),
+    db
+      .select({
+        day: auditDayExpr,
+        approvedCount: sql<number>`cast(count(case when ${auditLog.action} = 'approve' then 1 end) as int)`,
+        rejectedCount: sql<number>`cast(count(case when ${auditLog.action} = 'reject' then 1 end) as int)`,
+      })
+      .from(auditLog)
+      .where(and(gte(auditLog.createdAt, windowStart), lt(auditLog.createdAt, windowEnd)))
+      .groupBy(auditDayExpr),
+    db
+      .select({
+        id: models.id,
+        slug: models.slug,
+        name: models.name,
+        status: models.status,
+        contextTokens: models.contextTokens,
+        maxOutputTokens: models.maxOutputTokens,
+      })
+      .from(models),
+    db
+      .select({
+        modelId: prices.modelId,
+        inputPerMtok: prices.inputPerMtok,
+        outputPerMtok: prices.outputPerMtok,
+      })
+      .from(prices)
+      .where(isNull(prices.effectiveTo)),
+  ]);
 
   const priceByModelId = new Map(activePrices.map((p) => [p.modelId, p]));
   const liveBySlug = new Map<string, LiveModelSnapshot>();
@@ -182,8 +210,6 @@ export async function listStagedChanges(stateFilter: StagingState | "all" = "pen
     return { ...row, live, isNoChange: samePrice };
   });
 
-  const now = new Date();
-  const todayKey = toDayKey(now);
   const days: Array<{ date: string; label: string; staged: number; approved: number; rejected: number }> = [];
   const dayMap = new Map<string, (typeof days)[number]>();
   for (let i = 6; i >= 0; i--) {
@@ -197,42 +223,37 @@ export async function listStagedChanges(stateFilter: StagingState | "all" = "pen
     dayMap.set(key, entry);
   }
 
-  let cameToday = 0;
   let pendingTotal = 0;
   const byEntity = { model: 0, price: 0, score: 0 };
-
-  for (const s of allStagedMeta) {
-    const key = toDayKey(new Date(s.createdAt));
-    if (key === todayKey) cameToday += 1;
-    const bucket = dayMap.get(key);
-    if (bucket) bucket.staged += 1;
-    if (s.state === "pending") {
-      pendingTotal += 1;
-      if (s.entity === "model" || s.entity === "price" || s.entity === "score") {
-        byEntity[s.entity] += 1;
-      }
+  for (const row of pendingByEntity) {
+    const n = Number(row.pendingCount ?? 0);
+    pendingTotal += n;
+    if (row.entity === "model" || row.entity === "price" || row.entity === "score") {
+      byEntity[row.entity] += n;
     }
   }
 
-  let approvedToday = 0;
-  let rejectedToday = 0;
-  for (const a of recentAuditMeta) {
-    const key = toDayKey(new Date(a.createdAt));
-    const bucket = dayMap.get(key);
-    if (a.action === "approve") {
-      if (key === todayKey) approvedToday += 1;
-      if (bucket) bucket.approved += 1;
-    } else if (a.action === "reject") {
-      if (key === todayKey) rejectedToday += 1;
-      if (bucket) bucket.rejected += 1;
+  for (const row of stagedByDay) {
+    const bucket = dayMap.get(row.day);
+    if (bucket) {
+      bucket.staged += Number(row.stagedCount ?? 0);
     }
   }
 
+  for (const row of auditByDay) {
+    const bucket = dayMap.get(row.day);
+    if (bucket) {
+      bucket.approved += Number(row.approvedCount ?? 0);
+      bucket.rejected += Number(row.rejectedCount ?? 0);
+    }
+  }
+
+  const todayBucket = dayMap.get(todayKey);
   const analytics: AdminAnalytics = {
     today: {
-      came: cameToday,
-      approved: approvedToday,
-      rejected: rejectedToday,
+      came: todayBucket?.staged ?? 0,
+      approved: todayBucket?.approved ?? 0,
+      rejected: todayBucket?.rejected ?? 0,
       pendingTotal,
     },
     byEntity,
@@ -240,6 +261,71 @@ export async function listStagedChanges(stateFilter: StagingState | "all" = "pen
   };
 
   return { rows: enrichedRows, recentAudit, analytics };
+}
+
+type StagingTx = Parameters<Parameters<ReturnType<typeof drizzle<typeof schema>>["transaction"]>[0]>[0];
+
+async function upsertPreferredScore(
+  tx: StagingTx,
+  params: {
+    modelId: number;
+    benchmarkSlug: string;
+    benchmarkName: string;
+    benchmarkPublisher: string;
+    benchmarkKind: "independent" | "lab";
+    benchmarkUrl: string;
+    valueText: string | null;
+    valueNum: string | null;
+    unit: string | null;
+    harness?: string | null;
+    measuredAt: Date;
+    sourceId: number;
+  },
+) {
+  let [bench] = await tx
+    .select({ id: benchmarks.id })
+    .from(benchmarks)
+    .where(eq(benchmarks.slug, params.benchmarkSlug))
+    .limit(1);
+  if (!bench) {
+    const [insertedBench] = await tx
+      .insert(benchmarks)
+      .values({
+        slug: params.benchmarkSlug,
+        name: params.benchmarkName,
+        publisher: params.benchmarkPublisher,
+        kind: params.benchmarkKind,
+        url: params.benchmarkUrl,
+      })
+      .returning({ id: benchmarks.id });
+    bench = insertedBench;
+  }
+  if (!bench) {
+    throw new StagingReviewError(`Failed to resolve benchmark "${params.benchmarkSlug}".`, 500);
+  }
+
+  await tx
+    .update(scores)
+    .set({ isPreferred: false })
+    .where(
+      and(
+        eq(scores.modelId, params.modelId),
+        eq(scores.benchmarkId, bench.id),
+        eq(scores.isPreferred, true),
+      ),
+    );
+
+  await tx.insert(scores).values({
+    modelId: params.modelId,
+    benchmarkId: bench.id,
+    valueText: params.valueText,
+    valueNum: params.valueNum,
+    unit: params.unit,
+    ...(params.harness !== undefined ? { harness: params.harness } : {}),
+    isPreferred: true,
+    measuredAt: params.measuredAt,
+    sourceId: params.sourceId,
+  });
 }
 
 export async function approveStagedChange(params: {
@@ -364,6 +450,21 @@ export async function approveStagedChange(params: {
         });
       }
 
+      if (!targetModelId && slug && (row.entity === "price" || row.entity === "score")) {
+        const [existingModel] = await tx
+          .select({ id: models.id })
+          .from(models)
+          .where(eq(models.slug, slug))
+          .limit(1);
+        if (existingModel) {
+          targetModelId = existingModel.id;
+        }
+      }
+
+      if (row.entity === "score" && !targetModelId) {
+        throw new StagingReviewError(`Target model not found for staged score #${id}.`, 400);
+      }
+
       if (
         targetModelId &&
         (row.entity === "model" || row.entity === "price") &&
@@ -426,50 +527,113 @@ export async function approveStagedChange(params: {
           ["aa-output-speed", "Artificial Analysis Output Speed", aa.outputTokensPerSec, "tok/s"],
           ["aa-ttft", "Artificial Analysis Time to First Token", aa.ttftSeconds, "s"],
         ];
+        const measuredAt = aa.measuredAt ? new Date(String(aa.measuredAt)) : now;
         for (const [bSlug, bName, val, unit] of pairs) {
           if (typeof val !== "number" || !Number.isFinite(val)) continue;
-          let [bench] = await tx
-            .select({ id: benchmarks.id })
-            .from(benchmarks)
-            .where(eq(benchmarks.slug, bSlug))
-            .limit(1);
-          if (!bench) {
-            const [insertedBench] = await tx
-              .insert(benchmarks)
-              .values({
-                slug: bSlug,
-                name: bName,
-                publisher: "Artificial Analysis",
-                kind: "independent",
-                url: "https://artificialanalysis.ai",
-              })
-              .returning({ id: benchmarks.id });
-            bench = insertedBench;
-          }
-          if (bench) {
-            await tx
-              .update(scores)
-              .set({ isPreferred: false })
-              .where(
-                and(
-                  eq(scores.modelId, targetModelId),
-                  eq(scores.benchmarkId, bench.id),
-                  eq(scores.isPreferred, true),
-                ),
-              );
+          await upsertPreferredScore(tx, {
+            modelId: targetModelId,
+            benchmarkSlug: bSlug,
+            benchmarkName: bName,
+            benchmarkPublisher: "Artificial Analysis",
+            benchmarkKind: "independent",
+            benchmarkUrl: "https://artificialanalysis.ai",
+            valueText: String(val),
+            valueNum: String(val),
+            unit,
+            measuredAt,
+            sourceId,
+          });
+        }
+      } else if (
+        targetModelId &&
+        row.entity === "score" &&
+        typeof payload.benchmarkSlug === "string" &&
+        payload.benchmarkSlug.trim() !== ""
+      ) {
+        const benchmarkSlug = payload.benchmarkSlug.trim();
+        const benchmarkName =
+          typeof payload.benchmarkName === "string" && payload.benchmarkName.trim() !== ""
+            ? payload.benchmarkName.trim()
+            : benchmarkSlug;
+        const rawKind = payload.benchmarkKind;
+        if (
+          rawKind !== undefined &&
+          rawKind !== null &&
+          rawKind !== "independent" &&
+          rawKind !== "lab"
+        ) {
+          throw new StagingReviewError(`Invalid benchmarkKind "${String(rawKind)}".`, 400);
+        }
+        const benchmarkKind: "independent" | "lab" = rawKind === "lab" ? "lab" : "independent";
 
-            await tx.insert(scores).values({
-              modelId: targetModelId,
-              benchmarkId: bench.id,
-              valueText: String(val),
-              valueNum: String(val),
-              unit,
-              isPreferred: true,
-              measuredAt: aa.measuredAt ? new Date(String(aa.measuredAt)) : now,
-              sourceId,
-            });
+        let numericValue: number | null = null;
+        if (typeof payload.valueNum === "number" && Number.isFinite(payload.valueNum)) {
+          numericValue = payload.valueNum;
+        } else if (
+          typeof payload.valueNum === "string" &&
+          payload.valueNum.trim() !== "" &&
+          Number.isFinite(Number(payload.valueNum))
+        ) {
+          numericValue = Number(payload.valueNum);
+        }
+
+        let textValue: string | null = null;
+        if (typeof payload.valueText === "string" && payload.valueText.trim() !== "") {
+          textValue = payload.valueText.trim();
+        } else if (typeof payload.valueText === "number" && Number.isFinite(payload.valueText)) {
+          textValue = String(payload.valueText);
+        } else if (numericValue !== null) {
+          textValue = String(numericValue);
+        }
+
+        if (textValue === null && numericValue === null) {
+          throw new StagingReviewError(
+            `Staged score #${id} is missing valueText and valueNum.`,
+            400,
+          );
+        }
+
+        const unit =
+          typeof payload.unit === "string" && payload.unit.trim() !== "" ? payload.unit.trim() : null;
+        const harness =
+          typeof payload.harness === "string" && payload.harness.trim() !== ""
+            ? payload.harness.trim()
+            : null;
+        let measuredAt = now;
+        if (payload.measuredAt != null) {
+          const parsedDate = new Date(String(payload.measuredAt));
+          if (!Number.isNaN(parsedDate.getTime())) {
+            measuredAt = parsedDate;
           }
         }
+        const benchmarkPublisher =
+          typeof payload.benchmarkPublisher === "string" && payload.benchmarkPublisher.trim() !== ""
+            ? payload.benchmarkPublisher.trim()
+            : sourcePublisher;
+        const benchmarkUrl =
+          typeof payload.benchmarkUrl === "string" && payload.benchmarkUrl.trim() !== ""
+            ? payload.benchmarkUrl.trim()
+            : sourceUrl;
+
+        await upsertPreferredScore(tx, {
+          modelId: targetModelId,
+          benchmarkSlug,
+          benchmarkName,
+          benchmarkPublisher,
+          benchmarkKind,
+          benchmarkUrl,
+          valueText: textValue,
+          valueNum: numericValue !== null ? String(numericValue) : null,
+          unit,
+          harness,
+          measuredAt,
+          sourceId,
+        });
+      } else if (row.entity === "score") {
+        throw new StagingReviewError(
+          `Staged score #${id} is missing aaScores or benchmarkSlug.`,
+          400,
+        );
       }
 
       await tx.update(stagingChanges).set({ state: "approved" }).where(eq(stagingChanges.id, id));
