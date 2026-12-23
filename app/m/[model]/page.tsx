@@ -58,12 +58,6 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
     model.openWeights && model.parameterCountB !== null
       ? Math.round(model.parameterCountB * 0.5 + 2)
       : null;
-  const isLegacy = model.status?.toLowerCase() === "legacy";
-  const statusLabel = isLegacy
-    ? "Legacy"
-    : model.status && model.status.toLowerCase() !== "active"
-      ? model.status
-      : "Active";
 
   const inputModalitiesLabel =
     model.modalitiesIn.length > 0 ? model.modalitiesIn.join(", ") : "text";
@@ -137,18 +131,6 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
             >
               {model.companyName}
             </Link>
-            <span aria-hidden="true">·</span>
-            <span className="uppercase tracking-wider">{model.tier}</span>
-            <span aria-hidden="true">·</span>
-            <span className="uppercase tracking-wider">{statusLabel}</span>
-            {model.priceCheckedAt && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span className="uppercase tracking-wider">
-                  Verified {model.priceCheckedAt}
-                </span>
-              </>
-            )}
           </div>
 
           <h1 className="font-display text-3xl font-semibold tracking-tight text-[var(--ink)] sm:text-5xl">

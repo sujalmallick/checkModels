@@ -48,8 +48,7 @@ export function Footer({ onSelectView }: FooterProps) {
               </Link>
             )}
             <p className="text-sm text-[var(--mute)]">
-              Fast, minimal AI model directory. Every price and benchmark cites a primary source and
-              date—unpublished values stay <span className="font-mono">—</span>.
+              Minimal AI model directory with source-verified pricing and benchmarks.
             </p>
             <p className="text-xs text-[var(--mute)]">
               Made by Sujal Mallick (
