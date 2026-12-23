@@ -4,11 +4,27 @@ import {
   getAdminAuthConfig,
   getCookieOptions,
   OAUTH_STATE_COOKIE,
+  resolveRequestOrigin,
 } from "@/lib/auth/admin";
+import { getAuthRateLimiter, getClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
+  const rl = await getAuthRateLimiter().check(`auth:${getClientIp(request)}`);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many authentication attempts. Please try again later." },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(rl.resetSeconds),
+        },
+      },
+    );
+  }
+
   const config = getAdminAuthConfig();
   if (!config) {
     return NextResponse.json(
@@ -18,7 +34,7 @@ export async function GET(request: Request) {
   }
 
   const state = createOAuthState();
-  const origin = new URL(request.url).origin;
+  const origin = resolveRequestOrigin(request);
   const redirectUri = `${origin}/api/auth/github/callback`;
 
   const ghUrl = new URL("https://github.com/login/oauth/authorize");

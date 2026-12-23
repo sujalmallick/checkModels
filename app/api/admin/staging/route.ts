@@ -6,6 +6,7 @@ import {
   type StagingState,
 } from "@/lib/db/staging-review";
 import { logError } from "@/lib/logging";
+import { getAdminRateLimiter } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -17,6 +18,20 @@ export async function GET(request: Request) {
     return NextResponse.json(
       { error: "Unauthorized" },
       { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
+  const rl = await getAdminRateLimiter().check(`admin-read:${session.githubId}`);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many admin requests. Please slow down." },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(rl.resetSeconds),
+        },
+      },
     );
   }
 

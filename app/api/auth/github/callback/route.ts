@@ -7,7 +7,9 @@ import {
   getAdminAuthConfig,
   getCookieOptions,
   OAUTH_STATE_COOKIE,
+  resolveRequestOrigin,
 } from "@/lib/auth/admin";
+import { getAuthRateLimiter, getClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -20,6 +22,20 @@ function statesMatch(a: string | null, b: string | undefined): boolean {
 }
 
 export async function GET(request: Request) {
+  const rl = await getAuthRateLimiter().check(`auth:${getClientIp(request)}`);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many authentication attempts. Please try again later." },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(rl.resetSeconds),
+        },
+      },
+    );
+  }
+
   const config = getAdminAuthConfig();
   if (!config) {
     return NextResponse.json(
@@ -29,13 +45,14 @@ export async function GET(request: Request) {
   }
 
   const url = new URL(request.url);
+  const origin = resolveRequestOrigin(request);
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const store = await cookies();
   const expectedState = store.get(OAUTH_STATE_COOKIE)?.value;
 
   if (!code || !statesMatch(state, expectedState)) {
-    const res = NextResponse.redirect(`${url.origin}/admin?error=invalid_state`);
+    const res = NextResponse.redirect(`${origin}/admin?error=invalid_state`);
     res.headers.set("Cache-Control", "no-store");
     res.cookies.delete(OAUTH_STATE_COOKIE);
     return res;
@@ -52,7 +69,7 @@ export async function GET(request: Request) {
         client_id: config.clientId,
         client_secret: config.clientSecret,
         code,
-        redirect_uri: `${url.origin}/api/auth/github/callback`,
+        redirect_uri: `${origin}/api/auth/github/callback`,
       }),
       cache: "no-store",
       signal: AbortSignal.timeout(8000),
@@ -85,7 +102,7 @@ export async function GET(request: Request) {
     const userId = ghUser.id != null ? String(ghUser.id) : "";
 
     if (userId !== config.adminGithubId) {
-      const denied = NextResponse.redirect(`${url.origin}/admin?error=forbidden`);
+      const denied = NextResponse.redirect(`${origin}/admin?error=forbidden`);
       denied.headers.set("Cache-Control", "no-store");
       denied.cookies.delete(OAUTH_STATE_COOKIE);
       denied.cookies.delete(ADMIN_SESSION_COOKIE);
@@ -98,13 +115,13 @@ export async function GET(request: Request) {
       config.sessionSecret,
     );
 
-    const res = NextResponse.redirect(`${url.origin}/admin`);
+    const res = NextResponse.redirect(`${origin}/admin`);
     res.headers.set("Cache-Control", "no-store");
     res.cookies.delete(OAUTH_STATE_COOKIE);
     res.cookies.set(ADMIN_SESSION_COOKIE, sessionToken, getCookieOptions(4 * 60 * 60));
     return res;
   } catch {
-    const errRes = NextResponse.redirect(`${url.origin}/admin?error=oauth_failed`);
+    const errRes = NextResponse.redirect(`${origin}/admin?error=oauth_failed`);
     errRes.headers.set("Cache-Control", "no-store");
     errRes.cookies.delete(OAUTH_STATE_COOKIE);
     return errRes;

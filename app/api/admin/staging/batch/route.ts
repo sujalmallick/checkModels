@@ -7,11 +7,9 @@ import {
   StagingReviewError,
 } from "@/lib/db/staging-review";
 import { logError } from "@/lib/logging";
-import { MemoryRateLimiter } from "@/lib/rate-limit";
+import { getAdminRateLimiter } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
-
-const batchLimiter = new MemoryRateLimiter(15, 60_000);
 
 export const AdminBatchActionSchema = z
   .object({
@@ -37,7 +35,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const rl = await batchLimiter.check(`admin-batch:${session.githubId}`);
+  const rl = await getAdminRateLimiter().check(`admin-batch:${session.githubId}`);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many batch actions. Please slow down." },

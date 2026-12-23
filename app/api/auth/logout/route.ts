@@ -1,9 +1,24 @@
 import { NextResponse } from "next/server";
 import { ADMIN_SESSION_COOKIE, isValidSameOrigin } from "@/lib/auth/admin";
+import { getAuthRateLimiter, getClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request) {
+  const rl = await getAuthRateLimiter().check(`auth:${getClientIp(request)}`);
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { error: "Too many authentication attempts. Please try again later." },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(rl.resetSeconds),
+        },
+      },
+    );
+  }
+
   if (!isValidSameOrigin(request)) {
     return NextResponse.json(
       { error: "Invalid request origin." },

@@ -1,12 +1,10 @@
 import { NextResponse } from "next/server";
 import { getAdminSession, isValidSameOrigin } from "@/lib/auth/admin";
 import { logError } from "@/lib/logging";
-import { MemoryRateLimiter } from "@/lib/rate-limit";
+import { getAdminRateLimiter } from "@/lib/rate-limit";
 import { syncLiveModels } from "@/lib/sync/live-sync";
 
 export const dynamic = "force-dynamic";
-
-const syncLimiter = new MemoryRateLimiter(4, 5 * 60_000);
 
 export async function POST(request: Request) {
   const session = await getAdminSession();
@@ -24,7 +22,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const rl = await syncLimiter.check(`admin-sync:${session.githubId}`);
+  const rl = await getAdminRateLimiter().check(`admin-sync:${session.githubId}`);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Sync rate limit reached. Try again in a few minutes." },

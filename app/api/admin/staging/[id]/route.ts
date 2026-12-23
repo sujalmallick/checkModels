@@ -8,11 +8,9 @@ import {
   StagingReviewError,
 } from "@/lib/db/staging-review";
 import { logError } from "@/lib/logging";
-import { MemoryRateLimiter } from "@/lib/rate-limit";
+import { getAdminRateLimiter } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
-
-const adminWriteLimiter = new MemoryRateLimiter(20, 60_000);
 
 export const AdminReviewActionSchema = z.discriminatedUnion("action", [
   z
@@ -49,7 +47,7 @@ export async function POST(
     );
   }
 
-  const rl = await adminWriteLimiter.check(`admin:${session.githubId}`);
+  const rl = await getAdminRateLimiter().check(`admin:${session.githubId}`);
   if (!rl.allowed) {
     return NextResponse.json(
       { error: "Too many admin actions. Please slow down." },

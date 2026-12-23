@@ -1,14 +1,21 @@
 import { NextRequest } from "next/server";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as getAuthGithub } from "@/app/api/auth/github/route";
+import { GET as getAuthGithubCallback } from "@/app/api/auth/github/callback/route";
+import { POST as postAuthLogout } from "@/app/api/auth/logout/route";
 import { GET as getCronSync } from "@/app/api/cron/sync/route";
 import { GET as getV1Models } from "@/app/api/v1/models/route";
+import { resolveRequestOrigin } from "@/lib/auth/admin";
 import { middleware } from "@/middleware";
 import { scrubObject } from "@/lib/logging";
 import {
+  getAdminRateLimiter,
+  getAuthRateLimiter,
   getClientIp,
   getPublicApiRateLimiter,
   MemoryRateLimiter,
   resetMemoryRateLimiterForTests,
+  UpstashRateLimiter,
 } from "@/lib/rate-limit";
 import {
   safeJsonLdStringify,
@@ -18,6 +25,12 @@ import {
 
 describe("Security baseline & hostile input tests", () => {
   beforeEach(() => {
+    resetMemoryRateLimiterForTests();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
     resetMemoryRateLimiterForTests();
   });
 
@@ -74,6 +87,7 @@ describe("Security baseline & hostile input tests", () => {
     );
     expect(res.headers.get("strict-transport-security")).toContain("max-age=31536000");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("x-frame-options")).toBe("DENY");
     expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
     expect(res.headers.get("permissions-policy")).toContain("camera=()");
     expect(res.headers.get("cross-origin-opener-policy")).toBe("same-origin");
@@ -148,5 +162,138 @@ describe("Security baseline & hostile input tests", () => {
     );
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("retry-after")).toBeTruthy();
+  });
+
+  it("falls back to MemoryRateLimiter when Upstash fails with a network error without leaking secrets", async () => {
+    const secretToken = "upstash-super-secret-token-123";
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("connect ECONNREFUSED"));
+
+    const limiter = new UpstashRateLimiter(
+      "https://example.upstash.io",
+      secretToken,
+      2,
+      60,
+      "ratelimit:test",
+    );
+
+    const r1 = await limiter.check("client-1");
+    const r2 = await limiter.check("client-1");
+    const r3 = await limiter.check("client-1");
+
+    expect(r1.allowed).toBe(true);
+    expect(r2.allowed).toBe(true);
+    expect(r3.allowed).toBe(false);
+    expect(errorSpy).toHaveBeenCalled();
+
+    const logged = errorSpy.mock.calls.map((c) => JSON.stringify(c)).join("\n");
+    expect(logged).toContain("upstash_rate_limit_failed");
+    expect(logged).not.toContain(secretToken);
+  });
+
+  it("falls back to MemoryRateLimiter when Upstash returns a non-OK HTTP status", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("Service Unavailable", { status: 503 }),
+    );
+
+    const limiter = new UpstashRateLimiter(
+      "https://example.upstash.io",
+      "token-xyz",
+      2,
+      60,
+      "ratelimit:test",
+    );
+
+    expect((await limiter.check("client-2")).allowed).toBe(true);
+    expect((await limiter.check("client-2")).allowed).toBe(true);
+    expect((await limiter.check("client-2")).allowed).toBe(false);
+    expect(errorSpy).toHaveBeenCalledTimes(3);
+  });
+
+  it("rate-limits OAuth and logout routes after 20 requests with 429 and no-store", async () => {
+    vi.stubEnv("GITHUB_CLIENT_ID", "");
+    vi.stubEnv("GITHUB_CLIENT_SECRET", "");
+    vi.stubEnv("ADMIN_GITHUB_ID", "");
+    vi.stubEnv("SESSION_SECRET", "");
+
+    for (let i = 0; i < 20; i++) {
+      const res = await getAuthGithub(
+        new Request("http://localhost:3000/api/auth/github", {
+          headers: { "x-real-ip": "198.51.100.77" },
+        }),
+      );
+      expect(res.status).toBe(503);
+    }
+    const blockedGithub = await getAuthGithub(
+      new Request("http://localhost:3000/api/auth/github", {
+        headers: { "x-real-ip": "198.51.100.77" },
+      }),
+    );
+    expect(blockedGithub.status).toBe(429);
+    expect(blockedGithub.headers.get("retry-after")).toBeTruthy();
+    expect(blockedGithub.headers.get("cache-control")).toBe("no-store");
+
+    for (let i = 0; i < 20; i++) {
+      const res = await getAuthGithubCallback(
+        new Request("http://localhost:3000/api/auth/github/callback", {
+          headers: { "x-real-ip": "198.51.100.78" },
+        }),
+      );
+      expect(res.status).toBe(503);
+    }
+    const blockedCallback = await getAuthGithubCallback(
+      new Request("http://localhost:3000/api/auth/github/callback", {
+        headers: { "x-real-ip": "198.51.100.78" },
+      }),
+    );
+    expect(blockedCallback.status).toBe(429);
+    expect(blockedCallback.headers.get("retry-after")).toBeTruthy();
+    expect(blockedCallback.headers.get("cache-control")).toBe("no-store");
+
+    for (let i = 0; i < 20; i++) {
+      const res = await postAuthLogout(
+        new Request("http://localhost:3000/api/auth/logout", {
+          method: "POST",
+          headers: { "x-real-ip": "198.51.100.79" },
+        }),
+      );
+      expect(res.status).toBe(403);
+    }
+    const blockedLogout = await postAuthLogout(
+      new Request("http://localhost:3000/api/auth/logout", {
+        method: "POST",
+        headers: { "x-real-ip": "198.51.100.79" },
+      }),
+    );
+    expect(blockedLogout.status).toBe(429);
+    expect(blockedLogout.headers.get("retry-after")).toBeTruthy();
+    expect(blockedLogout.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("resolves proxy-safe request origins and resets shared admin/auth limiters", async () => {
+    const proxied = new Request("http://127.0.0.1:3000/api/auth/github", {
+      headers: {
+        "x-forwarded-proto": "https, http",
+        "x-forwarded-host": "checkmodels.dev, proxy.internal",
+      },
+    });
+    expect(resolveRequestOrigin(proxied)).toBe("https://checkmodels.dev");
+
+    const maliciousHost = new Request("http://localhost:3000/api/auth/github", {
+      headers: {
+        "x-forwarded-proto": "https",
+        "x-forwarded-host": "evil.example/redirect",
+      },
+    });
+    expect(resolveRequestOrigin(maliciousHost)).toBe("http://localhost:3000");
+
+    const adminBefore = getAdminRateLimiter();
+    const authBefore = getAuthRateLimiter();
+    await adminBefore.check("k");
+    await authBefore.check("k");
+    resetMemoryRateLimiterForTests();
+    expect(getAdminRateLimiter()).not.toBe(adminBefore);
+    expect(getAuthRateLimiter()).not.toBe(authBefore);
   });
 });

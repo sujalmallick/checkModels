@@ -163,3 +163,44 @@ export function isValidSameOrigin(request: Request): boolean {
     return false;
   }
 }
+
+/**
+ * Resolves the external request origin safely behind reverse proxies,
+ * preferring x-forwarded-proto and a valid x-forwarded-host / host header
+ * before falling back to request.url.origin.
+ */
+export function resolveRequestOrigin(request: Request): string {
+  const url = new URL(request.url);
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+  const proto =
+    forwardedProto === "http" || forwardedProto === "https"
+      ? forwardedProto
+      : url.protocol === "https:"
+        ? "https"
+        : "http";
+
+  const rawHost = (
+    request.headers.get("x-forwarded-host") ??
+    request.headers.get("host") ??
+    ""
+  )
+    .split(",")[0]
+    ?.trim();
+
+  if (rawHost && !/[\s/@\\?#]/.test(rawHost)) {
+    try {
+      const candidate = new URL(`${proto}://${rawHost}`);
+      if (!candidate.username && !candidate.password && candidate.hostname) {
+        return candidate.origin;
+      }
+    } catch {
+      // Fall back to request.url origin
+    }
+  }
+
+  return url.origin;
+}
