@@ -1,5 +1,4 @@
 import type { ModelItem } from "@/lib/data/types";
-import { stripControlChars } from "@/lib/security/sanitize";
 
 export type WorkloadPresetId = "chat" | "coding" | "bulk";
 
@@ -213,6 +212,21 @@ export function formatUsd(value: number | null): string {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+/**
+ * Strip ASCII C0 control characters (\u0000-\u001F) and DEL (\u007F).
+ * Kept inline so client components never transitively import node:net.
+ */
+function stripControlChars(input: string): string {
+  let result = "";
+  for (let i = 0; i < input.length; i += 1) {
+    const code = input.charCodeAt(i);
+    if (code >= 0x20 && code !== 0x7f) {
+      result += input[i];
+    }
+  }
+  return result;
 }
 
 function sanitizeModelId(raw: string): string {
