@@ -137,22 +137,17 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
             >
               {model.companyName}
             </Link>
-            <span className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--mute)]">
-              {model.tier}
-            </span>
-            <span
-              className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                isLegacy
-                  ? "border-[var(--line)] bg-[var(--surface)] text-[var(--mute)]"
-                  : "border-[var(--ink)]/30 bg-[var(--surface)] text-[var(--ink)]"
-              }`}
-            >
-              {statusLabel}
-            </span>
+            <span aria-hidden="true">·</span>
+            <span className="uppercase tracking-wider">{model.tier}</span>
+            <span aria-hidden="true">·</span>
+            <span className="uppercase tracking-wider">{statusLabel}</span>
             {model.priceCheckedAt && (
-              <span className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--mute)]">
-                Verified {model.priceCheckedAt}
-              </span>
+              <>
+                <span aria-hidden="true">·</span>
+                <span className="uppercase tracking-wider">
+                  Verified {model.priceCheckedAt}
+                </span>
+              </>
             )}
           </div>
 
