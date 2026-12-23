@@ -1,0 +1,158 @@
+import { expect, test, type Page } from "@playwright/test";
+
+function trackRuntimeErrors(page: Page) {
+  const errors: string[] = [];
+  page.on("console", (msg) => {
+    if (msg.type() === "error") {
+      errors.push(`console.error: ${msg.text()}`);
+    }
+  });
+  page.on("pageerror", (err) => {
+    errors.push(`pageerror: ${err.message}`);
+  });
+  return errors;
+}
+
+async function expectNoHorizontalOverflow(page: Page) {
+  const dims = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(dims.scrollWidth).toBeLessThanOrEqual(dims.clientWidth);
+}
+
+test.describe("checkModels E2E Smoke Suite", () => {
+  for (const viewport of [
+    { name: "desktop", width: 1280, height: 800 },
+    { name: "mobile", width: 375, height: 812 },
+  ]) {
+    test(`/ (${viewport.name} ${viewport.width}x${viewport.height}) renders 12 Orbit cards, Orbit/Grid switcher only, and 0 errors/overflow`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      const errors = trackRuntimeErrors(page);
+
+      const response = await page.goto("/");
+      expect(response?.status()).toBe(200);
+
+      await expect(page.locator('[data-testid="orbit-card"]')).toHaveCount(12, {
+        timeout: 15_000,
+      });
+      await expect(page.getByRole("button", { name: "Orbit", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Grid", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "List", exact: true })).toHaveCount(0);
+
+      await expectNoHorizontalOverflow(page);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test("Explore opens Model List, All labs tab + Sort + Compare dock opens CompareModal", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const errors = trackRuntimeErrors(page);
+
+    const response = await page.goto("/");
+    expect(response?.status()).toBe(200);
+
+    await page.getByRole("button", { name: /Explore/i }).click();
+    await expect(page).toHaveURL(/view=list/);
+
+    const allLabsTab = page.getByRole("tab", { name: "All labs" });
+    await expect(allLabsTab).toBeVisible();
+    await allLabsTab.click();
+    await expect(page).toHaveURL(/company=all/);
+    await expect(page.getByRole("heading", { name: "All Labs" })).toBeVisible();
+
+    const sortSelect = page.getByLabel("Sort models");
+    await expect(sortSelect).toBeVisible();
+    await sortSelect.selectOption("cheapest");
+    await expect(sortSelect).toHaveValue("cheapest");
+
+    await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
+
+    const firstCompareCheckbox = page.getByRole("checkbox", { name: /^Compare /i }).first();
+    await firstCompareCheckbox.check();
+
+    const compareDock = page.getByTestId("compare-dock-button");
+    await expect(compareDock).toBeVisible();
+    await expect(compareDock).toContainText("Compare (1/3)");
+    await compareDock.click();
+
+    const dialog = page.getByRole("dialog", { name: "Compare AI models" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("Compare models (1/3)");
+
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("List view with All labs has 0 horizontal overflow on mobile 375x812", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    const errors = trackRuntimeErrors(page);
+
+    const response = await page.goto("/?view=list&company=all");
+    expect(response?.status()).toBe(200);
+
+    await expect(page.getByRole("heading", { name: "All Labs" })).toBeVisible();
+    await expect(page.getByLabel("Sort models")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("/compare, /use/coding-agents, /glossary, and /m/claude-opus-5-5 load cleanly with benchmarks, calculator, and API snippets", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const errors = trackRuntimeErrors(page);
+
+    for (const path of ["/compare", "/use/coding-agents", "/glossary"]) {
+      const res = await page.goto(path);
+      expect(res?.status()).toBe(200);
+      await expect(page.locator("h1").first()).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+    }
+
+    const modelRes = await page.goto("/m/claude-opus-5-5");
+    expect(modelRes?.status()).toBe(200);
+    await expect(page.locator("h1").first()).toBeVisible();
+
+    // Structured Benchmark table
+    await expect(
+      page.locator("section[aria-labelledby='benchmarks-heading'] table").first(),
+    ).toBeVisible();
+
+    // Workload Cost Calculator
+    const calculatorSection = page.locator("section[aria-labelledby='cost-calculator-heading']");
+    await expect(calculatorSection).toBeVisible();
+    await expect(calculatorSection.getByRole("button", { name: "Chat / Assistant" })).toBeVisible();
+
+    // API Snippets
+    await expect(page.getByRole("button", { name: "Copy snippet" })).toBeVisible();
+    await expect(page.locator("pre").first()).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("/api/v1/models returns 200 with count > 0 and ?sort=fastest returns 400", async ({
+    request,
+  }) => {
+    const okRes = await request.get("/api/v1/models");
+    expect(okRes.status()).toBe(200);
+    const body = (await okRes.json()) as {
+      count: number;
+      models: Array<Record<string, unknown>>;
+    };
+    expect(body.count).toBeGreaterThan(0);
+    expect(Array.isArray(body.models)).toBe(true);
+
+    const badRes = await request.get("/api/v1/models?sort=fastest");
+    expect(badRes.status()).toBe(400);
+  });
+});

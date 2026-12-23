@@ -74,7 +74,7 @@ export function CheckModelsApp({
   const didInitFromUrlRef = useRef(false);
   const [mobilePrototype, setMobilePrototype] = useState<"a" | "b" | undefined>(undefined);
   const [view, setView] = useState<ViewMode>("orbit");
-  const [activeCompany, setActiveCompany] = useState<CompanySlug>(
+  const [activeCompany, setActiveCompany] = useState<CompanySlug | "all">(
     companies[0]?.slug ?? "anthropic",
   );
   const [searchQuery, setSearchQuery] = useState("");
@@ -101,8 +101,10 @@ export function CheckModelsApp({
       const v = params.get("view");
       if (v === "orbit" || v === "list" || v === "explore") setView(v);
 
-      const c = params.get("company") as CompanySlug | null;
-      if (c && companies.some((comp) => comp.slug === c)) setActiveCompany(c);
+      const c = params.get("company");
+      if (c === "all" || (c && companies.some((comp) => comp.slug === c))) {
+        setActiveCompany(c);
+      }
 
       const q = params.get("q");
       if (q) setSearchQuery(q);
@@ -164,7 +166,9 @@ export function CheckModelsApp({
     if (!didInitFromUrlRef.current) return;
     let params = new URLSearchParams();
     if (view !== "orbit") params.set("view", view);
-    if (view === "list" && activeCompany !== "anthropic") params.set("company", activeCompany);
+    if (view === "list" && activeCompany !== (companies[0]?.slug ?? "anthropic")) {
+      params.set("company", activeCompany);
+    }
     if (view === "explore") {
       params = serializeFilterStateToSearchParams(exploreFilters, params);
     } else if (searchQuery.trim()) {
@@ -176,7 +180,7 @@ export function CheckModelsApp({
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
-  }, [view, activeCompany, searchQuery, selectedSlug, compareSlugs, exploreFilters, mobilePrototype]);
+  }, [view, activeCompany, companies, searchQuery, selectedSlug, compareSlugs, exploreFilters, mobilePrototype]);
 
   // Keyboard shortcut 'C' to open compare modal
   useEffect(() => {
@@ -186,7 +190,8 @@ export function CheckModelsApp({
         !e.metaKey &&
         !e.ctrlKey &&
         document.activeElement?.tagName !== "INPUT" &&
-        document.activeElement?.tagName !== "TEXTAREA"
+        document.activeElement?.tagName !== "TEXTAREA" &&
+        document.activeElement?.tagName !== "SELECT"
       ) {
         if (compareSlugs.length > 0) {
           e.preventDefault();

@@ -1,7 +1,14 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { CompanyItem, CompanySlug, ModelItem, UsePickerPreset } from "@/lib/data/types";
+import {
+  buildModelsCsv,
+  buildPublicModelsExportJson,
+  sortListModels,
+  type ListSortMode,
+} from "@/lib/list-export";
 import { CompanyTabs } from "@/components/CompanyTabs";
 import { ModelRow } from "@/components/ModelRow";
 import { UsePicker } from "@/components/UsePicker";
@@ -12,19 +19,32 @@ interface ListViewProps {
   companies: CompanyItem[];
   models: ModelItem[];
   allModelsCount: number;
-  activeCompany: CompanySlug;
+  activeCompany: CompanySlug | "all";
   searchQuery: string;
   nerdStats: boolean;
   compareSlugs: string[];
   presets: UsePickerPreset[];
   lastUpdatedLabel?: string;
-  onSelectCompany: (slug: CompanySlug) => void;
+  onSelectCompany: (slug: CompanySlug | "all") => void;
   onSelectPreset: (query: string) => void;
   onToggleNerd: () => void;
   onSelectModel: (slug: string) => void;
   onToggleCompare: (slug: string) => void;
   onBackToOrbit?: () => void;
   onOpenAnalytics?: () => void;
+}
+
+function triggerFileDownload(content: string, filename: string, mimeType: string) {
+  const blob = new Blob([content], { type: mimeType });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  link.style.display = "none";
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export function ListView({
@@ -44,11 +64,32 @@ export function ListView({
   onBackToOrbit,
   onOpenAnalytics,
 }: ListViewProps) {
+  const [sortMode, setSortMode] = useState<ListSortMode>("default");
   const isSearching = searchQuery.trim().length > 0;
-  const company = companies.find((c) => c.slug === activeCompany) ?? companies[0];
-  const visibleModels = isSearching
-    ? models
-    : models.filter((m) => m.companySlug === activeCompany);
+  const isAllLabs = activeCompany === "all";
+  const company = isAllLabs
+    ? null
+    : (companies.find((c) => c.slug === activeCompany) ?? companies[0] ?? null);
+
+  const visibleModels = useMemo(() => {
+    const scoped =
+      isSearching || isAllLabs ? models : models.filter((m) => m.companySlug === activeCompany);
+    return sortListModels(scoped, sortMode);
+  }, [activeCompany, isAllLabs, isSearching, models, sortMode]);
+
+  const exportPrefix = isSearching
+    ? "search"
+    : activeCompany.replace(/[^a-z0-9_-]/gi, "-").toLowerCase() || "models";
+
+  const handleExportCsv = () => {
+    const csv = buildModelsCsv(visibleModels);
+    triggerFileDownload(csv, `checkmodels-${exportPrefix}.csv`, "text/csv;charset=utf-8");
+  };
+
+  const handleExportJson = () => {
+    const json = buildPublicModelsExportJson(visibleModels);
+    triggerFileDownload(json, `checkmodels-${exportPrefix}.json`, "application/json;charset=utf-8");
+  };
 
   return (
     <div className="mx-auto w-full max-w-5xl px-3 pb-24 pt-5 sm:px-6 sm:pt-6">
@@ -106,6 +147,32 @@ export function ListView({
         <CompanyTabs companies={companies} activeSlug={activeCompany} onSelect={onSelectCompany} />
       )}
 
+      {!isSearching && isAllLabs && (
+        <section
+          aria-labelledby="heading-all-labs"
+          className="my-5 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:p-5"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-baseline gap-3">
+              <h2
+                id="heading-all-labs"
+                className="font-display text-xl font-semibold sm:text-2xl"
+              >
+                All Labs
+              </h2>
+              <span className="text-xs text-[var(--mute)]">
+                {visibleModels.length} {visibleModels.length === 1 ? "model" : "models"} across{" "}
+                {companies.length} {companies.length === 1 ? "lab" : "labs"}
+              </span>
+            </div>
+          </div>
+          <p className="mt-1 text-sm text-[var(--mute)]">
+            Every active model across all tracked AI labs—sort by cost, speed, context, or release
+            date.
+          </p>
+        </section>
+      )}
+
       {!isSearching && company && (
         <section
           aria-labelledby={`heading-${company.slug}`}
@@ -151,6 +218,50 @@ export function ListView({
         </p>
       )}
 
+      {/* Sort & Export toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] py-3">
+        <div className="flex items-center gap-2">
+          <label
+            htmlFor="list-sort-select"
+            className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]"
+          >
+            Sort
+          </label>
+          <select
+            id="list-sort-select"
+            aria-label="Sort models"
+            value={sortMode}
+            onChange={(e) => setSortMode(e.target.value as ListSortMode)}
+            className="min-h-[44px] rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+          >
+            <option value="default">Default</option>
+            <option value="cheapest">Cheapest</option>
+            <option value="fastest">Fastest</option>
+            <option value="context">Largest context</option>
+            <option value="newest">Newest</option>
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={visibleModels.length === 0}
+            onClick={handleExportCsv}
+            className="touch-target-44 inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Export CSV
+          </button>
+          <button
+            type="button"
+            disabled={visibleModels.length === 0}
+            onClick={handleExportJson}
+            className="touch-target-44 inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Export JSON
+          </button>
+        </div>
+      </div>
+
       {/* Column headers */}
       <div className="hidden border-b border-[var(--line)] px-2 py-2.5 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)] md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1.45fr)_130px_185px_162px] md:items-center md:gap-4 sm:px-3">
         <span>Model &amp; API ID</span>
@@ -176,7 +287,7 @@ export function ListView({
             <ModelRow
               key={model.slug}
               model={model}
-              showCompany={isSearching}
+              showCompany={isSearching || isAllLabs}
               nerdStats={nerdStats}
               isCompared={compareSlugs.includes(model.slug)}
               canAddCompare={compareSlugs.length < 3}
