@@ -27,9 +27,97 @@ function isEligibleOrbitModel(model: ModelItem): boolean {
   return true;
 }
 
+const NINETY_DAYS_MS = 90 * 24 * 60 * 60 * 1000;
+const MAX_LATEST_PER_COMPANY = 4;
+
+function parseReleasedAtMs(releasedAt: string | null | undefined): number | null {
+  if (!releasedAt) return null;
+  const trimmed = releasedAt.trim();
+  if (!trimmed || trimmed === "—") return null;
+  if (!/^\d{4}-\d{2}-\d{2}/.test(trimmed) && !/\d{4}/.test(trimmed)) {
+    return null;
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/**
+ * Extracts a comparable generation/version number from a model display name
+ * (e.g. "Gemini 4 Hydrogen" -> 4, "GPT-6.3 Astra" -> 6.3, "Qwen4-Max" -> 4)
+ * while ignoring parameter counts (e.g. 235B), dates, and synthetic test suffixes.
+ */
+export function extractModelVersionScore(name: string): number {
+  const cleaned = name
+    .replace(/\b(?:lab|model|test|sample|item)[-_]\d+(?:\.\d+)?\b/gi, " ")
+    .replace(/(?<![\d.])\d+(?:\.\d+)?[bmkt]\b/gi, " ")
+    .replace(/\b\d{4}(?:[-/]\d{2}(?:[-/]\d{2})?)?\b/g, " ")
+    .replace(/\b\d{4,}\b/g, " ");
+
+  const match = /\d+(?:\.\d+)?/.exec(cleaned);
+  if (!match) return 0;
+  const parsed = Number.parseFloat(match[0]);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+interface RankedOrbitModel {
+  model: ModelItem;
+  releasedMs: number;
+  versionScore: number;
+}
+
+function selectLatestCompanyModels(companyModels: ModelItem[]): ModelItem[] {
+  if (companyModels.length <= 1) return companyModels;
+
+  let maxReleasedMs: number | null = null;
+  const parsedDates = companyModels.map((model) => {
+    const ms = parseReleasedAtMs(model.releasedAt);
+    if (ms !== null && (maxReleasedMs === null || ms > maxReleasedMs)) {
+      maxReleasedMs = ms;
+    }
+    return ms;
+  });
+
+  const recent: RankedOrbitModel[] = [];
+  for (let i = 0; i < companyModels.length; i++) {
+    const model = companyModels[i]!;
+    const ms = parsedDates[i] ?? null;
+
+    if (maxReleasedMs !== null) {
+      if (ms === null) continue;
+      if (maxReleasedMs - ms > NINETY_DAYS_MS) continue;
+    }
+
+    recent.push({
+      model,
+      releasedMs: ms ?? 0,
+      versionScore: extractModelVersionScore(model.name),
+    });
+  }
+
+  if (recent.length === 0) return companyModels;
+
+  recent.sort((a, b) => {
+    if (b.releasedMs !== a.releasedMs) return b.releasedMs - a.releasedMs;
+    return b.versionScore - a.versionScore;
+  });
+
+  if (recent.length <= MAX_LATEST_PER_COMPANY) {
+    return recent.map((item) => item.model);
+  }
+
+  const cutoff = recent[MAX_LATEST_PER_COMPANY - 1]!;
+  return recent
+    .filter(
+      (item, idx) =>
+        idx < MAX_LATEST_PER_COMPANY ||
+        (item.releasedMs === cutoff.releasedMs && item.versionScore === cutoff.versionScore),
+    )
+    .map((item) => item.model);
+}
+
 /**
  * Picks up to `count` (default 12) eligible models for the Orbit ring using
- * unbiased Fisher-Yates shuffling and company diversity rules.
+ * unbiased Fisher-Yates shuffling, latest-per-company filtering, and company diversity rules.
  */
 export function pickOrbitModels(
   models: ModelItem[],
@@ -52,12 +140,20 @@ export function pickOrbitModels(
 
   if (eligible.length === 0) return [];
 
-  // Group eligible models by company
-  const byCompany = new Map<string, ModelItem[]>();
+  // Group eligible models by company and keep only each company's latest active releases
+  const groupedByCompany = new Map<string, ModelItem[]>();
   for (const m of eligible) {
-    const list = byCompany.get(m.companySlug) ?? [];
+    const list = groupedByCompany.get(m.companySlug) ?? [];
     list.push(m);
-    byCompany.set(m.companySlug, list);
+    groupedByCompany.set(m.companySlug, list);
+  }
+
+  const byCompany = new Map<string, ModelItem[]>();
+  const latestEligible: ModelItem[] = [];
+  for (const [companySlug, companyModels] of groupedByCompany.entries()) {
+    const latest = selectLatestCompanyModels(companyModels);
+    byCompany.set(companySlug, latest);
+    latestEligible.push(...latest);
   }
 
   const companySlugs = Array.from(byCompany.keys());
@@ -117,7 +213,7 @@ export function pickOrbitModels(
   for (const preferFresh of [true, false]) {
     if (picked.length >= count) break;
     const remaining = fisherYatesShuffle(
-      eligible.filter((m) => {
+      latestEligible.filter((m) => {
         if (usedSlugs.has(m.slug)) return false;
         if (preferFresh && excludeSet.has(m.slug)) return false;
         return (countByCompany.get(m.companySlug) ?? 0) < 2;

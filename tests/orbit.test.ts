@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelItem } from "@/lib/data/types";
-import { pickOrbitModels } from "@/lib/orbit";
+import { extractModelVersionScore, pickOrbitModels } from "@/lib/orbit";
 
 function createMulberry32(seed: number): () => number {
   let a = seed >>> 0;
@@ -158,5 +158,150 @@ describe("pickOrbitModels", () => {
 
     const overlap = second.filter((s) => first.includes(s));
     expect(overlap).toHaveLength(0);
+  });
+
+  it("extracts generation version scores and ignores synthetic suffixes and parameter sizes", () => {
+    expect(extractModelVersionScore("Gemini 4 Hydrogen")).toBe(4);
+    expect(extractModelVersionScore("Gemini 3.1 Flash-Lite")).toBe(3.1);
+    expect(extractModelVersionScore("GPT-6.3 Astra")).toBe(6.3);
+    expect(extractModelVersionScore("Claude Opus 5.5")).toBe(5.5);
+    expect(extractModelVersionScore("Qwen4-Max")).toBe(4);
+    expect(extractModelVersionScore("DeepSeek V4.1")).toBe(4.1);
+    expect(extractModelVersionScore("Grok 4.7")).toBe(4.7);
+    expect(extractModelVersionScore("GLM-5.3")).toBe(5.3);
+    expect(extractModelVersionScore("Qwen3 235B")).toBe(3);
+    expect(extractModelVersionScore("Qwen 2.5 Coder 32B")).toBe(2.5);
+    expect(extractModelVersionScore("model-1")).toBe(0);
+    expect(extractModelVersionScore("lab-1-model-1")).toBe(0);
+  });
+
+  it("never picks older generations or >90-day-old releases when newer models exist for a lab", () => {
+    const models: ModelItem[] = [
+      makeModel("gemini-4-hydrogen", "google", {
+        name: "Gemini 4 Hydrogen",
+        releasedAt: "2026-11-21",
+      }),
+      makeModel("gemini-4-neon", "google", {
+        name: "Gemini 4 Neon",
+        releasedAt: "2026-11-21",
+      }),
+      makeModel("gemini-4-carbon", "google", {
+        name: "Gemini 4 Carbon",
+        releasedAt: "2026-11-21",
+      }),
+      makeModel("gemini-4-argon", "google", {
+        name: "Gemini 4 Argon",
+        releasedAt: "2026-11-21",
+      }),
+      makeModel("gemini-3-1-flash-lite", "google", {
+        name: "Gemini 3.1 Flash-Lite",
+        releasedAt: "2026-11-21",
+      }),
+      makeModel("gemini-2-5-flash", "google", {
+        name: "Gemini 2.5 Flash",
+        releasedAt: "2025-04-17",
+      }),
+      makeModel("gpt-6-3-astra", "openai", {
+        name: "GPT-6.3 Astra",
+        releasedAt: "2026-12-01",
+      }),
+      makeModel("gpt-4-1", "openai", {
+        name: "GPT-4.1",
+        releasedAt: "2025-04-14",
+      }),
+      makeModel("claude-opus-5-5", "anthropic", {
+        name: "Claude Opus 5.5",
+        releasedAt: "2026-12-01",
+      }),
+      makeModel("claude-sonnet-4", "anthropic", {
+        name: "Claude Sonnet 4",
+        releasedAt: "2025-05-22",
+      }),
+      ...buildDataset(10, 1),
+    ];
+
+    const rng = createMulberry32(777);
+    const seen = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      const picked = pickOrbitModels(models, { count: 12, rng });
+      for (const m of picked) seen.add(m.slug);
+    }
+
+    expect(seen).not.toContain("gemini-2-5-flash");
+    expect(seen).not.toContain("gemini-3-1-flash-lite");
+    expect(seen).not.toContain("gpt-4-1");
+    expect(seen).not.toContain("claude-sonnet-4");
+    expect(seen).toContain("gpt-6-3-astra");
+    expect(seen).toContain("claude-opus-5-5");
+    expect(seen).toContain("gemini-4-hydrogen");
+    expect(seen).toContain("gemini-4-neon");
+  });
+
+  it("excludes older models in the <12 companies fallback path and prefers dated over undated models", () => {
+    const models: ModelItem[] = [
+      makeModel("gemini-4-hydrogen", "google", {
+        name: "Gemini 4 Hydrogen",
+        releasedAt: "2026-11-21",
+      }),
+      makeModel("gemini-4-neon", "google", {
+        name: "Gemini 4 Neon",
+        releasedAt: "2026-11-21",
+      }),
+      makeModel("gemini-2-5-flash", "google", {
+        name: "Gemini 2.5 Flash",
+        releasedAt: "2025-04-17",
+      }),
+      makeModel("gpt-6-3-astra", "openai", {
+        name: "GPT-6.3 Astra",
+        releasedAt: "2026-12-01",
+      }),
+      makeModel("gpt-undated", "openai", {
+        name: "GPT-9 Undated",
+        releasedAt: "—",
+      }),
+      makeModel("gpt-4-1", "openai", {
+        name: "GPT-4.1",
+        releasedAt: "2025-04-14",
+      }),
+      ...buildDataset(4, 3),
+    ];
+
+    const rng = createMulberry32(314);
+    for (let i = 0; i < 100; i++) {
+      const picked = pickOrbitModels(models, { count: 12, rng });
+      const slugs = picked.map((m) => m.slug);
+      expect(slugs).not.toContain("gemini-2-5-flash");
+      expect(slugs).not.toContain("gpt-4-1");
+      expect(slugs).not.toContain("gpt-undated");
+    }
+  });
+
+  it("retains ties at the 4th ranked item so Shuffle can rotate without repeats", () => {
+    const models: ModelItem[] = [
+      makeModel("gemini-4-hydrogen", "google", { name: "Gemini 4 Hydrogen", releasedAt: "2026-11-21" }),
+      makeModel("gemini-4-neon", "google", { name: "Gemini 4 Neon", releasedAt: "2026-11-21" }),
+      makeModel("gemini-4-carbon", "google", { name: "Gemini 4 Carbon", releasedAt: "2026-11-21" }),
+      makeModel("gemini-4-argon", "google", { name: "Gemini 4 Argon", releasedAt: "2026-11-21" }),
+      makeModel("gemini-4-xenon", "google", { name: "Gemini 4 Xenon", releasedAt: "2026-11-21" }),
+      makeModel("gemini-3-1-flash-lite", "google", { name: "Gemini 3.1 Flash-Lite", releasedAt: "2026-11-21" }),
+    ];
+
+    const pickedSlugs: string[] = [];
+    const rng = createMulberry32(999);
+    for (let i = 0; i < 5; i++) {
+      const picked = pickOrbitModels(models, { count: 1, rng, exclude: pickedSlugs });
+      expect(picked).toHaveLength(1);
+      pickedSlugs.push(picked[0]!.slug);
+    }
+
+    expect(new Set(pickedSlugs)).toEqual(
+      new Set([
+        "gemini-4-hydrogen",
+        "gemini-4-neon",
+        "gemini-4-carbon",
+        "gemini-4-argon",
+        "gemini-4-xenon",
+      ]),
+    );
   });
 });

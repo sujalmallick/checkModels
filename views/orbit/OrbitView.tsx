@@ -895,13 +895,6 @@ export function OrbitView({
         >
           Grid
         </button>
-        <button
-          type="button"
-          onClick={onSwitchToList}
-          className="touch-target-44 rounded-full px-3 py-1 text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
-        >
-          List
-        </button>
       </div>
 
       {toast && (
