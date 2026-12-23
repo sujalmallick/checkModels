@@ -25,6 +25,9 @@ interface AuditEntry {
 export function AdminReviewClient({ userLogin }: { userLogin: string }) {
   const [stateFilter, setStateFilter] = useState<StagingState>("pending");
   const [entityFilter, setEntityFilter] = useState<EntityFilter>("all");
+  const [selectedDate, setSelectedDate] = useState<string>(() =>
+    new Date().toISOString().slice(0, 10),
+  );
   const [hideUnchanged, setHideUnchanged] = useState(true);
   const [rows, setRows] = useState<StagedRow[]>([]);
   const [recentAudit, setRecentAudit] = useState<AuditEntry[]>([]);
@@ -40,11 +43,12 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
   const [kindById, setKindById] = useState<Record<number, string>>({});
   const [tierById, setTierById] = useState<Record<number, string>>({});
 
-  const loadData = useCallback(async (nextState: StagingState) => {
+  const loadData = useCallback(async (nextState: StagingState, nextDate: string) => {
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`/api/admin/staging?state=${nextState}`, {
+      const params = new URLSearchParams({ state: nextState, date: nextDate });
+      const res = await fetch(`/api/admin/staging?${params.toString()}`, {
         cache: "no-store",
       });
       if (res.status === 401) {
@@ -74,12 +78,12 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
 
   useEffect(() => {
     const id = queueMicrotask(() => {
-      void loadData(stateFilter);
+      void loadData(stateFilter, selectedDate);
     });
     return () => {
       void id;
     };
-  }, [loadData, stateFilter]);
+  }, [loadData, stateFilter, selectedDate]);
 
   useEffect(() => {
     if (!toast) return;
@@ -169,7 +173,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
       if (failCount > 0) {
         setError(`Failed IDs: ${json.failed!.map((f) => `#${f.id}`).join(", ")}`);
       }
-      await loadData(stateFilter);
+      await loadData(stateFilter, selectedDate);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not complete batch action.");
     } finally {
@@ -201,7 +205,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
         throw new Error(json.error ?? `Action failed (${res.status})`);
       }
       setToast(`${action === "approve" ? "Approved" : "Rejected"} #${row.id}.`);
-      await loadData(stateFilter);
+      await loadData(stateFilter, selectedDate);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not complete action.");
     } finally {
@@ -222,6 +226,8 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
       const json = (await res.json()) as {
         result?: {
           stagedModels: number;
+          autoPublishedModels?: number;
+          autoUpdatedPrices?: number;
           stagedPrices: number;
           stagedScores: number;
           aaMatched: number;
@@ -233,9 +239,9 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
       }
       const r = json.result;
       setToast(
-        `Synced: +${r.stagedModels} models, +${r.stagedPrices} prices, +${r.stagedScores} AA scores (${r.aaMatched} AA matched)`,
+        `Synced: +${r.autoPublishedModels ?? 0} auto models, +${r.autoUpdatedPrices ?? 0} auto prices, +${r.stagedPrices} prices, +${r.stagedScores} AA scores (${r.aaMatched} AA matched)`,
       );
-      await loadData(stateFilter);
+      await loadData(stateFilter, selectedDate);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not run live sync.");
     } finally {
@@ -349,7 +355,11 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
           </div>
         </div>
 
-        <AdminAnalyticsBar analytics={analytics} />
+        <AdminAnalyticsBar
+          analytics={analytics}
+          selectedDate={selectedDate}
+          onDateChange={setSelectedDate}
+        />
 
         {pendingVisibleRows.length > 0 && (
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-xs">

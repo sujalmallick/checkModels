@@ -19,7 +19,20 @@ const mocks = vi.hoisted(() => ({
   existingModels: [] as Array<{ id: number }>,
   listPendingByEntity: [] as Array<{ entity: string; pendingCount: number }>,
   listStagedByDay: [] as Array<{ day: string; stagedCount: number }>,
-  listAuditByDay: [] as Array<{ day: string; approvedCount: number; rejectedCount: number }>,
+  listAuditByDay: [] as Array<{
+    day: string;
+    approvedCount: number;
+    rejectedCount: number;
+    autoPublishedModelsCount?: number;
+    autoUpdatedPricesCount?: number;
+  }>,
+  listSelectedStaged: [] as Array<{ selectedStagedCount: number }>,
+  listSelectedAudit: [] as Array<{
+    selectedManualApprovedCount: number;
+    selectedRejectedCount: number;
+    selectedAutoPublishedModelsCount: number;
+    selectedAutoUpdatedPricesCount: number;
+  }>,
   listRows: [] as Array<Record<string, unknown>>,
   listRecentAudit: [] as Array<Record<string, unknown>>,
   repoCompanies: [] as typeof COMPANIES,
@@ -105,10 +118,14 @@ vi.mock("drizzle-orm/neon-http", async (importOriginal) => {
             if (table === stagingChanges) {
               if (selection && "pendingCount" in selection) return mocks.listPendingByEntity;
               if (selection && "stagedCount" in selection) return mocks.listStagedByDay;
+              if (selection && "selectedStagedCount" in selection) return mocks.listSelectedStaged;
               return mocks.listRows;
             }
             if (table === auditLog) {
               if (selection && "approvedCount" in selection) return mocks.listAuditByDay;
+              if (selection && "selectedManualApprovedCount" in selection) {
+                return mocks.listSelectedAudit;
+              }
               return mocks.listRecentAudit;
             }
             if (table === models) return [];
@@ -167,6 +184,7 @@ import CompanyPage from "@/app/c/[company]/page";
 import ComparePage from "@/app/compare/page";
 import ErrorPage from "@/app/error";
 import OpenGraphImage from "@/app/m/[model]/opengraph-image";
+import { AdminAnalyticsBar } from "@/components/admin/AdminAnalyticsBar";
 import {
   approveStagedChange,
   listStagedChanges,
@@ -186,6 +204,8 @@ describe("Batch 2 backend, JSON-LD, OG & staging review", () => {
     mocks.listPendingByEntity = [];
     mocks.listStagedByDay = [];
     mocks.listAuditByDay = [];
+    mocks.listSelectedStaged = [];
+    mocks.listSelectedAudit = [];
     mocks.listRows = [];
     mocks.listRecentAudit = [];
     mocks.repoCompanies = [...COMPANIES];
@@ -317,8 +337,29 @@ describe("Batch 2 backend, JSON-LD, OG & staging review", () => {
       { day: todayKey, stagedCount: 1500 },
     ];
     mocks.listAuditByDay = [
-      { day: yesterdayKey, approvedCount: 800, rejectedCount: 25 },
-      { day: todayKey, approvedCount: 1120, rejectedCount: 35 },
+      {
+        day: yesterdayKey,
+        approvedCount: 800,
+        rejectedCount: 25,
+        autoPublishedModelsCount: 4,
+        autoUpdatedPricesCount: 11,
+      },
+      {
+        day: todayKey,
+        approvedCount: 1120,
+        rejectedCount: 35,
+        autoPublishedModelsCount: 8,
+        autoUpdatedPricesCount: 14,
+      },
+    ];
+    mocks.listSelectedStaged = [{ selectedStagedCount: 1500 }];
+    mocks.listSelectedAudit = [
+      {
+        selectedManualApprovedCount: 1120,
+        selectedRejectedCount: 35,
+        selectedAutoPublishedModelsCount: 8,
+        selectedAutoUpdatedPricesCount: 14,
+      },
     ];
 
     const result = await listStagedChanges("pending");
@@ -328,6 +369,9 @@ describe("Batch 2 backend, JSON-LD, OG & staging review", () => {
       approved: 1120,
       rejected: 35,
       pendingTotal: 1850,
+      publishedTotal: 1142,
+      autoPublishedModels: 8,
+      autoUpdatedPrices: 14,
     });
     expect(result.analytics.byEntity).toEqual({
       model: 1250,
@@ -341,7 +385,59 @@ describe("Batch 2 backend, JSON-LD, OG & staging review", () => {
       staged: 1500,
       approved: 1120,
       rejected: 35,
+      published: 1142,
+      autoPublished: 22,
     });
+    expect(result.analytics.selectedDay).toMatchObject({
+      date: todayKey,
+      staged: 1500,
+      publishedTotal: 1142,
+      autoPublishedModels: 8,
+      autoUpdatedPrices: 14,
+      manualApproved: 1120,
+      rejected: 35,
+    });
+  });
+
+  it("queries SQL counts for an explicit selectedDate outside the 7-day window", async () => {
+    mocks.listSelectedStaged = [{ selectedStagedCount: 12 }];
+    mocks.listSelectedAudit = [
+      {
+        selectedManualApprovedCount: 3,
+        selectedRejectedCount: 2,
+        selectedAutoPublishedModelsCount: 5,
+        selectedAutoUpdatedPricesCount: 7,
+      },
+    ];
+
+    const result = await listStagedChanges("pending", "2026-12-01");
+
+    expect(result.analytics.selectedDay).toEqual({
+      date: "2026-12-01",
+      label: "Dec 1",
+      staged: 12,
+      publishedTotal: 15,
+      autoPublishedModels: 5,
+      autoUpdatedPrices: 7,
+      manualApproved: 3,
+      rejected: 2,
+    });
+
+    const barHtml = renderToStaticMarkup(
+      AdminAnalyticsBar({
+        analytics: result.analytics,
+        selectedDate: "2026-12-01",
+        onDateChange: () => {},
+      }),
+    );
+    expect(barHtml).toContain("Published today");
+    expect(barHtml).toContain("Published on day");
+    expect(barHtml).toContain('type="date"');
+    expect(barHtml).toContain("Auto Models");
+    expect(barHtml).toContain("Auto Prices");
+    expect(barHtml).toContain("Manual Approved");
+    expect(barHtml).toContain("Total Published");
+    expect(barHtml).toContain("2026-12-01");
   });
 
   it("escapes JSON-LD safely against </script> XSS on company, compare, and benchmarks pages", async () => {

@@ -60,12 +60,26 @@ export interface LiveModelSnapshot {
   outputPerMtok: string | null;
 }
 
+export interface SelectedDayAnalytics {
+  date: string;
+  label: string;
+  staged: number;
+  publishedTotal: number;
+  autoPublishedModels: number;
+  autoUpdatedPrices: number;
+  manualApproved: number;
+  rejected: number;
+}
+
 export interface AdminAnalytics {
   today: {
     came: number;
     approved: number;
     rejected: number;
     pendingTotal: number;
+    publishedTotal: number;
+    autoPublishedModels: number;
+    autoUpdatedPrices: number;
   };
   byEntity: {
     model: number;
@@ -78,17 +92,46 @@ export interface AdminAnalytics {
     staged: number;
     approved: number;
     rejected: number;
+    published: number;
+    autoPublished: number;
+    autoPublishedModels: number;
+    autoUpdatedPrices: number;
   }>;
+  selectedDay: SelectedDayAnalytics;
 }
 
 function toDayKey(d: Date): string {
   return d.toISOString().slice(0, 10);
 }
 
-export async function listStagedChanges(stateFilter: StagingState | "all" = "pending") {
+function resolveSelectedUtcDate(selectedDate: string | undefined, fallbackKey: string): string {
+  if (!selectedDate || !/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)) {
+    return fallbackKey;
+  }
+  const parsed = new Date(`${selectedDate}T00:00:00.000Z`);
+  if (Number.isNaN(parsed.getTime()) || toDayKey(parsed) !== selectedDate) {
+    return fallbackKey;
+  }
+  return selectedDate;
+}
+
+export async function listStagedChanges(
+  stateFilter: StagingState | "all" = "pending",
+  selectedDate?: string,
+) {
   const db = drizzleHttp(neon(getReadOrWriteUrl()), { schema });
   const now = new Date();
   const todayKey = toDayKey(now);
+  const effectiveSelectedDate = resolveSelectedUtcDate(selectedDate, todayKey);
+  const selectedStart = new Date(`${effectiveSelectedDate}T00:00:00.000Z`);
+  const selectedEnd = new Date(selectedStart);
+  selectedEnd.setUTCDate(selectedEnd.getUTCDate() + 1);
+  const selectedLabel = selectedStart.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  });
+
   const windowStart = new Date(now);
   windowStart.setUTCHours(0, 0, 0, 0);
   windowStart.setUTCDate(windowStart.getUTCDate() - 6);
@@ -105,6 +148,8 @@ export async function listStagedChanges(stateFilter: StagingState | "all" = "pen
     pendingByEntity,
     stagedByDay,
     auditByDay,
+    selectedStagedRows,
+    selectedAuditRows,
     liveModels,
     activePrices,
   ] = await Promise.all([
@@ -150,10 +195,29 @@ export async function listStagedChanges(stateFilter: StagingState | "all" = "pen
         day: auditDayExpr,
         approvedCount: sql<number>`cast(count(case when ${auditLog.action} = 'approve' then 1 end) as int)`,
         rejectedCount: sql<number>`cast(count(case when ${auditLog.action} = 'reject' then 1 end) as int)`,
+        autoPublishedModelsCount: sql<number>`cast(count(case when ${auditLog.action} = 'auto_publish_model' then 1 end) as int)`,
+        autoUpdatedPricesCount: sql<number>`cast(count(case when ${auditLog.action} = 'auto_approve_price' then 1 end) as int)`,
       })
       .from(auditLog)
       .where(and(gte(auditLog.createdAt, windowStart), lt(auditLog.createdAt, windowEnd)))
       .groupBy(auditDayExpr),
+    db
+      .select({
+        selectedStagedCount: count(),
+      })
+      .from(stagingChanges)
+      .where(
+        and(gte(stagingChanges.createdAt, selectedStart), lt(stagingChanges.createdAt, selectedEnd)),
+      ),
+    db
+      .select({
+        selectedManualApprovedCount: sql<number>`cast(count(case when ${auditLog.action} = 'approve' then 1 end) as int)`,
+        selectedRejectedCount: sql<number>`cast(count(case when ${auditLog.action} = 'reject' then 1 end) as int)`,
+        selectedAutoPublishedModelsCount: sql<number>`cast(count(case when ${auditLog.action} = 'auto_publish_model' then 1 end) as int)`,
+        selectedAutoUpdatedPricesCount: sql<number>`cast(count(case when ${auditLog.action} = 'auto_approve_price' then 1 end) as int)`,
+      })
+      .from(auditLog)
+      .where(and(gte(auditLog.createdAt, selectedStart), lt(auditLog.createdAt, selectedEnd))),
     db
       .select({
         id: models.id,
@@ -210,15 +274,25 @@ export async function listStagedChanges(stateFilter: StagingState | "all" = "pen
     return { ...row, live, isNoChange: samePrice };
   });
 
-  const days: Array<{ date: string; label: string; staged: number; approved: number; rejected: number }> = [];
-  const dayMap = new Map<string, (typeof days)[number]>();
+  const days: AdminAnalytics["dailySeries"] = [];
+  const dayMap = new Map<string, AdminAnalytics["dailySeries"][number]>();
   for (let i = 6; i >= 0; i--) {
     const d = new Date(now);
     d.setUTCHours(0, 0, 0, 0);
     d.setUTCDate(d.getUTCDate() - i);
     const key = toDayKey(d);
     const label = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-    const entry = { date: key, label, staged: 0, approved: 0, rejected: 0 };
+    const entry = {
+      date: key,
+      label,
+      staged: 0,
+      approved: 0,
+      rejected: 0,
+      published: 0,
+      autoPublished: 0,
+      autoPublishedModels: 0,
+      autoUpdatedPrices: 0,
+    };
     days.push(entry);
     dayMap.set(key, entry);
   }
@@ -243,21 +317,48 @@ export async function listStagedChanges(stateFilter: StagingState | "all" = "pen
   for (const row of auditByDay) {
     const bucket = dayMap.get(row.day);
     if (bucket) {
-      bucket.approved += Number(row.approvedCount ?? 0);
-      bucket.rejected += Number(row.rejectedCount ?? 0);
+      const manual = Number(row.approvedCount ?? 0);
+      const rejected = Number(row.rejectedCount ?? 0);
+      const autoModels = Number(row.autoPublishedModelsCount ?? 0);
+      const autoPrices = Number(row.autoUpdatedPricesCount ?? 0);
+      bucket.approved += manual;
+      bucket.rejected += rejected;
+      bucket.autoPublishedModels += autoModels;
+      bucket.autoUpdatedPrices += autoPrices;
+      bucket.autoPublished = bucket.autoPublishedModels + bucket.autoUpdatedPrices;
+      bucket.published = bucket.approved + bucket.autoPublished;
     }
   }
 
   const todayBucket = dayMap.get(todayKey);
+  const selectedStagedRow = selectedStagedRows[0];
+  const selectedAuditRow = selectedAuditRows[0];
+  const selectedManualApproved = Number(selectedAuditRow?.selectedManualApprovedCount ?? 0);
+  const selectedAutoModels = Number(selectedAuditRow?.selectedAutoPublishedModelsCount ?? 0);
+  const selectedAutoPrices = Number(selectedAuditRow?.selectedAutoUpdatedPricesCount ?? 0);
+
   const analytics: AdminAnalytics = {
     today: {
       came: todayBucket?.staged ?? 0,
       approved: todayBucket?.approved ?? 0,
       rejected: todayBucket?.rejected ?? 0,
       pendingTotal,
+      publishedTotal: todayBucket?.published ?? 0,
+      autoPublishedModels: todayBucket?.autoPublishedModels ?? 0,
+      autoUpdatedPrices: todayBucket?.autoUpdatedPrices ?? 0,
     },
     byEntity,
     dailySeries: days,
+    selectedDay: {
+      date: effectiveSelectedDate,
+      label: selectedLabel,
+      staged: Number(selectedStagedRow?.selectedStagedCount ?? 0),
+      publishedTotal: selectedManualApproved + selectedAutoModels + selectedAutoPrices,
+      autoPublishedModels: selectedAutoModels,
+      autoUpdatedPrices: selectedAutoPrices,
+      manualApproved: selectedManualApproved,
+      rejected: Number(selectedAuditRow?.selectedRejectedCount ?? 0),
+    },
   };
 
   return { rows: enrichedRows, recentAudit, analytics };

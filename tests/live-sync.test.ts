@@ -2,9 +2,21 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as cronSyncGet } from "@/app/api/cron/sync/route";
 import { POST as revalidatePost } from "@/app/api/revalidate/route";
 import * as dbModule from "@/lib/db";
-import { benchmarks, changelog, models, prices, scores, sources, stagingChanges } from "@/lib/db/schema";
 import {
+  auditLog,
+  benchmarks,
+  changelog,
+  companies,
+  models,
+  prices,
+  scores,
+  sources,
+  stagingChanges,
+} from "@/lib/db/schema";
+import {
+  MAX_MODELS_PER_COMPANY,
   areAaScoresUnchanged,
+  inferModelFamily,
   isSafeAutoPriceChange,
   parseArtificialAnalysisPayload,
   parseOpenRouterPayload,
@@ -265,15 +277,27 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
     vi.unstubAllGlobals();
   });
 
-  it("supports meta prefix, deduplicates by company slug, and includes existing models outside top-5", () => {
+  it("supports meta prefix, deduplicates by company slug, uses MAX_MODELS_PER_COMPANY = 15, and includes existing models outside top-15", () => {
+    expect(MAX_MODELS_PER_COMPANY).toBe(15);
+
+    const burstModels = Array.from({ length: 17 }, (_, i) => ({
+      id: `openai/gpt-burst-${i + 1}`,
+      name: `OpenAI: GPT Burst ${i + 1}`,
+      created: 1000 + i,
+    }));
+    const burstSelected = selectTrackedOpenRouterModels(burstModels);
+    expect(burstSelected).toHaveLength(15);
+    expect(burstSelected.map((e) => e.model.id)).toContain("openai/gpt-burst-17");
+    expect(burstSelected.map((e) => e.model.id)).not.toContain("openai/gpt-burst-1");
+    expect(burstSelected.map((e) => e.model.id)).not.toContain("openai/gpt-burst-2");
+
     const modelsInput = [
-      // 7 Meta models split across meta/ and meta-llama/
-      { id: "meta/muse-wonder", name: "Meta: Muse Wonder", created: 700 },
-      { id: "meta-llama/llama-4-maverick", name: "Meta: Llama 4 Maverick", created: 600 },
-      { id: "meta/muse-ember", name: "Meta: Muse Ember", created: 500 },
-      { id: "meta-llama/llama-4-scout", name: "Meta: Llama 4 Scout", created: 400 },
-      { id: "meta/muse-spark-open", name: "Meta: Muse Spark Open", created: 300 },
-      { id: "meta-llama/llama-3.3-70b-instruct", name: "Meta: Llama 3.3 70B", created: 200 },
+      // 17 Meta models split across meta/ and meta-llama/
+      ...Array.from({ length: 16 }, (_, i) => ({
+        id: i % 2 === 0 ? `meta/muse-gen-${i + 1}` : `meta-llama/llama-gen-${i + 1}`,
+        name: i % 2 === 0 ? `Meta: Muse Gen ${i + 1}` : `Meta: Llama Gen ${i + 1}`,
+        created: 2000 - i * 100,
+      })),
       { id: "meta/llama-legacy-1", name: "Meta: Llama Legacy 1", created: 100 },
       // Canonical collision test: older snapshot shares canonical_slug with newer model
       {
@@ -297,19 +321,19 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       },
     ];
 
-    // Without existingIdentifiers: Meta gets only 5 newest (not 10 across meta + meta-llama)
+    // Without existingIdentifiers: Meta gets only 15 newest (not 30+ across meta + meta-llama)
     const defaultSelected = selectTrackedOpenRouterModels(modelsInput);
     const defaultMetaIds = defaultSelected
       .filter((entry) => entry.companyMeta.slug === "meta")
       .map((entry) => entry.model.id);
-    expect(defaultMetaIds).toHaveLength(5);
-    expect(defaultMetaIds).toContain("meta/muse-wonder");
-    expect(defaultMetaIds).toContain("meta-llama/llama-4-maverick");
+    expect(defaultMetaIds).toHaveLength(15);
+    expect(defaultMetaIds).toContain("meta/muse-gen-1");
+    expect(defaultMetaIds).toContain("meta-llama/llama-gen-2");
     expect(defaultMetaIds).not.toContain("meta/llama-legacy-1");
 
-    // With existingIdentifiers: matches older models outside top-5 and avoids canonical collision
+    // With existingIdentifiers: matches older models outside top-15 and avoids canonical collision
     const matchedSelected = selectTrackedOpenRouterModels(modelsInput, {
-      slugs: new Set(["llama-3-3-70b-instruct", "gpt-4o", "claude-3-5-sonnet"]),
+      slugs: new Set(["llama-gen-16", "gpt-4o", "claude-3-5-sonnet"]),
       apiIds: new Set(["meta/llama-legacy-1"]),
     });
     const matchedIds = matchedSelected.map((entry) => entry.model.id);
@@ -317,13 +341,13 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       .filter((entry) => entry.companyMeta.slug === "meta")
       .map((entry) => entry.model.id);
 
-    expect(matchedMetaIds).toHaveLength(7);
-    expect(new Set(matchedMetaIds).size).toBe(7);
-    expect(matchedIds).toContain("meta-llama/llama-3.3-70b-instruct");
+    expect(matchedMetaIds).toHaveLength(17);
+    expect(new Set(matchedMetaIds).size).toBe(17);
+    expect(matchedIds).toContain("meta-llama/llama-gen-16");
     expect(matchedIds).toContain("meta/llama-legacy-1");
     expect(matchedIds).toContain("anthropic/claude-3.5-sonnet-20241022");
     expect(matchedIds).toContain("openai/gpt-4o");
-    // Ensure gpt-4o appears once (top-5 slice includes both openai entries unless >5 openai exist; verify no duplicate ids)
+    // Ensure gpt-4o appears once
     expect(matchedIds.filter((id) => id === "openai/gpt-4o")).toHaveLength(1);
   });
 
@@ -526,6 +550,215 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       const stagedScores = insertedStaging.filter((s) => s.entity === "score");
       expect(stagedScores).toHaveLength(1);
       expect(stagedScores[0]?.entityId).toBe(12);
+    } finally {
+      if (prevAaKey === undefined) delete process.env.AA_API_KEY;
+      else process.env.AA_API_KEY = prevAaKey;
+    }
+  });
+
+  it("auto-publishes new OpenRouter models with audit_log, changelog release, safe pricing, and stages price anomalies & AA scores", async () => {
+    const prevAaKey = process.env.AA_API_KEY;
+    process.env.AA_API_KEY = "test-aa-key";
+
+    const insertedCompanies: Array<Record<string, unknown>> = [];
+    const insertedModels: Array<Record<string, unknown>> = [];
+    const insertedPrices: Array<Record<string, unknown>> = [];
+    const insertedChangelog: Array<Record<string, unknown>> = [];
+    const insertedAuditLog: Array<Record<string, unknown>> = [];
+    const insertedStaging: Array<Record<string, unknown>> = [];
+
+    let nextModelId = 200;
+
+    const makeChain = (rows: unknown[]) => {
+      const chain = {
+        where: () => chain,
+        innerJoin: () => chain,
+        orderBy: () => chain,
+        limit: async () => rows,
+        then: (resolve: (value: unknown[]) => unknown) => Promise.resolve(rows).then(resolve),
+      };
+      return chain;
+    };
+
+    const mockTx = {
+      select: () => ({
+        from: (table: unknown) => {
+          if (table === sources) return makeChain([{ id: 1 }]);
+          if (table === companies) return makeChain([]);
+          if (table === models) return makeChain([]);
+          if (table === scores) return makeChain([]);
+          if (table === prices) return makeChain([]);
+          if (table === stagingChanges) return makeChain([]);
+          return makeChain([]);
+        },
+      }),
+      update: () => ({
+        set: () => ({
+          where: async () => {},
+        }),
+      }),
+      insert: (table: unknown) => ({
+        values: (vals: Record<string, unknown>) => {
+          if (table === companies) insertedCompanies.push(vals);
+          if (table === models) insertedModels.push(vals);
+          if (table === prices) insertedPrices.push(vals);
+          if (table === changelog) insertedChangelog.push(vals);
+          if (table === auditLog) insertedAuditLog.push(vals);
+          if (table === stagingChanges) insertedStaging.push(vals);
+
+          const id = table === models ? nextModelId++ : 50;
+          const ret = { returning: async () => [{ id }] };
+          return Object.assign(Promise.resolve(ret), ret);
+        },
+      }),
+    };
+
+    vi.spyOn(dbModule, "createWriteDbClient").mockReturnValue({
+      db: {
+        transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(mockTx),
+      } as unknown as ReturnType<typeof dbModule.createWriteDbClient>["db"],
+      client: { end: async () => {} },
+    });
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = String(input);
+        if (url.includes("openrouter.ai")) {
+          return new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: "deepseek/deepseek-r2",
+                  name: "DeepSeek: DeepSeek R2 (free)",
+                  created: 1760000300,
+                  context_length: 131072,
+                  is_open_weight: true,
+                  pricing: { prompt: "0.000001", completion: "0.000004" },
+                  top_provider: { max_completion_tokens: 16384 },
+                },
+                {
+                  // Duplicate normalized slug in same payload should not insert twice
+                  id: "meta/llama-4-scout",
+                  name: "Meta: Llama 4 Scout",
+                  created: 1760000200,
+                  pricing: { prompt: "0", completion: "0" },
+                },
+                {
+                  id: "meta-llama/llama-4-scout",
+                  name: "Meta: Llama 4 Scout",
+                  created: 1760000150,
+                  pricing: { prompt: "0", completion: "0" },
+                },
+                {
+                  // Partial-zero pricing fails guardrail -> model auto-published, price staged
+                  id: "openai/gpt-anomaly",
+                  name: "OpenAI: GPT Anomaly",
+                  created: 1760000100,
+                  pricing: { prompt: "0", completion: "0.000005" },
+                },
+              ],
+            }),
+            { status: 200 },
+          );
+        }
+        return new Response(
+          JSON.stringify({
+            intelligence_index_version: "v3.0",
+            data: [
+              {
+                id: "aa-r2",
+                name: "DeepSeek R2",
+                slug: "deepseek-r2",
+                evaluations: { artificial_analysis_intelligence_index: 74 },
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }),
+    );
+
+    try {
+      expect(inferModelFamily("DeepSeek R2 (free)")).toBe("DeepSeek R2");
+      expect(inferModelFamily("o3-mini")).toBe("o-series");
+
+      const result = await syncLiveModels({ source: "all" });
+
+      expect(result.stagedModels).toBe(0);
+      expect(result.autoPublishedModels).toBe(3);
+      expect(result.stagedPrices).toBe(1);
+      expect(result.stagedScores).toBe(1);
+
+      // Missing companies inserted once per company slug (in TRACKED_COMPANIES order)
+      expect(insertedCompanies.map((c) => c.slug)).toEqual(["openai", "deepseek", "meta"]);
+
+      // Duplicate normalized slug across meta/ and meta-llama/ only inserts 1 model row
+      expect(insertedModels).toHaveLength(3);
+      const deepseekModel = insertedModels.find((m) => m.slug === "deepseek-r2");
+      expect(deepseekModel).toMatchObject({
+        slug: "deepseek-r2",
+        name: "DeepSeek R2 (free)",
+        family: "DeepSeek R2",
+        apiId: "deepseek/deepseek-r2",
+        tier: "General",
+        status: "active",
+        openWeights: true,
+        license: "Open weights",
+        bestFor: null,
+        description: null,
+      });
+
+      // Safe prices inserted with verified: openrouter-sync (id 200=gpt-anomaly, 201=deepseek-r2, 202=llama-4-scout)
+      expect(insertedPrices).toHaveLength(2);
+      const deepseekPrice = insertedPrices.find((p) => p.modelId === 201);
+      expect(deepseekPrice).toMatchObject({
+        modelId: 201,
+        inputPerMtok: "1",
+        outputPerMtok: "4",
+        notes: "verified: openrouter-sync",
+        isPreferred: true,
+      });
+      const llamaPrice = insertedPrices.find((p) => p.modelId === 202);
+      expect(llamaPrice).toMatchObject({
+        modelId: 202,
+        inputPerMtok: "0",
+        outputPerMtok: "0",
+        notes: "verified: openrouter-sync",
+      });
+
+      // Release changelog + auto_publish_model audit_log for all 3 auto-published models
+      const releases = insertedChangelog.filter((c) => c.kind === "release");
+      expect(releases).toHaveLength(3);
+      expect(releases.some((r) => r.summary === "Auto-published new model DeepSeek R2 (free) (OpenRouter)")).toBe(true);
+
+      const autoPublishAudits = insertedAuditLog.filter((a) => a.action === "auto_publish_model");
+      expect(autoPublishAudits).toHaveLength(3);
+      const deepseekAudit = autoPublishAudits.find(
+        (a) => (a.details as Record<string, unknown>).slug === "deepseek-r2",
+      );
+      expect(deepseekAudit).toMatchObject({
+        actorGithubId: "auto-sync",
+        action: "auto_publish_model",
+        targetType: "model",
+        targetId: "201",
+        details: {
+          slug: "deepseek-r2",
+          apiId: "deepseek/deepseek-r2",
+          source: "OpenRouter",
+        },
+      });
+
+      // Unsafe price anomaly staged in stagingChanges (entity: price)
+      const stagedPriceRows = insertedStaging.filter((s) => s.entity === "price");
+      expect(stagedPriceRows).toHaveLength(1);
+      expect(stagedPriceRows[0]?.entityId).toBe(200);
+      expect((stagedPriceRows[0]?.payload as Record<string, unknown>).slug).toBe("gpt-anomaly");
+
+      // AA score staged for newly auto-published model
+      const stagedScoreRows = insertedStaging.filter((s) => s.entity === "score");
+      expect(stagedScoreRows).toHaveLength(1);
+      expect(stagedScoreRows[0]?.entityId).toBe(201);
     } finally {
       if (prevAaKey === undefined) delete process.env.AA_API_KEY;
       else process.env.AA_API_KEY = prevAaKey;

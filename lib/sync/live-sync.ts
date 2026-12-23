@@ -7,6 +7,7 @@ import {
   auditLog,
   benchmarks,
   changelog,
+  companies,
   models,
   prices,
   scores,
@@ -217,6 +218,7 @@ export function assertNoSchemaDrift(sourceName: string, validCount: number, tota
 
 export interface LiveSyncResult {
   stagedModels: number;
+  autoPublishedModels: number;
   stagedPrices: number;
   stagedScores: number;
   autoUpdatedPrices: number;
@@ -348,9 +350,75 @@ const TRACKED_COMPANIES: Record<
   },
 };
 
-const MAX_MODELS_PER_COMPANY = 5;
+export const MAX_MODELS_PER_COMPANY = 15;
 const OPENROUTER_SOURCE_URL = "https://openrouter.ai/api/v1/models";
 const AA_SOURCE_URL = "https://artificialanalysis.ai/api/v2/language/models/free";
+
+const FAMILY_VARIANT_TOKENS = new Set([
+  "free",
+  "preview",
+  "beta",
+  "alpha",
+  "exp",
+  "experimental",
+  "instruct",
+  "chat",
+  "thinking",
+  "reasoning",
+  "base",
+  "it",
+  "exacto",
+  "nitro",
+  "extended",
+  "high",
+  "low",
+  "medium",
+  "fast",
+  "lite",
+  "mini",
+  "nano",
+  "micro",
+  "pro",
+  "plus",
+  "ultra",
+  "max",
+  "turbo",
+  "flash",
+  "air",
+  "coder",
+  "vision",
+  "audio",
+  "realtime",
+  "search",
+  "online",
+  "moe",
+]);
+
+export function inferModelFamily(displayName: string): string {
+  const cleaned = stripControlChars(displayName)
+    .replace(/\([^)]*\)/g, " ")
+    .replace(/\b20\d{2}[-/]?\d{2}(?:[-/]?\d{2})?\b/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleaned) return "General";
+  if (/^o\d+(?:[- ].*)?$/i.test(cleaned)) {
+    return "o-series";
+  }
+  const tokens = cleaned.split(" ").filter(Boolean);
+  const kept: string[] = [];
+  for (const token of tokens) {
+    const lower = token.toLowerCase();
+    const isSizeToken = /^\d+(?:\.\d+)?[bm]$/i.test(token) || /^a\d+[bm]$/i.test(token);
+    const isDateStamp = /^\d{4}$/.test(token);
+    if (kept.length > 0 && (FAMILY_VARIANT_TOKENS.has(lower) || isSizeToken || isDateStamp)) {
+      continue;
+    }
+    kept.push(token);
+    if (kept.length === 2) break;
+  }
+  const result = (kept.length > 0 ? kept.join(" ") : cleaned).slice(0, 48).trim();
+  return result || "General";
+}
 
 function toPerMtokString(perTokenRaw: string | undefined): string | null {
   if (!perTokenRaw) return null;
@@ -658,14 +726,14 @@ export function selectTrackedOpenRouterModels(
 
 /**
  * Hybrid sync:
- * - Auto-publishes safe, reversible updates for existing models:
- *   1) missing contextTokens / maxOutputTokens (only when currently null)
- *   2) OpenRouter price updates within the 3x sanity guardrail (append-only + audit_log)
+ * - Auto-publishes new OpenRouter models (when safe) and safe, reversible updates for existing models:
+ *   1) new OpenRouter models (with safe initial pricing; price anomalies stage for review)
+ *   2) missing contextTokens / maxOutputTokens (only when currently null)
+ *   3) OpenRouter price updates within the 3x sanity guardrail (append-only + audit_log)
  * - Stages everything else in staging_changes for manual review in /admin:
- *   1) new models
- *   2) unusual price swings (>3x or $0)
- *   3) Artificial Analysis scores (pending license confirmation)
- * Never overwrites curated fields (bestFor, descriptions, guides, tier, family, status).
+ *   1) unusual price swings (>3x or partial-$0)
+ *   2) Artificial Analysis scores (pending license confirmation)
+ * Never overwrites curated fields (bestFor, descriptions, guides, tier, family, status) on existing models.
  */
 export interface SyncLiveModelsOptions {
   source?: "all" | "openrouter" | "artificialanalysis";
@@ -726,7 +794,8 @@ export async function syncLiveModels(
   }
 
   const { db, client } = createWriteDbClient();
-  let stagedModels = 0;
+  const stagedModels = 0;
+  let autoPublishedModels = 0;
   let stagedPrices = 0;
   let stagedScores = 0;
   let autoUpdatedPrices = 0;
@@ -857,9 +926,47 @@ export async function syncLiveModels(
       };
 
       const handledAaSlugs = new Set<string>();
+      const processedSlugs = new Set<string>();
+      const companyIdBySlug = new Map<string, number>();
+
+      const resolveCompanyId = async (
+        companyMeta: (typeof TRACKED_COMPANIES)[string],
+      ): Promise<number> => {
+        const cached = companyIdBySlug.get(companyMeta.slug);
+        if (cached !== undefined) return cached;
+
+        const [existingCompany] = await txDb
+          .select({ id: companies.id })
+          .from(companies)
+          .where(eq(companies.slug, companyMeta.slug))
+          .limit(1);
+
+        if (existingCompany) {
+          companyIdBySlug.set(companyMeta.slug, existingCompany.id);
+          return existingCompany.id;
+        }
+
+        const [insertedCompany] = await txDb
+          .insert(companies)
+          .values({
+            slug: companyMeta.slug,
+            name: companyMeta.name,
+            website: companyMeta.website,
+            blurb: companyMeta.blurb,
+            sortOrder: companyMeta.sortOrder,
+          })
+          .returning({ id: companies.id });
+
+        if (!insertedCompany) {
+          throw new Error(`Failed to create company row for "${companyMeta.slug}".`);
+        }
+        companyIdBySlug.set(companyMeta.slug, insertedCompany.id);
+        return insertedCompany.id;
+      };
 
       for (const { companyMeta, model } of selected) {
         const rawSlug = toModelSlug(model.id);
+        if (!rawSlug) continue;
         const canon = model.canonical_slug?.trim();
         const existingModel =
           modelByApiId.get(model.id) ??
@@ -867,6 +974,10 @@ export async function syncLiveModels(
           (canon ? (modelByApiId.get(canon) ?? modelBySlug.get(toModelSlug(canon))) : undefined) ??
           null;
         const slug = existingModel?.slug ?? rawSlug;
+        if (processedSlugs.has(slug)) {
+          continue;
+        }
+        processedSlugs.add(slug);
         const displayName = cleanDisplayName(model.name, companyMeta.name);
         const releasedAt = model.created ? new Date(model.created * 1000).toISOString() : null;
         const modalitiesIn = model.architecture?.input_modalities ?? ["text"];
@@ -909,35 +1020,117 @@ export async function syncLiveModels(
         const existingModelId = existingModel?.id ?? null;
 
         if (!existingModelId) {
-          const alreadyStaged = await hasPendingStagingChange(txDb, "model", slug);
-          if (!alreadyStaged) {
-            await txDb.insert(stagingChanges).values({
-              entity: "model",
-              entityId: null,
-              payload: {
-                slug,
-                companySlug: companyMeta.slug,
-                name: displayName,
-                apiId: model.id,
-                modalitiesIn,
-                modalitiesOut,
-                contextTokens,
-                maxOutputTokens,
-                openWeights: Boolean(model.is_open_weight),
-                releasedAt,
+          const companyId = await resolveCompanyId(companyMeta);
+          const [insertedModel] = await txDb
+            .insert(models)
+            .values({
+              slug,
+              companyId,
+              name: displayName,
+              family: inferModelFamily(displayName),
+              apiId: model.id,
+              tier: "General",
+              status: "active",
+              modalitiesIn,
+              modalitiesOut,
+              contextTokens,
+              maxOutputTokens,
+              openWeights: Boolean(model.is_open_weight),
+              license: model.is_open_weight ? "Open weights" : null,
+              releasedAt: releasedAt ? new Date(releasedAt) : null,
+              bestFor: null,
+              description: null,
+            })
+            .returning({ id: models.id });
+
+          if (!insertedModel) {
+            throw new Error(`Failed to auto-publish model "${slug}".`);
+          }
+          const newModelId = insertedModel.id;
+
+          const newModelEntry = {
+            id: newModelId,
+            slug,
+            name: displayName,
+            apiId: model.id,
+            status: "active",
+            contextTokens,
+            maxOutputTokens,
+          };
+          modelBySlug.set(slug, newModelEntry);
+          modelByApiId.set(model.id, newModelEntry);
+          existingModels.push(newModelEntry);
+
+          if (inputPerMtok !== null || outputPerMtok !== null) {
+            const nextPair = {
+              inputPerMtok: inputPerMtok !== null ? Number(inputPerMtok) : null,
+              outputPerMtok: outputPerMtok !== null ? Number(outputPerMtok) : null,
+            };
+            if (isSafeAutoPriceChange(null, nextPair)) {
+              await txDb.insert(prices).values({
+                modelId: newModelId,
                 inputPerMtok,
                 outputPerMtok,
                 cachedInputPerMtok,
+                notes: "verified: openrouter-sync",
+                isPreferred: true,
+                effectiveFrom: now,
+                effectiveTo: null,
+                sourceId: orSourceId,
+              });
+            } else if (!(await hasPendingStagingChange(txDb, "price", slug))) {
+              await txDb.insert(stagingChanges).values({
+                entity: "price",
+                entityId: newModelId,
+                payload: {
+                  slug,
+                  name: displayName,
+                  inputPerMtok,
+                  outputPerMtok,
+                  cachedInputPerMtok,
+                  reason: "price_jump_guardrail",
+                  sourceUrl: OPENROUTER_SOURCE_URL,
+                  sourcePublisher: "OpenRouter",
+                  fetchedAt: now.toISOString(),
+                },
+                sourceId: orSourceId,
+                confidence: "0.750",
+                state: "pending",
+              });
+              stagedPrices += 1;
+            }
+          }
+
+          await txDb.insert(changelog).values({
+            modelId: newModelId,
+            kind: "release",
+            summary: `Auto-published new model ${displayName} (OpenRouter)`,
+            happenedAt: now,
+          });
+
+          await txDb.insert(auditLog).values({
+            actorGithubId: "auto-sync",
+            action: "auto_publish_model",
+            targetType: "model",
+            targetId: String(newModelId),
+            details: { slug, apiId: model.id, source: "OpenRouter" },
+          });
+
+          autoPublishedModels += 1;
+
+          if (aaScores) {
+            handledAaSlugs.add(slug);
+            if (
+              await stageAaScoreIfChanged({
+                modelId: newModelId,
+                slug,
+                name: displayName,
                 aaScores,
-                sourceUrl: OPENROUTER_SOURCE_URL,
-                sourcePublisher: "OpenRouter",
-                fetchedAt: now.toISOString(),
-              },
-              sourceId: orSourceId,
-              confidence: "0.850",
-              state: "pending",
-            });
-            stagedModels += 1;
+                aaBySlugMatch,
+              })
+            ) {
+              stagedScores += 1;
+            }
           }
           continue;
         }
@@ -1141,7 +1334,12 @@ export async function syncLiveModels(
   }
 
   let revalidated = false;
-  if (autoUpdatedPrices > 0 || autoFilledSpecs > 0 || recordedDeprecations > 0) {
+  if (
+    autoPublishedModels > 0 ||
+    autoUpdatedPrices > 0 ||
+    autoFilledSpecs > 0 ||
+    recordedDeprecations > 0
+  ) {
     try {
       revalidateTag(MODELS_PUBLIC_TAG, "max");
       revalidated = true;
@@ -1152,6 +1350,7 @@ export async function syncLiveModels(
 
   return {
     stagedModels,
+    autoPublishedModels,
     stagedPrices,
     stagedScores,
     autoUpdatedPrices,
