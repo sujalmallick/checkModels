@@ -10,6 +10,7 @@ import {
   filterChartPoints,
   parseFilterStateFromSearchParams,
   serializeFilterStateToSearchParams,
+  VALID_COMPANIES,
 } from "@/lib/filters";
 import { parseQuery } from "@/lib/query";
 import {
@@ -192,5 +193,127 @@ describe("Explore V2 shared filter state & parseQuery", () => {
     const memScales = createChartScales(memoryRes.plotted, "memory", 800, 460, pad);
     expect(memScales.xTicks.length).toBeGreaterThanOrEqual(2);
     expect(memScales.yTicks.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("supports all 16 tracked companies in VALID_COMPANIES and URL round-trip", () => {
+    const trackedLabs = [
+      "openai",
+      "anthropic",
+      "google",
+      "deepseek",
+      "meta",
+      "mistral",
+      "xai",
+      "cohere",
+      "qwen",
+      "alibaba-qwen",
+      "perplexity",
+      "moonshot",
+      "z-ai",
+      "minimax",
+      "microsoft",
+      "amazon",
+    ];
+    for (const slug of trackedLabs) {
+      expect(VALID_COMPANIES.has(slug)).toBe(true);
+    }
+
+    const params = new URLSearchParams(`companies=${trackedLabs.join(",")}`);
+    const parsed = parseFilterStateFromSearchParams(params);
+    expect(parsed.companies).toEqual(trackedLabs);
+  });
+
+  it("uses current date by default for releasedWithin and respects explicit referenceDate", () => {
+    const basePoint = getExploreFixturePoints()[0]!;
+    const now = new Date();
+    const tenDaysAgo = new Date(now.getTime() - 10 * 86_400_000).toISOString().slice(0, 10);
+    const twoYearsAgo = new Date(now.getTime() - 730 * 86_400_000).toISOString().slice(0, 10);
+
+    const sample: ChartPoint[] = [
+      { ...basePoint, slug: "recent-model", releasedAt: tenDaysAgo },
+      { ...basePoint, slug: "older-model", releasedAt: twoYearsAgo },
+    ];
+
+    const defaultRefResult = filterChartPoints(sample, {
+      ...clearExploreFilters(),
+      releasedWithin: "30d",
+    });
+    expect(defaultRefResult.map((p) => p.slug)).toEqual(["recent-model"]);
+
+    const explicitRefResult = filterChartPoints(
+      [
+        { ...basePoint, slug: "nov-model", releasedAt: "2026-11-01" },
+        { ...basePoint, slug: "jan-model", releasedAt: "2026-01-01" },
+      ],
+      { ...clearExploreFilters(), releasedWithin: "30d" },
+      new Date("2026-11-21T00:00:00Z"),
+    );
+    expect(explicitRefResult.map((p) => p.slug)).toEqual(["nov-model"]);
+  });
+
+  it("unlatches SearchBox-owned tokens when edited or cleared while preserving manual filters", () => {
+    const initial = clearExploreFilters();
+    const withTokens = applySearchQueryToFilterState(initial, "open weights under $4 1m vision");
+    expect(withTokens.openWeights).toBe("open");
+    expect(withTokens.maxPrice).toBe(4);
+    expect(withTokens.minContext).toBe(1_000_000);
+    expect(withTokens.inputTypes).toEqual(["image"]);
+
+    const edited = applySearchQueryToFilterState(withTokens, "under $2");
+    expect(edited.openWeights).toBe("any");
+    expect(edited.maxPrice).toBe(2);
+    expect(edited.minContext).toBeNull();
+    expect(edited.inputTypes).toEqual([]);
+
+    const cleared = applySearchQueryToFilterState(edited, "");
+    expect(cleared).toEqual(clearExploreFilters());
+
+    // Manual ExploreFilterBar filters must survive SearchBox text entry & clear
+    const manual = {
+      ...clearExploreFilters(),
+      openWeights: "open" as const,
+      maxPrice: 5,
+      inputTypes: ["audio"],
+    };
+    const typedText = applySearchQueryToFilterState(manual, "claude");
+    expect(typedText.openWeights).toBe("open");
+    expect(typedText.maxPrice).toBe(5);
+    expect(typedText.inputTypes).toEqual(["audio"]);
+
+    const clearedText = applySearchQueryToFilterState(typedText, "");
+    expect(clearedText.openWeights).toBe("open");
+    expect(clearedText.maxPrice).toBe(5);
+    expect(clearedText.inputTypes).toEqual(["audio"]);
+  });
+
+  it("filters SearchBox maxOutputPrice consistently in Analytics while keeping blended maxPrice dropdown", () => {
+    const basePoint = getExploreFixturePoints()[0]!;
+    const models: ChartPoint[] = [
+      {
+        ...basePoint,
+        slug: "cheap-output",
+        inputPerMtok: 1,
+        outputPerMtok: 3,
+        blendedPerMtok: 1.5,
+      },
+      {
+        ...basePoint,
+        slug: "expensive-output-low-blended",
+        inputPerMtok: 2,
+        outputPerMtok: 8,
+        blendedPerMtok: 3.5,
+      },
+    ];
+
+    const fromSearch = applySearchQueryToFilterState(clearExploreFilters(), "under $4");
+    const searchFiltered = filterChartPoints(models, fromSearch);
+    expect(searchFiltered.map((p) => p.slug)).toEqual(["cheap-output"]);
+
+    const fromDropdown = { ...clearExploreFilters(), maxPrice: 5 };
+    const dropdownFiltered = filterChartPoints(models, fromDropdown);
+    expect(dropdownFiltered.map((p) => p.slug)).toEqual([
+      "cheap-output",
+      "expensive-output-low-blended",
+    ]);
   });
 });

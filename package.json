@@ -27,6 +27,7 @@
     "@vercel/analytics": "^2.0.1",
     "d3-delaunay": "6.0.6",
     "d3-scale": "4.0.3",
+    "d3-selection": "3.0.1",
     "d3-zoom": "3.0.1",
     "drizzle-orm": "^0.45.4",
     "minisearch": "^7.2.0",

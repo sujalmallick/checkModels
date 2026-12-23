@@ -71,13 +71,13 @@ export default async function HomePage() {
           </div>
         </div>
       </noscript>
-      {noJsDirectory}
       <CheckModelsApp
         companies={companies}
         models={clientModels}
         presets={USE_PICKER_PRESETS}
         lastUpdatedLabel={lastUpdatedLabel}
         githubStars={githubStars}
+        srOnlyDirectory={noJsDirectory}
       />
     </>
   );

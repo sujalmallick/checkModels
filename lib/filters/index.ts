@@ -17,7 +17,7 @@ export interface ExploreFilterState {
   search: string;
 }
 
-const VALID_COMPANIES = new Set<CompanySlug>([
+export const VALID_COMPANIES = new Set<CompanySlug>([
   "openai",
   "anthropic",
   "google",
@@ -27,7 +27,13 @@ const VALID_COMPANIES = new Set<CompanySlug>([
   "xai",
   "cohere",
   "qwen",
+  "alibaba-qwen",
   "perplexity",
+  "moonshot",
+  "z-ai",
+  "minimax",
+  "microsoft",
+  "amazon",
 ]);
 
 const VALID_INPUT_TYPES = new Set(["text", "image", "audio", "video"]);
@@ -125,23 +131,60 @@ export function serializeFilterStateToSearchParams(
 
 /**
  * Applies structured tokens from SearchBox (parseQuery) into ExploreFilterState
- * so SearchBox and the Explore Filter Bar share one source of truth.
+ * so SearchBox and the Explore Filter Bar share one source of truth without
+ * permanently latching SearchBox-owned tokens when the query is edited or cleared.
  */
 export function applySearchQueryToFilterState(
   prev: ExploreFilterState,
   rawQuery: string,
 ): ExploreFilterState {
-  const parsed = parseQuery(rawQuery);
+  const prevParsed = parseQuery(prev.search);
+  const nextParsed = parseQuery(rawQuery);
+
+  let openWeights: OpenWeightsFilter = prev.openWeights;
+  if (nextParsed.openWeights === true) {
+    openWeights = "open";
+  } else if (nextParsed.openWeights === false) {
+    openWeights = "closed";
+  } else if (
+    (prevParsed.openWeights === true && prev.openWeights === "open") ||
+    (prevParsed.openWeights === false && prev.openWeights === "closed")
+  ) {
+    openWeights = "any";
+  }
+
+  let maxPrice: number | null = prev.maxPrice;
+  if (nextParsed.maxOutputPrice !== null) {
+    maxPrice = nextParsed.maxOutputPrice;
+  } else if (prevParsed.maxOutputPrice !== null && prev.maxPrice === prevParsed.maxOutputPrice) {
+    maxPrice = null;
+  }
+
+  let minContext: number | null = prev.minContext;
+  if (nextParsed.minContextTokens !== null) {
+    minContext = nextParsed.minContextTokens;
+  } else if (
+    prevParsed.minContextTokens !== null &&
+    prev.minContext === prevParsed.minContextTokens
+  ) {
+    minContext = null;
+  }
+
+  let inputTypes = prev.inputTypes;
+  if (prevParsed.modality && prevParsed.modality !== nextParsed.modality) {
+    inputTypes = inputTypes.filter((m) => m !== prevParsed.modality);
+  }
+  if (nextParsed.modality && !inputTypes.includes(nextParsed.modality)) {
+    inputTypes = [...inputTypes, nextParsed.modality];
+  }
+
   return {
     ...prev,
     search: rawQuery,
-    openWeights: parsed.openWeights === true ? "open" : prev.openWeights,
-    maxPrice: parsed.maxOutputPrice !== null ? parsed.maxOutputPrice : prev.maxPrice,
-    minContext: parsed.minContextTokens !== null ? parsed.minContextTokens : prev.minContext,
-    inputTypes:
-      parsed.modality && !prev.inputTypes.includes(parsed.modality)
-        ? [...prev.inputTypes, parsed.modality]
-        : prev.inputTypes,
+    openWeights,
+    maxPrice,
+    minContext,
+    inputTypes,
   };
 }
 
@@ -173,7 +216,7 @@ const DAYS_BY_WINDOW: Record<Exclude<ReleasedWithinFilter, "all">, number> = {
 export function filterChartPoints(
   points: ChartPoint[],
   state: ExploreFilterState,
-  referenceDate: Date = new Date("2026-11-21T00:00:00Z"),
+  referenceDate: Date = new Date(),
 ): ChartPoint[] {
   const parsedSearch = parseQuery(state.search);
   const terms = parsedSearch.textTerms
@@ -182,8 +225,11 @@ export function filterChartPoints(
     .filter((t) => t.length > 0);
 
   const effectiveOpenWeights: OpenWeightsFilter =
-    parsedSearch.openWeights === true ? "open" : state.openWeights;
-  const effectiveMaxPrice = state.maxPrice !== null ? state.maxPrice : parsedSearch.maxOutputPrice;
+    parsedSearch.openWeights === true
+      ? "open"
+      : parsedSearch.openWeights === false
+        ? "closed"
+        : state.openWeights;
   const effectiveMinContext =
     state.minContext !== null ? state.minContext : parsedSearch.minContextTokens;
   const effectiveInputs =
@@ -211,8 +257,13 @@ export function filterChartPoints(
       return false;
     }
 
-    if (effectiveMaxPrice !== null) {
-      if (p.blendedPerMtok === null || p.blendedPerMtok > effectiveMaxPrice) return false;
+    // SearchBox "under $X" filters by output price (matching List/Orbit SearchBox label),
+    // while ExploreFilterBar's Max $/1M dropdown filters by blended price.
+    if (parsedSearch.maxOutputPrice !== null) {
+      if (p.outputPerMtok === null || p.outputPerMtok > parsedSearch.maxOutputPrice) return false;
+    }
+    if (state.maxPrice !== null && state.maxPrice !== parsedSearch.maxOutputPrice) {
+      if (p.blendedPerMtok === null || p.blendedPerMtok > state.maxPrice) return false;
     }
 
     if (state.minScore !== null) {

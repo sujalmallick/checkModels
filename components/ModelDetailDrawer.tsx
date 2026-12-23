@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
@@ -23,15 +23,76 @@ export function ModelDetailDrawer({
   onToggleCompare,
 }: ModelDetailDrawerProps) {
   const [copied, setCopied] = useState(false);
+  const dialogRef = useRef<HTMLElement>(null);
+  const closeBtnRef = useRef<HTMLButtonElement>(null);
+  const onCloseRef = useRef(onClose);
 
   useEffect(() => {
-    if (!model) return;
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
+  const isOpen = Boolean(model);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const previousActive = document.activeElement as HTMLElement | null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    if (closeBtnRef.current) {
+      closeBtnRef.current.focus();
+    } else {
+      dialogRef.current?.focus();
+    }
+
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        onCloseRef.current();
+        return;
+      }
+      if (e.key === "Tab" && dialogRef.current) {
+        const focusables = Array.from(
+          dialogRef.current.querySelectorAll<HTMLElement>(
+            'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          ),
+        ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+
+        if (focusables.length === 0) {
+          e.preventDefault();
+          dialogRef.current.focus();
+          return;
+        }
+        const first = focusables[0]!;
+        const last = focusables[focusables.length - 1]!;
+        if (e.shiftKey) {
+          if (document.activeElement === first || !dialogRef.current.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else if (
+          document.activeElement === last ||
+          !dialogRef.current.contains(document.activeElement)
+        ) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [model, onClose]);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+      if (
+        previousActive &&
+        typeof previousActive.focus === "function" &&
+        document.contains(previousActive)
+      ) {
+        previousActive.focus();
+      }
+    };
+  }, [isOpen]);
 
   if (!model) return null;
 
@@ -57,8 +118,10 @@ export function ModelDetailDrawer({
       aria-label={`${model.name} details`}
     >
       <aside
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl border-t border-[var(--line)] bg-[var(--surface)] p-6 shadow-2xl sm:max-h-none sm:max-w-[460px] sm:rounded-none sm:border-t-0 sm:border-l sm:p-8"
+        className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl border-t border-[var(--line)] bg-[var(--surface)] p-6 shadow-2xl focus:outline-none sm:max-h-none sm:max-w-[460px] sm:rounded-none sm:border-t-0 sm:border-l sm:p-8"
       >
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-2.5 text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
@@ -68,10 +131,11 @@ export function ModelDetailDrawer({
             </span>
           </div>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label="Close detail drawer"
-            className="flex h-8 w-8 items-center justify-center rounded-full border border-[var(--line)] text-sm hover:border-[var(--ink)]"
+            className="flex h-11 w-11 min-h-[44px] min-w-[44px] items-center justify-center rounded-full border border-[var(--line)] text-sm hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
           >
             ✕
           </button>

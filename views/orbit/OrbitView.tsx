@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
+import { contrastRatio, getCompanyPalette } from "@/lib/brand";
 import type { ModelItem } from "@/lib/data/types";
 import { computeGridSlotLayout, computeOrbitLayout } from "@/lib/orbit-layout";
 import { formatPrice, formatTokens } from "@/lib/pricing";
@@ -90,6 +91,18 @@ function getReducedMotionSnapshot() {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+function getAccessibleCardColors(model: ModelItem): {
+  bg: string;
+  ink: string;
+  spine: string;
+} {
+  if (contrastRatio(model.cardBg, model.cardInk) >= 4.5) {
+    return { bg: model.cardBg, ink: model.cardInk, spine: model.cardSpine };
+  }
+  const palette = getCompanyPalette(model.companySlug);
+  return { bg: palette.cardBg, ink: palette.cardInk, spine: palette.cardSpine };
+}
+
 function getReducedMotionServerSnapshot() {
   return false;
 }
@@ -165,6 +178,9 @@ export function OrbitView({
   }, [models.length, reducedMotion]);
 
   const physicsRef = useRef<Map<string, CardPhysics>>(new Map());
+  const suppressClickRef = useRef(false);
+  const suppressClickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const throwCountRef = useRef(0);
   const phaseRef = useRef(0);
   const phaseVRef = useRef(0);
   const pointerRef = useRef({ mx: 0.5, my: 0.5, px: -9999, py: -9999 });
@@ -486,6 +502,10 @@ export function OrbitView({
             stepSpring("s", ts, 170, 21);
             stepSpring("o", to, 90, 19);
           }
+          if (!activeMotion && elapsed >= 0.15 + i * 0.05 && Math.abs(1 - st.p.o) < 0.02) {
+            st.p.o = 1;
+            st.v.o = 0;
+          }
         }
 
         const el = cardRefs.current[i];
@@ -549,11 +569,21 @@ export function OrbitView({
       document.removeEventListener("visibilitychange", onVisibilityChange);
       if (idleId !== null && "cancelIdleCallback" in window) window.cancelIdleCallback(idleId);
       if (timerId !== null) clearTimeout(timerId);
+      if (suppressClickTimerRef.current) clearTimeout(suppressClickTimerRef.current);
       if (raf) cancelAnimationFrame(raf);
     };
   }, [reducedMotion]);
 
+  const suppressNextClick = () => {
+    suppressClickRef.current = true;
+    if (suppressClickTimerRef.current) clearTimeout(suppressClickTimerRef.current);
+    suppressClickTimerRef.current = setTimeout(() => {
+      suppressClickRef.current = false;
+    }, 0);
+  };
+
   const miniModel = models[miniIndex % Math.max(models.length, 1)];
+  const miniColors = miniModel ? getAccessibleCardColors(miniModel) : null;
 
   const isStackedProto =
     isPortraitNarrow &&
@@ -614,6 +644,7 @@ export function OrbitView({
           const sw = coverflowSwipeRef.current;
           coverflowSwipeRef.current = null;
           if (sw.moved) {
+            suppressNextClick();
             const flick = Math.abs(sw.vx) > 6 ? (sw.vx < 0 ? 1 : -1) : 0;
             coverflowTargetRef.current = Math.round(coverflowPosRef.current) + flick;
             return;
@@ -622,6 +653,7 @@ export function OrbitView({
         const d = dragRef.current;
         if (!d) return;
         dragRef.current = null;
+        suppressNextClick();
         if (!d.moved) {
           if (isCoverflowProto) {
             const n = Math.max(modelsRef.current.length, 1);
@@ -643,7 +675,9 @@ export function OrbitView({
           st.v.x = d.vx * 60;
           st.v.y = d.vy * 60;
         }
-        showToast(THROW_TOASTS[Math.floor(Math.random() * THROW_TOASTS.length)] ?? "Nice throw.");
+        const toastIdx = throwCountRef.current % THROW_TOASTS.length;
+        throwCountRef.current += 1;
+        showToast(THROW_TOASTS[toastIdx] ?? "Nice throw.");
       }}
       onWheel={(e) => {
         if (layoutMode === "orbit") {
@@ -679,7 +713,7 @@ export function OrbitView({
           One Map for
           <br />
           Every{" "}
-          {miniModel && (
+          {miniModel && miniColors && (
             <button
               type="button"
               onClick={shuffleRing}
@@ -688,8 +722,8 @@ export function OrbitView({
               className="pointer-events-auto relative mx-1 inline-flex items-center justify-center align-middle text-[var(--ink)] transition-transform hover:scale-110 sm:h-[0.78em] sm:w-[0.64em] sm:-rotate-9 sm:rounded-[5px] sm:border sm:border-[var(--line)] sm:bg-[var(--mini-bg)] sm:text-[var(--mini-ink)] sm:shadow-sm"
               style={
                 {
-                  "--mini-bg": miniModel.cardBg,
-                  "--mini-ink": miniModel.cardInk,
+                  "--mini-bg": miniColors.bg,
+                  "--mini-ink": miniColors.ink,
                 } as React.CSSProperties
               }
             >
@@ -721,11 +755,34 @@ export function OrbitView({
             Compare
           </Link>
         </div>
+        {models.length === 0 && (
+          <p
+            role="status"
+            data-testid="orbit-empty-state"
+            className="mx-auto mt-3 max-w-xs rounded-full border border-[var(--line)] bg-[var(--surface)]/95 px-3.5 py-1.5 text-xs text-[var(--mute)] backdrop-blur-sm"
+          >
+            No models match your search. Clear or adjust the search filter.
+          </p>
+        )}
       </div>
       )}
 
+      {!showHero && models.length === 0 && (
+        <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center px-4">
+          <p
+            role="status"
+            data-testid="orbit-empty-state"
+            className="rounded-full border border-[var(--line)] bg-[var(--surface)]/95 px-4 py-2 text-xs text-[var(--mute)] backdrop-blur-sm"
+          >
+            No models match your search. Clear or adjust the search filter.
+          </p>
+        </div>
+      )}
+
       {/* 3D Model Slabs */}
-      {models.map((model, i) => (
+      {models.map((model, i) => {
+        const cardColors = getAccessibleCardColors(model);
+        return (
         <button
           key={model.slug}
           ref={(el) => {
@@ -735,6 +792,7 @@ export function OrbitView({
           onPointerEnter={() => setHoveredSlug(model.slug)}
           onPointerLeave={() => setHoveredSlug((cur) => (cur === model.slug ? null : cur))}
           onPointerDown={(e) => {
+            suppressClickRef.current = false;
             if (!isCoverflowProto) {
               e.stopPropagation();
             }
@@ -753,14 +811,28 @@ export function OrbitView({
               moved: false,
             };
           }}
+          onClick={() => {
+            if (suppressClickRef.current) {
+              suppressClickRef.current = false;
+              return;
+            }
+            onSelectModel(model.slug);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              suppressNextClick();
+              onSelectModel(model.slug);
+            }
+          }}
           data-testid="orbit-card"
           data-model-slug={model.slug}
           className="group absolute top-0 left-0 flex flex-col justify-between overflow-hidden rounded-[6px] border border-black/15 p-2 text-left transition-shadow focus-visible:outline-2 focus-visible:outline-[var(--ink)] sm:p-3.5"
           style={{
-            backgroundColor: model.cardBg,
-            color: model.cardInk,
+            backgroundColor: cardColors.bg,
+            color: cardColors.ink,
             transformStyle: "preserve-3d",
-            boxShadow: `0 18px 34px rgba(58,44,28,0.22), inset 4px 0 0 ${model.cardSpine}`,
+            boxShadow: `0 18px 34px rgba(58,44,28,0.22), inset 4px 0 0 ${cardColors.spine}`,
           }}
         >
           <div className="flex items-start justify-between gap-1.5 sm:gap-2">
@@ -792,7 +864,8 @@ export function OrbitView({
             </span>
           </div>
         </button>
-      ))}
+        );
+      })}
 
       {/* Corner hints & Orbit/Grid switch */}
       <p className="pointer-events-none absolute bottom-5 left-6 hidden text-xs text-[var(--mute)] md:block">

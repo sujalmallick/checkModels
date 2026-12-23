@@ -58,6 +58,7 @@ interface CheckModelsAppProps {
   presets: UsePickerPreset[];
   lastUpdatedLabel: string;
   githubStars?: number | null;
+  srOnlyDirectory?: React.ReactNode;
 }
 
 export function CheckModelsApp({
@@ -66,7 +67,10 @@ export function CheckModelsApp({
   presets,
   lastUpdatedLabel,
   githubStars = null,
+  srOnlyDirectory,
 }: CheckModelsAppProps) {
+  const appRootRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
   const didInitFromUrlRef = useRef(false);
   const [mobilePrototype, setMobilePrototype] = useState<"a" | "b" | undefined>(undefined);
   const [view, setView] = useState<ViewMode>("orbit");
@@ -136,6 +140,24 @@ export function CheckModelsApp({
     const timer = window.setTimeout(() => setGithubToast(null), 2800);
     return () => window.clearTimeout(timer);
   }, [githubToast]);
+
+  // Keep --header-h synced with actual header height so sticky CompanyTabs never hides behind header
+  useEffect(() => {
+    const headerEl = headerRef.current;
+    const rootEl = appRootRef.current;
+    if (!headerEl || !rootEl) return;
+
+    const syncHeight = () => {
+      const h = Math.ceil(headerEl.getBoundingClientRect().height);
+      if (h > 0) rootEl.style.setProperty("--header-h", `${h}px`);
+    };
+    syncHeight();
+
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(syncHeight);
+    observer.observe(headerEl);
+    return () => observer.disconnect();
+  }, []);
 
   // Sync URL state
   useEffect(() => {
@@ -258,9 +280,12 @@ export function CheckModelsApp({
   }, [filteredModels]);
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div ref={appRootRef} className="flex min-h-screen flex-col">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--paper)]/90 backdrop-blur-md">
+      <header
+        ref={headerRef}
+        className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--paper)]/90 backdrop-blur-md"
+      >
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
           {/* Left: checkModels Logo */}
           <div className="flex min-w-0 items-center gap-3 sm:gap-4">
@@ -316,6 +341,7 @@ export function CheckModelsApp({
 
       {/* Active View Plugin */}
       <main className="flex-1">
+        {srOnlyDirectory}
         {view === "orbit" && (
           <OrbitStage
             models={orbitModels}
@@ -338,7 +364,7 @@ export function CheckModelsApp({
             presets={presets}
             lastUpdatedLabel={lastUpdatedLabel}
             onSelectCompany={setActiveCompany}
-            onSelectPreset={(q) => setSearchQuery(q)}
+            onSelectPreset={handleSearchChange}
             onToggleNerd={() => setNerdStats((prev) => !prev)}
             onSelectModel={(slug) => setSelectedSlug(slug)}
             onToggleCompare={toggleCompare}
@@ -359,6 +385,20 @@ export function CheckModelsApp({
       </main>
 
       <Footer onSelectView={setView} />
+
+      {/* Visible Compare Floating Dock */}
+      {compareSlugs.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setCompareOpen(true)}
+          data-testid="compare-dock-button"
+          className={`fixed right-4 z-40 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--ink)] px-4 py-2 text-xs font-medium text-[var(--paper)] shadow-lg transition-transform hover:scale-[1.02] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:right-6 ${
+            view === "orbit" ? "bottom-20 md:bottom-20" : "bottom-5 sm:bottom-6"
+          }`}
+        >
+          <span>Compare ({compareSlugs.length}/3)</span>
+        </button>
+      )}
 
       {/* Detail Drawer */}
       {selectedModel && (

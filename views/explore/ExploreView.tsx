@@ -1,12 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  computeBlendedPricePerMtok,
-  getExploreFixturePoints,
-  type ChartPoint,
-} from "@/lib/data/explore-fixture";
+import type { ChartPoint } from "@/lib/data/explore-fixture";
 import type { CompanyItem, ModelItem } from "@/lib/data/types";
+import { computeBlendedPrice } from "@/lib/pricing";
 import {
   clearExploreFilters,
   filterChartPoints,
@@ -14,12 +11,7 @@ import {
   serializeFilterStateToSearchParams,
   type ExploreFilterState,
 } from "@/lib/filters";
-import {
-  getPlottablePoints,
-  LENS_CONFIGS,
-  selectRendererMode,
-  type ExploreLens,
-} from "./chart-math";
+import { getPlottablePoints, LENS_CONFIGS, type ExploreLens } from "./chart-math";
 import { ExploreChartSvg } from "./ExploreChartSvg";
 import { ExploreFilterBar } from "./ExploreFilterBar";
 import { ExploreShelf } from "./ExploreShelf";
@@ -49,9 +41,10 @@ export function ExploreView({
 }: ExploreViewProps) {
   const allPoints = useMemo(() => {
     if (initialPoints) return initialPoints;
-    if (!models || models.length === 0) return getExploreFixturePoints();
+    if (!models || models.length === 0) return [];
 
     return models.map((m): ChartPoint => {
+      const blended = computeBlendedPrice(m.inputPerMtok, m.outputPerMtok);
       return {
         slug: m.slug,
         externalSlug: m.slug,
@@ -60,7 +53,7 @@ export function ExploreView({
         companyName: m.companyName,
         inputPerMtok: m.inputPerMtok,
         outputPerMtok: m.outputPerMtok,
-        blendedPerMtok: computeBlendedPricePerMtok(m.inputPerMtok, m.outputPerMtok),
+        blendedPerMtok: blended !== null ? Number(blended.toFixed(4)) : null,
         intelligenceIndex: m.intelligenceIndex ?? null,
         intelligenceIndexName: m.intelligenceIndexName ?? "Not measured",
         intelligenceIndexVersion: m.intelligenceIndexVersion ?? "—",
@@ -166,8 +159,6 @@ export function ExploreView({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [pinnedSlugs.length]);
-
-  const rendererMode = selectRendererMode(plotted.length);
 
   return (
     <section className="mx-auto max-w-6xl space-y-5 px-3 py-6 sm:px-6 sm:py-8">
@@ -300,31 +291,16 @@ export function ExploreView({
           </p>
         </div>
       ) : (
-        <>
-          {rendererMode === "canvas" ? (
-            <ExploreChartSvg
-              points={plotted}
-              lens={lens}
-              pinnedSlugs={pinnedSlugs}
-              searchHighlightSlugs={searchHighlightSlugs}
-              showFrontier={showFrontier}
-              fadeNonFrontier={fadeNonFrontier}
-              onTogglePin={togglePin}
-              onUnpinAll={() => setPinnedSlugs([])}
-            />
-          ) : (
-            <ExploreChartSvg
-              points={plotted}
-              lens={lens}
-              pinnedSlugs={pinnedSlugs}
-              searchHighlightSlugs={searchHighlightSlugs}
-              showFrontier={showFrontier}
-              fadeNonFrontier={fadeNonFrontier}
-              onTogglePin={togglePin}
-              onUnpinAll={() => setPinnedSlugs([])}
-            />
-          )}
-        </>
+        <ExploreChartSvg
+          points={plotted}
+          lens={lens}
+          pinnedSlugs={pinnedSlugs}
+          searchHighlightSlugs={searchHighlightSlugs}
+          showFrontier={showFrontier}
+          fadeNonFrontier={fadeNonFrontier}
+          onTogglePin={togglePin}
+          onUnpinAll={() => setPinnedSlugs([])}
+        />
       )}
 
       {/* Pinned compare shelf */}
