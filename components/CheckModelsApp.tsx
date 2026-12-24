@@ -70,6 +70,7 @@ export function CheckModelsApp({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const didInitFromUrlRef = useRef(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileSearchFocusSignal, setMobileSearchFocusSignal] = useState(0);
   const [mobilePrototype, setMobilePrototype] = useState<"a" | "b" | undefined>(undefined);
   const [view, setView] = useState<ViewMode>("orbit");
   const [activeCompany, setActiveCompany] = useState<CompanySlug | "all">(
@@ -197,6 +198,7 @@ export function CheckModelsApp({
       if (e.key === "Escape") {
         e.preventDefault();
         setMobileMenuOpen(false);
+        setMobileSearchFocusSignal(0);
         menuButtonRef.current?.focus();
       }
     };
@@ -204,6 +206,7 @@ export function CheckModelsApp({
     const onPointerDown = (e: PointerEvent) => {
       if (headerRef.current && !headerRef.current.contains(e.target as Node)) {
         setMobileMenuOpen(false);
+        setMobileSearchFocusSignal(0);
       }
     };
 
@@ -357,6 +360,14 @@ export function CheckModelsApp({
               parsedQuery={parsedQuery}
               suggestions={filteredModels}
               onSelectModel={(slug) => setSelectedSlug(slug)}
+              onHiddenSlash={
+                mobileMenuOpen
+                  ? undefined
+                  : () => {
+                      setMobileMenuOpen(true);
+                      setMobileSearchFocusSignal((n) => n + 1);
+                    }
+              }
             />
           </div>
 
@@ -390,7 +401,10 @@ export function CheckModelsApp({
             <button
               ref={menuButtonRef}
               type="button"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              onClick={() => {
+                setMobileSearchFocusSignal(0);
+                setMobileMenuOpen((prev) => !prev);
+              }}
               data-testid="mobile-menu-button"
               aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               aria-expanded={mobileMenuOpen}
@@ -440,9 +454,11 @@ export function CheckModelsApp({
                 onChange={handleSearchChange}
                 parsedQuery={parsedQuery}
                 suggestions={filteredModels}
+                focusSignal={mobileSearchFocusSignal}
                 onSelectModel={(slug) => {
                   setSelectedSlug(slug);
                   setMobileMenuOpen(false);
+                  setMobileSearchFocusSignal(0);
                 }}
               />
 
