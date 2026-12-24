@@ -218,8 +218,8 @@ describe("Webhook DB persistence", () => {
     const mockTx = {
       select: () => ({
         from: (table: unknown) => ({
-          where: () => ({
-            limit: async () => {
+          where: () => {
+            const limit = async () => {
               if (table === sources) return [{ id: 5 }];
               if (table === models) {
                 return [
@@ -236,8 +236,9 @@ describe("Webhook DB persistence", () => {
               if (table === companies) return [{ slug: "anthropic" }];
               if (table === prices) return [{ inputPerMtok: "3", outputPerMtok: "15" }];
               return [];
-            },
-          }),
+            };
+            return { limit, orderBy: () => ({ limit }) };
+          },
         }),
       }),
       update: () => ({

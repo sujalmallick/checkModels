@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
@@ -33,10 +33,37 @@ export class SchemaDriftError extends Error {
   }
 }
 
+export class SyncAlreadyRunningError extends Error {
+  constructor(message = "Another live sync is already running.") {
+    super(message);
+    this.name = "SyncAlreadyRunningError";
+  }
+}
+
+const LIVE_SYNC_ADVISORY_LOCK_KEY = 724_910_384;
+
 /**
  * Pure guardrail deciding whether an OpenRouter price update for an existing model
  * is safe to auto-publish (append-only) or must be staged for manual review.
  */
+export function parseNullablePriceNumber(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+export function areNullablePricesEqual(
+  a: string | number | null | undefined,
+  b: string | number | null | undefined,
+): boolean {
+  const numA = parseNullablePriceNumber(a);
+  const numB = parseNullablePriceNumber(b);
+  if (numA === null && numB === null) return true;
+  if (numA === null || numB === null) return false;
+  return numA === numB;
+}
+
 export function isSafeAutoPriceChange(
   current: { inputPerMtok: number | null; outputPerMtok: number | null } | null,
   next: { inputPerMtok: number | null; outputPerMtok: number | null },
@@ -49,6 +76,12 @@ export function isSafeAutoPriceChange(
     if (val !== null && (!Number.isFinite(val) || val < 0)) {
       return false;
     }
+  }
+
+  // Never silently wipe an existing non-null price field to null
+  if (current) {
+    if (current.inputPerMtok !== null && nextIn === null) return false;
+    if (current.outputPerMtok !== null && nextOut === null) return false;
   }
 
   if (nextIn === 0 && nextOut === 0) {
@@ -794,6 +827,18 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
   try {
     await db.transaction(async (tx) => {
       const txDb = tx as unknown as DbClient;
+      if (typeof (tx as unknown as { execute?: unknown }).execute === "function") {
+        const lockRes = await (
+          tx as unknown as {
+            execute: (q: unknown) => Promise<{ rows?: Array<{ locked?: boolean }> }>;
+          }
+        ).execute(sql`SELECT pg_try_advisory_xact_lock(${LIVE_SYNC_ADVISORY_LOCK_KEY}) AS locked`);
+        const rows = Array.isArray(lockRes) ? lockRes : (lockRes?.rows ?? []);
+        const locked = rows[0]?.locked;
+        if (locked === false) {
+          throw new SyncAlreadyRunningError();
+        }
+      }
       const orSourceId = await findSourceId(txDb, OPENROUTER_SOURCE_URL);
       if (!orSourceId) {
         throw new Error("No source row found in sources table; seed initial sources first.");
@@ -890,9 +935,11 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             modelId: prices.modelId,
             inputPerMtok: prices.inputPerMtok,
             outputPerMtok: prices.outputPerMtok,
+            cachedInputPerMtok: prices.cachedInputPerMtok,
           })
           .from(prices)
-          .where(isNull(prices.effectiveTo)),
+          .where(isNull(prices.effectiveTo))
+          .orderBy(desc(prices.effectiveFrom), desc(prices.id)),
         txDb
           .select({
             entity: stagingChanges.entity,
@@ -913,13 +960,18 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
 
       const activePriceByModelId = new Map<
         number,
-        { inputPerMtok: string | null; outputPerMtok: string | null }
+        {
+          inputPerMtok: string | null;
+          outputPerMtok: string | null;
+          cachedInputPerMtok: string | null;
+        }
       >();
       for (const row of existingActivePrices) {
         if (!activePriceByModelId.has(row.modelId)) {
           activePriceByModelId.set(row.modelId, {
             inputPerMtok: row.inputPerMtok,
             outputPerMtok: row.outputPerMtok,
+            cachedInputPerMtok: row.cachedInputPerMtok,
           });
         }
       }
@@ -1002,13 +1054,23 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             blurb: companyMeta.blurb,
             sortOrder: companyMeta.sortOrder,
           })
+          .onConflictDoNothing({ target: companies.slug })
           .returning({ id: companies.id });
 
-        if (!insertedCompany) {
+        let resolvedId = insertedCompany?.id;
+        if (!resolvedId) {
+          const [existingCompany] = await txDb
+            .select({ id: companies.id })
+            .from(companies)
+            .where(eq(companies.slug, companyMeta.slug))
+            .limit(1);
+          resolvedId = existingCompany?.id;
+        }
+        if (!resolvedId) {
           throw new Error(`Failed to create company row for "${companyMeta.slug}".`);
         }
-        companyIdBySlug.set(companyMeta.slug, insertedCompany.id);
-        return insertedCompany.id;
+        companyIdBySlug.set(companyMeta.slug, resolvedId);
+        return resolvedId;
       };
 
       for (const { companyMeta, model } of selected) {
@@ -1215,26 +1277,27 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
           }
         }
 
-        if (inputPerMtok !== null || outputPerMtok !== null) {
+        if (inputPerMtok !== null || outputPerMtok !== null || cachedInputPerMtok !== null) {
           const activePrice = activePriceByModelId.get(existingModelId);
 
           const changed =
             !activePrice ||
-            Number(activePrice.inputPerMtok ?? -1) !== Number(inputPerMtok ?? -1) ||
-            Number(activePrice.outputPerMtok ?? -1) !== Number(outputPerMtok ?? -1);
+            !areNullablePricesEqual(activePrice.inputPerMtok, inputPerMtok) ||
+            !areNullablePricesEqual(activePrice.outputPerMtok, outputPerMtok) ||
+            !areNullablePricesEqual(activePrice.cachedInputPerMtok, cachedInputPerMtok);
 
           if (changed) {
             const currentPair = activePrice
               ? {
-                  inputPerMtok:
-                    activePrice.inputPerMtok !== null ? Number(activePrice.inputPerMtok) : null,
-                  outputPerMtok:
-                    activePrice.outputPerMtok !== null ? Number(activePrice.outputPerMtok) : null,
+                  inputPerMtok: parseNullablePriceNumber(activePrice.inputPerMtok),
+                  outputPerMtok: parseNullablePriceNumber(activePrice.outputPerMtok),
                 }
               : null;
+            const nextInNum = parseNullablePriceNumber(inputPerMtok);
+            const nextOutNum = parseNullablePriceNumber(outputPerMtok);
             const nextPair = {
-              inputPerMtok: inputPerMtok !== null ? Number(inputPerMtok) : null,
-              outputPerMtok: outputPerMtok !== null ? Number(outputPerMtok) : null,
+              inputPerMtok: nextInNum,
+              outputPerMtok: nextOutNum,
             };
 
             if (isSafeAutoPriceChange(currentPair, nextPair)) {

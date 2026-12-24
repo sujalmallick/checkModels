@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
   doublePrecision,
@@ -53,16 +54,22 @@ export const models = pgTable(
   (table) => [
     index("models_company_id_idx").on(table.companyId),
     uniqueIndex("models_slug_idx").on(table.slug),
+    index("models_released_at_idx").on(table.releasedAt),
+    index("models_api_id_idx").on(table.apiId),
   ],
 );
 
-export const sources = pgTable("sources", {
-  id: serial("id").primaryKey(),
-  url: text("url").notNull(),
-  publisher: text("publisher").notNull(),
-  title: text("title").notNull(),
-  fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
-});
+export const sources = pgTable(
+  "sources",
+  {
+    id: serial("id").primaryKey(),
+    url: text("url").notNull(),
+    publisher: text("publisher").notNull(),
+    title: text("title").notNull(),
+    fetchedAt: timestamp("fetched_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [uniqueIndex("sources_url_publisher_unique_idx").on(table.url, table.publisher)],
+);
 
 export const prices = pgTable(
   "prices",
@@ -84,7 +91,13 @@ export const prices = pgTable(
       .notNull()
       .references(() => sources.id, { onDelete: "restrict" }),
   },
-  (table) => [index("prices_model_id_effective_to_idx").on(table.modelId, table.effectiveTo)],
+  (table) => [
+    index("prices_model_id_effective_to_idx").on(table.modelId, table.effectiveTo),
+    index("prices_effective_from_idx").on(table.effectiveFrom),
+    uniqueIndex("prices_active_model_unique_idx")
+      .on(table.modelId)
+      .where(sql`${table.effectiveTo} IS NULL`),
+  ],
 );
 
 export const benchmarks = pgTable("benchmarks", {
@@ -118,7 +131,14 @@ export const scores = pgTable(
       .notNull()
       .references(() => sources.id, { onDelete: "restrict" }),
   },
-  (table) => [index("scores_model_id_idx").on(table.modelId)],
+  (table) => [
+    index("scores_model_id_idx").on(table.modelId),
+    index("scores_benchmark_id_idx").on(table.benchmarkId),
+    index("scores_preferred_measured_idx").on(table.isPreferred, table.measuredAt, table.id),
+    uniqueIndex("scores_preferred_model_benchmark_unique_idx")
+      .on(table.modelId, table.benchmarkId)
+      .where(sql`${table.isPreferred} = true`),
+  ],
 );
 
 export const useCases = pgTable("use_cases", {
@@ -143,47 +163,69 @@ export const modelUseCases = pgTable(
   (table) => [primaryKey({ columns: [table.modelId, table.useCaseId] })],
 );
 
-export const changelog = pgTable("changelog", {
-  id: serial("id").primaryKey(),
-  modelId: integer("model_id")
-    .notNull()
-    .references(() => models.id, { onDelete: "cascade" }),
-  kind: changelogKindEnum("kind").notNull(),
-  summary: text("summary").notNull(),
-  happenedAt: timestamp("happened_at", { withTimezone: true }).notNull(),
-});
+export const changelog = pgTable(
+  "changelog",
+  {
+    id: serial("id").primaryKey(),
+    modelId: integer("model_id")
+      .notNull()
+      .references(() => models.id, { onDelete: "cascade" }),
+    kind: changelogKindEnum("kind").notNull(),
+    summary: text("summary").notNull(),
+    happenedAt: timestamp("happened_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index("changelog_happened_at_idx").on(table.happenedAt),
+    index("changelog_model_kind_idx").on(table.modelId, table.kind),
+  ],
+);
 
-export const stagingChanges = pgTable("staging_changes", {
-  id: serial("id").primaryKey(),
-  entity: text("entity").notNull(),
-  entityId: integer("entity_id"),
-  payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
-  sourceId: integer("source_id")
-    .notNull()
-    .references(() => sources.id, { onDelete: "restrict" }),
-  confidence: numeric("confidence", { precision: 4, scale: 3 }),
-  state: stagingStateEnum("state").notNull().default("pending"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const stagingChanges = pgTable(
+  "staging_changes",
+  {
+    id: serial("id").primaryKey(),
+    entity: text("entity").notNull(),
+    entityId: integer("entity_id"),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    sourceId: integer("source_id")
+      .notNull()
+      .references(() => sources.id, { onDelete: "restrict" }),
+    confidence: numeric("confidence", { precision: 4, scale: 3 }),
+    state: stagingStateEnum("state").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("staging_changes_state_id_idx").on(table.state, table.id),
+    index("staging_changes_state_entity_idx").on(table.state, table.entity),
+    index("staging_changes_created_at_idx").on(table.createdAt),
+  ],
+);
 
-export const publishSnapshots = pgTable("publish_snapshots", {
-  id: serial("id").primaryKey(),
-  stagingChangeId: integer("staging_change_id").references(() => stagingChanges.id, {
-    onDelete: "set null",
-  }),
-  modelId: integer("model_id")
-    .notNull()
-    .references(() => models.id, { onDelete: "cascade" }),
-  previousPriceId: integer("previous_price_id"),
-  previousEffectiveTo: timestamp("previous_effective_to", { withTimezone: true }),
-  newPriceId: integer("new_price_id"),
-  changelogId: integer("changelog_id"),
-  snapshotData: jsonb("snapshot_data").$type<Record<string, unknown>>().notNull(),
-  createdBy: text("created_by").notNull(),
-  rolledBackAt: timestamp("rolled_back_at", { withTimezone: true }),
-  rolledBackBy: text("rolled_back_by"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const publishSnapshots = pgTable(
+  "publish_snapshots",
+  {
+    id: serial("id").primaryKey(),
+    stagingChangeId: integer("staging_change_id").references(() => stagingChanges.id, {
+      onDelete: "set null",
+    }),
+    modelId: integer("model_id")
+      .notNull()
+      .references(() => models.id, { onDelete: "cascade" }),
+    previousPriceId: integer("previous_price_id"),
+    previousEffectiveTo: timestamp("previous_effective_to", { withTimezone: true }),
+    newPriceId: integer("new_price_id"),
+    changelogId: integer("changelog_id"),
+    snapshotData: jsonb("snapshot_data").$type<Record<string, unknown>>().notNull(),
+    createdBy: text("created_by").notNull(),
+    rolledBackAt: timestamp("rolled_back_at", { withTimezone: true }),
+    rolledBackBy: text("rolled_back_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("publish_snapshots_model_id_idx").on(table.modelId),
+    index("publish_snapshots_staging_id_idx").on(table.stagingChangeId),
+  ],
+);
 
 export const auditLog = pgTable(
   "audit_log",

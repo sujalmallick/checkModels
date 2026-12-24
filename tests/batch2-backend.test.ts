@@ -85,8 +85,18 @@ vi.mock("drizzle-orm/neon-serverless", async (importOriginal) => {
           }),
           update: (table: unknown) => ({
             set: (values: Record<string, unknown>) => ({
-              where: async () => {
+              where: () => {
                 mocks.txUpdateCalls.push({ table, values });
+                const returning = async () => {
+                  if (table === stagingChanges) {
+                    if (mocks.stagedRow && mocks.stagedRow.state === "pending") {
+                      return [mocks.stagedRow];
+                    }
+                    return [];
+                  }
+                  return [];
+                };
+                return Object.assign(Promise.resolve([]), { returning });
               },
             }),
           }),

@@ -122,9 +122,15 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
       })
       .from(prices)
       .innerJoin(sources, eq(prices.sourceId, sources.id))
-      .where(isNull(prices.effectiveTo));
+      .where(isNull(prices.effectiveTo))
+      .orderBy(desc(prices.effectiveFrom), desc(prices.id));
 
-    const priceByModelId = new Map(activePrices.map((p) => [p.modelId, p]));
+    const priceByModelId = new Map<number, (typeof activePrices)[number]>();
+    for (const p of activePrices) {
+      if (!priceByModelId.has(p.modelId)) {
+        priceByModelId.set(p.modelId, p);
+      }
+    }
 
     const scoreRows = await db
       .select({

@@ -30,6 +30,56 @@ export class StagingReviewError extends Error {
   }
 }
 
+function parseOptionalDate(raw: unknown, fallback: Date): Date {
+  if (raw === null || raw === undefined || String(raw).trim() === "") return fallback;
+  const parsed = new Date(String(raw));
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed;
+}
+
+function validateHttpsUrl(raw: unknown, fieldName: string): string {
+  const value = typeof raw === "string" ? raw.trim() : "";
+  if (!value) {
+    throw new StagingReviewError(`Missing ${fieldName}.`, 400);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new StagingReviewError(`Invalid ${fieldName} URL.`, 400);
+  }
+  if (parsed.protocol !== "https:" || !parsed.hostname) {
+    throw new StagingReviewError(`${fieldName} must use https://.`, 400);
+  }
+  return parsed.toString();
+}
+
+function parsePriceNullable(raw: unknown): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === "string" && raw.trim() === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function samePriceValue(a: unknown, b: unknown): boolean {
+  const na = parsePriceNullable(a);
+  const nb = parsePriceNullable(b);
+  if (na === null && nb === null) return true;
+  if (na === null || nb === null) return false;
+  return na === nb;
+}
+
+export function createStagingReviewPool(): Pool {
+  return new Pool({ connectionString: getWriteUrl() });
+}
+
+export function revalidatePublicModelsCache(): void {
+  try {
+    revalidateTag(MODELS_PUBLIC_TAG, "max");
+  } catch {
+    // No incremental cache in CLI or unit-test environment
+  }
+}
+
 function getWriteUrl(): string {
   const writeUrl = process.env.DATABASE_WRITE_URL?.trim();
   if (!writeUrl || writeUrl.includes("replace-with")) {
@@ -240,10 +290,16 @@ export async function listStagedChanges(
         outputPerMtok: prices.outputPerMtok,
       })
       .from(prices)
-      .where(isNull(prices.effectiveTo)),
+      .where(isNull(prices.effectiveTo))
+      .orderBy(desc(prices.effectiveFrom), desc(prices.id)),
   ]);
 
-  const priceByModelId = new Map(activePrices.map((p) => [p.modelId, p]));
+  const priceByModelId = new Map<number, (typeof activePrices)[number]>();
+  for (const p of activePrices) {
+    if (!priceByModelId.has(p.modelId)) {
+      priceByModelId.set(p.modelId, p);
+    }
+  }
   const liveBySlug = new Map<string, LiveModelSnapshot>();
   const liveById = new Map<number, LiveModelSnapshot>();
   for (const m of liveModels) {
@@ -273,8 +329,8 @@ export async function listStagedChanges(
     const samePrice =
       row.entity === "price" &&
       live !== null &&
-      Number(live.inputPerMtok ?? -1) === Number(payload.inputPerMtok ?? -1) &&
-      Number(live.outputPerMtok ?? -1) === Number(payload.outputPerMtok ?? -1);
+      samePriceValue(live.inputPerMtok, payload.inputPerMtok) &&
+      samePriceValue(live.outputPerMtok, payload.outputPerMtok);
 
     return { ...row, live, isNoChange: samePrice };
   });
@@ -445,8 +501,10 @@ export async function approveStagedChange(params: {
   actorGithubId: string;
   kind?: string;
   tier?: string;
+  pool?: Pool;
+  skipRevalidate?: boolean;
 }) {
-  const { id, actorGithubId, kind, tier } = params;
+  const { id, actorGithubId, kind, tier, skipRevalidate = false } = params;
   if (kind && !(ALLOWED_KINDS as readonly string[]).includes(kind)) {
     throw new StagingReviewError(
       `Invalid kind "${kind}". Allowed: ${ALLOWED_KINDS.join(", ")}`,
@@ -454,31 +512,41 @@ export async function approveStagedChange(params: {
     );
   }
 
-  const pool = new Pool({ connectionString: getWriteUrl() });
+  const ownsPool = !params.pool;
+  const pool = params.pool ?? createStagingReviewPool();
   const db = drizzle(pool, { schema });
   const now = new Date();
 
   try {
     await db.transaction(async (tx) => {
+      // Atomically claim the pending row to prevent duplicate concurrent approvals
       const [row] = await tx
-        .select()
-        .from(stagingChanges)
-        .where(eq(stagingChanges.id, id))
-        .limit(1);
+        .update(stagingChanges)
+        .set({ state: "approved" })
+        .where(and(eq(stagingChanges.id, id), eq(stagingChanges.state, "pending")))
+        .returning();
 
       if (!row) {
-        throw new StagingReviewError(`Staging change #${id} not found.`, 404);
-      }
-      if (row.state !== "pending") {
-        throw new StagingReviewError(`Staging change #${id} is already ${row.state}.`, 409);
+        const [existing] = await tx
+          .select({ state: stagingChanges.state })
+          .from(stagingChanges)
+          .where(eq(stagingChanges.id, id))
+          .limit(1);
+        if (!existing) {
+          throw new StagingReviewError(`Staging change #${id} not found.`, 404);
+        }
+        throw new StagingReviewError(`Staging change #${id} is already ${existing.state}.`, 409);
       }
 
       const payload = (row.payload ?? {}) as Record<string, unknown>;
       const slug = String(payload.slug ?? "");
       const name = String(payload.name ?? slug);
-      const sourceUrl = String(payload.sourceUrl ?? "https://openrouter.ai/api/v1/models");
+      const sourceUrl = validateHttpsUrl(
+        payload.sourceUrl ?? "https://openrouter.ai/api/v1/models",
+        "sourceUrl",
+      );
       const sourcePublisher = String(payload.sourcePublisher ?? "OpenRouter");
-      const fetchedAt = payload.fetchedAt ? new Date(String(payload.fetchedAt)) : now;
+      const fetchedAt = parseOptionalDate(payload.fetchedAt, now);
 
       const existingSource = await tx
         .select({ id: sources.id })
@@ -546,7 +614,7 @@ export async function approveStagedChange(params: {
               maxOutputTokens:
                 typeof payload.maxOutputTokens === "number" ? payload.maxOutputTokens : null,
               openWeights: Boolean(payload.openWeights),
-              releasedAt: payload.releasedAt ? new Date(String(payload.releasedAt)) : null,
+              releasedAt: payload.releasedAt ? parseOptionalDate(payload.releasedAt, now) : null,
               status: "active",
             })
             .returning({ id: models.id });
@@ -586,9 +654,11 @@ export async function approveStagedChange(params: {
           .select({
             inputPerMtok: prices.inputPerMtok,
             outputPerMtok: prices.outputPerMtok,
+            cachedInputPerMtok: prices.cachedInputPerMtok,
           })
           .from(prices)
           .where(and(eq(prices.modelId, targetModelId), isNull(prices.effectiveTo)))
+          .orderBy(desc(prices.effectiveFrom), desc(prices.id))
           .limit(1);
 
         await tx
@@ -596,15 +666,24 @@ export async function approveStagedChange(params: {
           .set({ effectiveTo: now })
           .where(and(eq(prices.modelId, targetModelId), isNull(prices.effectiveTo)));
 
-        const nextIn = payload.inputPerMtok != null ? Number(payload.inputPerMtok) : null;
-        const nextOut = payload.outputPerMtok != null ? Number(payload.outputPerMtok) : null;
+        const hasIn = payload.inputPerMtok !== undefined;
+        const hasOut = payload.outputPerMtok !== undefined;
+        const hasCached = payload.cachedInputPerMtok !== undefined;
+        const nextIn = hasIn
+          ? parsePriceNullable(payload.inputPerMtok)
+          : parsePriceNullable(prevActivePrice?.inputPerMtok);
+        const nextOut = hasOut
+          ? parsePriceNullable(payload.outputPerMtok)
+          : parsePriceNullable(prevActivePrice?.outputPerMtok);
+        const nextCached = hasCached
+          ? parsePriceNullable(payload.cachedInputPerMtok)
+          : parsePriceNullable(prevActivePrice?.cachedInputPerMtok);
 
         await tx.insert(prices).values({
           modelId: targetModelId,
-          inputPerMtok: payload.inputPerMtok != null ? String(payload.inputPerMtok) : null,
-          outputPerMtok: payload.outputPerMtok != null ? String(payload.outputPerMtok) : null,
-          cachedInputPerMtok:
-            payload.cachedInputPerMtok != null ? String(payload.cachedInputPerMtok) : null,
+          inputPerMtok: nextIn !== null ? String(nextIn) : null,
+          outputPerMtok: nextOut !== null ? String(nextOut) : null,
+          cachedInputPerMtok: nextCached !== null ? String(nextCached) : null,
           notes: "verified: admin-approved",
           isPreferred: true,
           effectiveFrom: now,
@@ -646,7 +725,7 @@ export async function approveStagedChange(params: {
           ["aa-output-speed", "Artificial Analysis Output Speed", aa.outputTokensPerSec, "tok/s"],
           ["aa-ttft", "Artificial Analysis Time to First Token", aa.ttftSeconds, "s"],
         ];
-        const measuredAt = aa.measuredAt ? new Date(String(aa.measuredAt)) : now;
+        const measuredAt = parseOptionalDate(aa.measuredAt, now);
         for (const [bSlug, bName, val, unit] of pairs) {
           if (typeof val !== "number" || !Number.isFinite(val)) continue;
           await upsertPreferredScore(tx, {
@@ -731,10 +810,12 @@ export async function approveStagedChange(params: {
           typeof payload.benchmarkPublisher === "string" && payload.benchmarkPublisher.trim() !== ""
             ? payload.benchmarkPublisher.trim()
             : sourcePublisher;
-        const benchmarkUrl =
+        const benchmarkUrl = validateHttpsUrl(
           typeof payload.benchmarkUrl === "string" && payload.benchmarkUrl.trim() !== ""
             ? payload.benchmarkUrl.trim()
-            : sourceUrl;
+            : sourceUrl,
+          "benchmarkUrl",
+        );
 
         await upsertPreferredScore(tx, {
           modelId: targetModelId,
@@ -757,8 +838,6 @@ export async function approveStagedChange(params: {
         );
       }
 
-      await tx.update(stagingChanges).set({ state: "approved" }).where(eq(stagingChanges.id, id));
-
       await tx.insert(auditLog).values({
         actorGithubId,
         action: "approve",
@@ -774,13 +853,13 @@ export async function approveStagedChange(params: {
       });
     });
 
-    try {
-      revalidateTag(MODELS_PUBLIC_TAG, "max");
-    } catch {
-      // No incremental cache in CLI or unit-test environment
+    if (!skipRevalidate) {
+      revalidatePublicModelsCache();
     }
   } finally {
-    await pool.end();
+    if (ownsPool) {
+      await pool.end();
+    }
   }
 }
 
@@ -788,26 +867,32 @@ export async function rejectStagedChange(params: {
   id: number;
   actorGithubId: string;
   reason?: string;
+  pool?: Pool;
 }) {
   const { id, actorGithubId, reason } = params;
-  const pool = new Pool({ connectionString: getWriteUrl() });
+  const ownsPool = !params.pool;
+  const pool = params.pool ?? createStagingReviewPool();
   const db = drizzle(pool, { schema });
 
   try {
     await db.transaction(async (tx) => {
+      // Atomically claim the pending row to prevent concurrent approve/reject races
       const [row] = await tx
-        .select()
-        .from(stagingChanges)
-        .where(eq(stagingChanges.id, id))
-        .limit(1);
+        .update(stagingChanges)
+        .set({ state: "rejected" })
+        .where(and(eq(stagingChanges.id, id), eq(stagingChanges.state, "pending")))
+        .returning();
       if (!row) {
-        throw new StagingReviewError(`Staging change #${id} not found.`, 404);
+        const [existing] = await tx
+          .select({ state: stagingChanges.state })
+          .from(stagingChanges)
+          .where(eq(stagingChanges.id, id))
+          .limit(1);
+        if (!existing) {
+          throw new StagingReviewError(`Staging change #${id} not found.`, 404);
+        }
+        throw new StagingReviewError(`Staging change #${id} is already ${existing.state}.`, 409);
       }
-      if (row.state !== "pending") {
-        throw new StagingReviewError(`Staging change #${id} is already ${row.state}.`, 409);
-      }
-
-      await tx.update(stagingChanges).set({ state: "rejected" }).where(eq(stagingChanges.id, id));
 
       await tx.insert(auditLog).values({
         actorGithubId,
@@ -818,6 +903,8 @@ export async function rejectStagedChange(params: {
       });
     });
   } finally {
-    await pool.end();
+    if (ownsPool) {
+      await pool.end();
+    }
   }
 }

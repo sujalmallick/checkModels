@@ -46,6 +46,7 @@ vi.mock("drizzle-orm/neon-serverless", async (importOriginal) => {
       transaction: async (fn: (tx: unknown) => Promise<unknown>) => {
         const makeLimit = (rows: unknown[]) => ({
           limit: async () => rows,
+          orderBy: () => ({ limit: async () => rows }),
         });
         const tx = {
           select: () => ({
@@ -71,8 +72,21 @@ vi.mock("drizzle-orm/neon-serverless", async (importOriginal) => {
           }),
           update: (table: unknown) => ({
             set: (values: Record<string, unknown>) => ({
-              where: async () => {
+              where: () => {
                 stagingReviewMocks.txUpdateCalls.push({ table, values });
+                const returning = async () => {
+                  if (table === stagingChanges) {
+                    if (
+                      stagingReviewMocks.stagedRow &&
+                      stagingReviewMocks.stagedRow.state === "pending"
+                    ) {
+                      return [stagingReviewMocks.stagedRow];
+                    }
+                    return [];
+                  }
+                  return [];
+                };
+                return Object.assign(Promise.resolve([]), { returning });
               },
             }),
           }),
@@ -613,7 +627,10 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
           if (table === stagingChanges) insertedStaging.push(...rows);
 
           const id = table === models ? nextModelId++ : 50;
-          const ret = { returning: async () => [{ id }] };
+          const ret = {
+            returning: async () => [{ id }],
+            onConflictDoNothing: () => ({ returning: async () => [{ id }] }),
+          };
           return Object.assign(Promise.resolve(ret), ret);
         },
       }),

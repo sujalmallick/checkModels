@@ -464,7 +464,7 @@ export function normalizeSeedDataset(raw: unknown): SeedDataset {
       const scoresList: SeedDataset["models"][number]["scores"] = [];
 
       for (const note of m.benchmarks ?? []) {
-        const aaMatch = note.match(/Artificial Analysis Index:\s*(\d+(?:\.\d+)?)/i);
+        const aaMatch = note.match(/Artificial Analysis Index:?\s*(\d+(?:\.\d+)?)/i);
         if (aaMatch && benchmarkMap.has("aa-intelligence-index")) {
           scoresList.push({
             benchmarkSlug: "aa-intelligence-index",
@@ -485,10 +485,24 @@ export function normalizeSeedDataset(raw: unknown): SeedDataset {
         }
       }
 
-      if (m.benchmarks && m.benchmarks.length > 0) {
+      const publicBenchmarkNotes = (m.benchmarks ?? [])
+        .map((note) =>
+          note
+            .split(/\s*·\s*/)
+            .map((part) => part.trim())
+            .filter(
+              (part) =>
+                part.length > 0 &&
+                !/artificial\s+analysis|\baa\s+(intelligence|coding|agentic)\s+index\b/i.test(part),
+            )
+            .join(" · "),
+        )
+        .filter((note) => note.length > 0);
+
+      if (publicBenchmarkNotes.length > 0) {
         scoresList.push({
           benchmarkSlug: "seed-reported-notes",
-          valueText: m.benchmarks.join(" · "),
+          valueText: publicBenchmarkNotes.join(" · "),
           valueNum: null,
           unit: null,
           harness: null,

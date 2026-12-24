@@ -1,15 +1,72 @@
+import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { logError, trackSecuritySpike } from "@/lib/logging";
 import { getClientIp, getSensitiveApiRateLimiter } from "@/lib/rate-limit";
-import { SchemaDriftError } from "@/lib/sync/live-sync";
+import { SchemaDriftError, SyncAlreadyRunningError } from "@/lib/sync/live-sync";
 import {
   MAX_WEBHOOK_BODY_BYTES,
+  WEBHOOK_MAX_AGE_SECONDS,
   WebhookPayloadSchema,
+  WebhookValidationError,
   processWebhookPayload,
   verifyWebhookSignature,
 } from "@/lib/sync/webhook";
 
 export const dynamic = "force-dynamic";
+
+const REPLAY_TTL_MS = (WEBHOOK_MAX_AGE_SECONDS * 2 + 60) * 1000;
+const MAX_REPLAY_ENTRIES = 2_000;
+const seenDeliveries = new Map<string, number>();
+
+function recordAndCheckReplay(key: string, nowMs: number): boolean {
+  for (const [k, exp] of seenDeliveries) {
+    if (exp <= nowMs) seenDeliveries.delete(k);
+  }
+  const existingExp = seenDeliveries.get(key);
+  if (existingExp && existingExp > nowMs) {
+    return true;
+  }
+  if (seenDeliveries.size >= MAX_REPLAY_ENTRIES) {
+    const oldestKey = seenDeliveries.keys().next().value;
+    if (oldestKey !== undefined) seenDeliveries.delete(oldestKey);
+  }
+  seenDeliveries.set(key, nowMs + REPLAY_TTL_MS);
+  return false;
+}
+
+async function readBodyWithLimit(
+  request: Request,
+  maxBytes: number,
+): Promise<{ ok: true; text: string } | { ok: false; reason: "too_large" | "read_error" }> {
+  const reader = request.body?.getReader();
+  if (!reader) {
+    return { ok: true, text: "" };
+  }
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { ok: false, reason: "too_large" };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, reason: "read_error" };
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, text: new TextDecoder("utf-8").decode(merged) };
+}
 
 function noStoreJson(body: unknown, status: number, extraHeaders?: HeadersInit) {
   return NextResponse.json(body, {
@@ -25,9 +82,10 @@ function noStoreJson(body: unknown, status: number, extraHeaders?: HeadersInit) 
  * Signed inbound webhook endpoint for event-driven model ingestion & sync triggers.
  * Security:
  * - Rate-limited per IP (20 req/min via sensitive limiter)
+ * - Streaming 256 KB body limit (prevents unbounded buffering before size check)
  * - Constant-time HMAC-SHA256 verification over `${timestamp}.${rawBody}`
- * - 300-second anti-replay window on `x-webhook-timestamp`
- * - Strict 256 KB body limit + Zod schema validation + SSRF allowlist
+ * - 300-second anti-replay window + delivery/signature replay deduplication
+ * - Zod schema validation + SSRF allowlist
  */
 export async function POST(request: Request) {
   const ip = getClientIp(request);
@@ -44,27 +102,34 @@ export async function POST(request: Request) {
     return noStoreJson({ error: "Payload too large" }, 413);
   }
 
-  let rawBody: string;
-  try {
-    rawBody = await request.text();
-  } catch {
-    return noStoreJson({ error: "Unable to read request body" }, 400);
+  const bodyResult = await readBodyWithLimit(request, MAX_WEBHOOK_BODY_BYTES);
+  if (!bodyResult.ok) {
+    return bodyResult.reason === "too_large"
+      ? noStoreJson({ error: "Payload too large" }, 413)
+      : noStoreJson({ error: "Unable to read request body" }, 400);
   }
+  const rawBody = bodyResult.text;
 
-  if (Buffer.byteLength(rawBody, "utf8") > MAX_WEBHOOK_BODY_BYTES) {
-    return noStoreJson({ error: "Payload too large" }, 413);
-  }
-
+  const signatureHeader = request.headers.get("x-webhook-signature");
+  const timestampHeader = request.headers.get("x-webhook-timestamp");
   const authCheck = verifyWebhookSignature({
     secret: process.env.WEBHOOK_SECRET,
-    signatureHeader: request.headers.get("x-webhook-signature"),
-    timestampHeader: request.headers.get("x-webhook-timestamp"),
+    signatureHeader,
+    timestampHeader,
     rawBody,
   });
 
   if (!authCheck.ok) {
     trackSecuritySpike("auth_401");
     return noStoreJson({ error: "Unauthorized webhook request" }, 401);
+  }
+
+  const deliveryId = request.headers.get("x-webhook-delivery")?.trim();
+  const replayKey = createHash("sha256")
+    .update(deliveryId ? `id:${deliveryId}` : `sig:${timestampHeader}:${signatureHeader}`)
+    .digest("hex");
+  if (recordAndCheckReplay(replayKey, Date.now())) {
+    return noStoreJson({ error: "Duplicate webhook delivery" }, 409);
   }
 
   let parsedJson: unknown;
@@ -94,8 +159,11 @@ export async function POST(request: Request) {
       });
       return noStoreJson({ error: "Upstream schema drift detected; sync aborted safely" }, 422);
     }
-    if (err instanceof Error && /allowlist|https|private|loopback/i.test(err.message)) {
-      return noStoreJson({ error: "Rejected unverified sourceUrl" }, 400);
+    if (err instanceof SyncAlreadyRunningError) {
+      return noStoreJson({ error: "Another sync is already running" }, 409);
+    }
+    if (err instanceof WebhookValidationError) {
+      return noStoreJson({ error: err.message }, err.statusCode);
     }
     logError("webhook_sync_failed", {
       message: err instanceof Error ? err.message : String(err),

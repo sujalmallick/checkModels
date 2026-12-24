@@ -85,7 +85,8 @@ export class UpstashRateLimiter implements RateLimiter {
   async check(key: string): Promise<RateLimitResult> {
     const bucketKey = `${this.prefix}:${key}:${Math.floor(Date.now() / (this.windowSeconds * 1000))}`;
     try {
-      const res = await fetch(`${this.restUrl}/pipeline`, {
+      const baseUrl = this.restUrl.replace(/\/+$/, "");
+      const res = await fetch(`${baseUrl}/pipeline`, {
         method: "POST",
         headers: {
           Authorization: `Bearer ${this.restToken}`,
@@ -134,10 +135,10 @@ let sharedAdminLimiter: RateLimiter | null = null;
 let sharedAuthLimiter: RateLimiter | null = null;
 
 function createLimiter(limit: number, prefix: string): RateLimiter {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (url && token && !url.includes("replace-with")) {
-    return new UpstashRateLimiter(url, token, limit, 60, prefix);
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (url && token && !url.includes("replace-with") && !token.includes("replace-with")) {
+    return new UpstashRateLimiter(url.replace(/\/+$/, ""), token, limit, 60, prefix);
   }
   if (process.env.NODE_ENV === "production") {
     logError("upstash_rate_limiter_missing_in_production", {
@@ -188,8 +189,10 @@ export function resetMemoryRateLimiterForTests() {
  * client-spoofable leftmost x-forwarded-for values.
  */
 export function getClientIp(request: Request): string {
-  const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
-  if (vercelIp) return vercelIp;
+  if (process.env.VERCEL === "1") {
+    const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+    if (vercelIp) return vercelIp;
+  }
 
   const realIp = request.headers.get("x-real-ip")?.trim();
   if (realIp) return realIp;

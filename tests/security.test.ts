@@ -122,15 +122,25 @@ describe("Security baseline & hostile input tests", () => {
     resetMemoryRateLimiterForTests();
   });
 
-  it("extracts client IP safely without trusting spoofed leftmost x-forwarded-for", () => {
-    const reqWithVercel = new Request("http://localhost:3000/api/v1/models", {
-      headers: {
-        "x-forwarded-for": "1.2.3.4, 5.6.7.8",
-        "x-real-ip": "9.9.9.9",
-        "x-vercel-forwarded-for": "203.0.113.5",
-      },
-    });
-    expect(getClientIp(reqWithVercel)).toBe("203.0.113.5");
+  it("extracts client IP safely without trusting spoofed leftmost x-forwarded-for or off-Vercel headers", () => {
+    const prevVercel = process.env.VERCEL;
+    try {
+      delete process.env.VERCEL;
+      const reqOffVercel = new Request("http://localhost:3000/api/v1/models", {
+        headers: {
+          "x-forwarded-for": "1.2.3.4, 5.6.7.8",
+          "x-real-ip": "9.9.9.9",
+          "x-vercel-forwarded-for": "203.0.113.5",
+        },
+      });
+      expect(getClientIp(reqOffVercel)).toBe("9.9.9.9");
+
+      process.env.VERCEL = "1";
+      expect(getClientIp(reqOffVercel)).toBe("203.0.113.5");
+    } finally {
+      if (prevVercel === undefined) delete process.env.VERCEL;
+      else process.env.VERCEL = prevVercel;
+    }
 
     const reqWithXffOnly = new Request("http://localhost:3000/api/v1/models", {
       headers: { "x-forwarded-for": "1.2.3.4, 198.51.100.2" },

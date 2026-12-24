@@ -91,25 +91,76 @@ export function buildPublicModelsPayload(filters?: {
         sourceUrl: m.priceSourceUrl,
         checkedAt: m.priceCheckedAt,
       },
-      scores: m.scores
-        .filter(
-          (s) =>
-            s.benchmarkSlug !== "aa-intelligence-index" &&
-            !s.benchmarkSlug.startsWith("aa-") &&
-            !s.publisher.toLowerCase().includes("artificial analysis"),
-        )
-        .map((s) => ({
-          benchmarkSlug: s.benchmarkSlug,
-          benchmarkName: s.benchmarkName,
-          kind: s.kind,
-          valueText: s.valueText,
-          valueNum: s.valueNum,
-          unit: s.unit,
-          measuredAt: s.measuredAt,
-          sourceUrl: s.sourceUrl,
-        })),
+      scores: sanitizePublicScores(m.scores),
     })),
   };
+}
+
+function isArtificialAnalysisUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === "artificialanalysis.ai" || host.endsWith(".artificialanalysis.ai");
+  } catch {
+    return false;
+  }
+}
+
+export function stripAaNoteSegments(valueText: string): string | null {
+  const segments = valueText
+    .split(/\s*·\s*/)
+    .map((part) => part.trim())
+    .filter(
+      (part) =>
+        part.length > 0 &&
+        !/artificial\s+analysis|\baa\s+(intelligence|coding|agentic)\s+index\b/i.test(part),
+    );
+  return segments.length > 0 ? segments.join(" · ") : null;
+}
+
+export interface PublicScoreRecord {
+  benchmarkSlug: string;
+  benchmarkName: string;
+  kind: "independent" | "lab";
+  valueText: string;
+  valueNum: number | null;
+  unit: string | null;
+  measuredAt: string;
+  sourceUrl: string;
+}
+
+export function sanitizePublicScores(scores: ModelItem["scores"]): PublicScoreRecord[] {
+  const out: PublicScoreRecord[] = [];
+  for (const s of scores) {
+    if (
+      s.benchmarkSlug === "aa-intelligence-index" ||
+      s.benchmarkSlug.startsWith("aa-") ||
+      s.publisher.toLowerCase().includes("artificial analysis") ||
+      isArtificialAnalysisUrl(s.sourceUrl)
+    ) {
+      continue;
+    }
+
+    let valueText: string | null = s.valueText;
+    if (s.benchmarkSlug === "seed-reported-notes" && valueText) {
+      valueText = stripAaNoteSegments(valueText);
+      if (valueText === null && s.valueNum === null) {
+        continue;
+      }
+    }
+
+    out.push({
+      benchmarkSlug: s.benchmarkSlug,
+      benchmarkName: s.benchmarkName,
+      kind: s.kind,
+      valueText: valueText ?? "",
+      valueNum: s.valueNum,
+      unit: s.unit,
+      measuredAt: s.measuredAt,
+      sourceUrl: s.sourceUrl,
+    });
+  }
+  return out;
 }
 
 export function computeEtag(body: string): string {

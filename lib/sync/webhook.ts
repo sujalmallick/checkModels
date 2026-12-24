@@ -1,5 +1,5 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { MODELS_PUBLIC_TAG, revalidateModelTags } from "@/lib/cache/tags";
@@ -16,15 +16,28 @@ import {
 import { stripControlChars, validateIngestionUrl } from "@/lib/security/sanitize";
 import {
   SYNC_ALLOWED_HOSTS,
+  areNullablePricesEqual,
   isSafeAutoPriceChange,
+  parseNullablePriceNumber,
   syncLiveModels,
   type LiveSyncResult,
 } from "@/lib/sync/live-sync";
 
 export const WEBHOOK_MAX_AGE_SECONDS = 300;
 export const MAX_WEBHOOK_BODY_BYTES = 256 * 1024;
+export const MIN_WEBHOOK_SECRET_LENGTH = 32;
 
-const NonNegativePriceSchema = z.number().finite().positive().max(10_000);
+export class WebhookValidationError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode = 400,
+  ) {
+    super(message);
+    this.name = "WebhookValidationError";
+  }
+}
+
+const NonNegativePriceSchema = z.number().finite().nonnegative().max(10_000);
 
 export const WebhookTriggerPayloadSchema = z
   .object({
@@ -78,6 +91,20 @@ export function signWebhookPayload(secret: string, timestampSec: number, rawBody
   return `sha256=${digest}`;
 }
 
+export function isStrongSecret(secret: string | undefined, minLength = 16): secret is string {
+  if (!secret) return false;
+  const trimmed = secret.trim();
+  if (trimmed.length < minLength) return false;
+  if (/replace[-_ ]?with|changeme|placeholder|example/i.test(trimmed)) return false;
+  return true;
+}
+
+export function constantTimeEqualStrings(a: string, b: string): boolean {
+  const hashA = createHash("sha256").update(a, "utf8").digest();
+  const hashB = createHash("sha256").update(b, "utf8").digest();
+  return timingSafeEqual(hashA, hashB);
+}
+
 export function verifyWebhookSignature(params: {
   secret: string | undefined;
   signatureHeader: string | null;
@@ -88,6 +115,9 @@ export function verifyWebhookSignature(params: {
   const secret = params.secret?.trim();
   if (!secret) {
     return { ok: false, reason: "missing_secret" };
+  }
+  if (/replace[-_ ]?with|changeme|placeholder/i.test(secret)) {
+    return { ok: false, reason: "weak_secret" };
   }
   if (!params.signatureHeader || !params.timestampHeader) {
     return { ok: false, reason: "missing_headers" };
@@ -109,9 +139,7 @@ export function verifyWebhookSignature(params: {
   }
 
   const expected = signWebhookPayload(secret, ts, params.rawBody);
-  const a = Buffer.from(normalizedSig, "utf8");
-  const b = Buffer.from(expected, "utf8");
-  if (a.length !== b.length || !timingSafeEqual(a, b)) {
+  if (!constantTimeEqualStrings(normalizedSig, expected)) {
     return { ok: false, reason: "signature_mismatch" };
   }
 
@@ -137,7 +165,12 @@ export async function processWebhookPayload(
   }
 
   // Validate source URL against SSRF / non-HTTPS allowlist before touching the DB
-  const safeUrl = validateIngestionUrl(payload.sourceUrl, SYNC_ALLOWED_HOSTS);
+  let safeUrl: URL;
+  try {
+    safeUrl = validateIngestionUrl(payload.sourceUrl, SYNC_ALLOWED_HOSTS);
+  } catch (err) {
+    throw new WebhookValidationError(err instanceof Error ? err.message : "Invalid sourceUrl", 400);
+  }
   const safePublisher = stripControlChars(payload.sourcePublisher).slice(0, 120);
   const now = new Date();
   const { slug } = payload.model;
@@ -152,7 +185,7 @@ export async function processWebhookPayload(
       const existingSource = await tx
         .select({ id: sources.id })
         .from(sources)
-        .where(eq(sources.url, safeUrl.toString()))
+        .where(and(eq(sources.url, safeUrl.toString()), eq(sources.publisher, safePublisher)))
         .limit(1);
 
       let sourceId = existingSource[0]?.id ?? null;
@@ -186,6 +219,12 @@ export async function processWebhookPayload(
         .limit(1);
 
       if (!existingModel) {
+        if (!payload.model.companySlug) {
+          throw new WebhookValidationError(
+            `companySlug is required when staging new model "${slug}".`,
+            400,
+          );
+        }
         const pending = await tx
           .select({ id: stagingChanges.id })
           .from(stagingChanges)
@@ -252,30 +291,43 @@ export async function processWebhookPayload(
         shouldRevalidate = true;
       }
 
-      const nextIn = payload.model.inputPerMtok ?? null;
-      const nextOut = payload.model.outputPerMtok ?? null;
-      if (nextIn !== null || nextOut !== null) {
+      const hasIn = payload.model.inputPerMtok !== undefined;
+      const hasOut = payload.model.outputPerMtok !== undefined;
+      const hasCached = payload.model.cachedInputPerMtok !== undefined;
+      if (hasIn || hasOut || hasCached) {
         const [activePrice] = await tx
           .select({
             inputPerMtok: prices.inputPerMtok,
             outputPerMtok: prices.outputPerMtok,
+            cachedInputPerMtok: prices.cachedInputPerMtok,
           })
           .from(prices)
           .where(and(eq(prices.modelId, existingModel.id), isNull(prices.effectiveTo)))
+          .orderBy(desc(prices.effectiveFrom), desc(prices.id))
           .limit(1);
+
+        // Preserve existing fields when omitted from a partial webhook payload
+        const nextIn = hasIn
+          ? (payload.model.inputPerMtok ?? null)
+          : parseNullablePriceNumber(activePrice?.inputPerMtok);
+        const nextOut = hasOut
+          ? (payload.model.outputPerMtok ?? null)
+          : parseNullablePriceNumber(activePrice?.outputPerMtok);
+        const nextCached = hasCached
+          ? (payload.model.cachedInputPerMtok ?? null)
+          : parseNullablePriceNumber(activePrice?.cachedInputPerMtok);
 
         const changed =
           !activePrice ||
-          Number(activePrice.inputPerMtok ?? -1) !== Number(nextIn ?? -1) ||
-          Number(activePrice.outputPerMtok ?? -1) !== Number(nextOut ?? -1);
+          !areNullablePricesEqual(activePrice.inputPerMtok, nextIn) ||
+          !areNullablePricesEqual(activePrice.outputPerMtok, nextOut) ||
+          !areNullablePricesEqual(activePrice.cachedInputPerMtok, nextCached);
 
         if (changed) {
           const currentPair = activePrice
             ? {
-                inputPerMtok:
-                  activePrice.inputPerMtok !== null ? Number(activePrice.inputPerMtok) : null,
-                outputPerMtok:
-                  activePrice.outputPerMtok !== null ? Number(activePrice.outputPerMtok) : null,
+                inputPerMtok: parseNullablePriceNumber(activePrice.inputPerMtok),
+                outputPerMtok: parseNullablePriceNumber(activePrice.outputPerMtok),
               }
             : null;
           const nextPair = { inputPerMtok: nextIn, outputPerMtok: nextOut };
@@ -290,10 +342,7 @@ export async function processWebhookPayload(
               modelId: existingModel.id,
               inputPerMtok: nextIn !== null ? String(nextIn) : null,
               outputPerMtok: nextOut !== null ? String(nextOut) : null,
-              cachedInputPerMtok:
-                payload.model.cachedInputPerMtok != null
-                  ? String(payload.model.cachedInputPerMtok)
-                  : null,
+              cachedInputPerMtok: nextCached !== null ? String(nextCached) : null,
               notes: "verified: webhook-sync",
               isPreferred: true,
               effectiveFrom: now,
@@ -301,10 +350,18 @@ export async function processWebhookPayload(
               sourceId,
             });
 
+            const deltaText =
+              currentPair?.inputPerMtok != null &&
+              currentPair.outputPerMtok != null &&
+              nextPair.inputPerMtok !== null &&
+              nextPair.outputPerMtok !== null
+                ? `: $${currentPair.inputPerMtok} / $${currentPair.outputPerMtok} → $${nextPair.inputPerMtok} / $${nextPair.outputPerMtok}`
+                : "";
+
             await tx.insert(changelog).values({
               modelId: existingModel.id,
               kind: "price",
-              summary: `Webhook updated pricing for ${existingModel.name} (${safePublisher})`,
+              summary: `Webhook updated pricing for ${existingModel.name}${deltaText} (${safePublisher})`,
               happenedAt: now,
             });
 
