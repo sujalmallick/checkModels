@@ -123,13 +123,25 @@ test.describe("checkModels E2E Smoke Suite", () => {
     await expect(page).toHaveURL(/company=all/);
     await expect(page.getByRole("heading", { name: "All Labs" })).toBeVisible();
 
-    const sortSelect = page.getByLabel("Sort models");
-    await expect(sortSelect).toBeVisible();
-    await sortSelect.selectOption("cheapest");
-    await expect(sortSelect).toHaveValue("cheapest");
+    const sortButton = page.getByRole("button", { name: "Sort models" });
+    await expect(sortButton).toBeVisible();
+    await sortButton.click();
+    const sortListbox = page.getByRole("listbox", { name: "Sort order" });
+    await expect(sortListbox).toBeVisible();
+    const cheapestOption = sortListbox.getByRole("option", { name: "Cheapest" });
+    await expect(cheapestOption).toBeVisible();
+    await cheapestOption.click();
+    await expect(sortButton).toContainText("Cheapest");
 
     await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
+
+    const chatsToggle = page.getByRole("button", { name: "10K chats", exact: true });
+    await expect(chatsToggle).toBeVisible();
+    await chatsToggle.click();
+    await expect(chatsToggle).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByText("Est. 10K chats")).toBeVisible();
+    await page.getByRole("button", { name: "$/1M", exact: true }).click();
 
     const lastUpdated = page.getByTestId("list-last-updated");
     await expect(lastUpdated).toBeVisible();
@@ -166,7 +178,7 @@ test.describe("checkModels E2E Smoke Suite", () => {
     expect(response?.status()).toBe(200);
 
     await expect(page.getByRole("heading", { name: "All Labs" })).toBeVisible();
-    await expect(page.getByLabel("Sort models")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sort models" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
 
@@ -268,5 +280,62 @@ test.describe("checkModels E2E Smoke Suite", () => {
 
     const badRes = await request.get("/api/v1/models?sort=fastest");
     expect(badRes.status()).toBe(400);
+  });
+
+  test("/glossary supports search, category filtering, compact view, hash scroll margin, and mobile layout", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const errors = trackRuntimeErrors(page);
+
+    const res = await page.goto("/glossary");
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("heading", { name: /AI Buzzwords/i })).toBeVisible();
+    await expect(page.getByText("34 terms", { exact: true })).toBeVisible();
+
+    const scrollMarginTop = await page.locator("#tokens").evaluate((el) => {
+      return Number.parseFloat(getComputedStyle(el).scrollMarginTop || "0");
+    });
+    expect(scrollMarginTop).toBeGreaterThanOrEqual(80);
+
+    const search = page.getByLabel("Filter glossary terms");
+    await search.fill("caching");
+    await expect(page.locator("#prompt-caching")).toBeVisible();
+    await page.getByRole("button", { name: "Reset", exact: true }).click();
+    await expect(page.getByText("34 terms", { exact: true })).toBeVisible();
+
+    await page
+      .getByRole("navigation", { name: "Glossary categories" })
+      .getByRole("button", { name: "APIs", exact: true })
+      .click();
+    await expect(page.locator("#rag")).toBeVisible();
+    await expect(page.locator("#tokens")).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Compact", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Compact", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("/compare shows aligned cached input, baseline delta, and Copy Markdown button", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const errors = trackRuntimeErrors(page);
+
+    const res = await page.goto("/compare?models=claude-opus-5-5,claude-sonnet-5-5");
+    expect(res?.status()).toBe(200);
+    await expect(page.getByRole("button", { name: "Copy Markdown" })).toBeVisible();
+    await expect(page.getByText("Baseline", { exact: true })).toBeVisible();
+    await expect(page.getByText("Cached input (1M)")).toBeVisible();
+    await expect(page.getByText("Best for", { exact: true })).toBeVisible();
+
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
   });
 });

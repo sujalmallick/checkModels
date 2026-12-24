@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
+import { findWinnerIndexes } from "@/lib/compare-matrix";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import { formatAccessLabel, resolveBestFor } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
 
 interface CompareModalProps {
@@ -18,6 +20,36 @@ export function CompareModal({ open, models, onClose, onRemove }: CompareModalPr
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
+  const linkTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (linkTimerRef.current !== null) window.clearTimeout(linkTimerRef.current);
+    };
+  }, []);
+
+  const blendedPrices = useMemo(
+    () => models.map((m) => computeBlendedPrice(m.inputPerMtok, m.outputPerMtok)),
+    [models],
+  );
+  const winners = useMemo(
+    () => ({
+      cached: findWinnerIndexes(
+        models.map((m) => m.cachedInputPerMtok),
+        "min",
+      ),
+      blended: findWinnerIndexes(blendedPrices, "min"),
+      context: findWinnerIndexes(
+        models.map((m) => m.contextTokens),
+        "max",
+      ),
+      maxOutput: findWinnerIndexes(
+        models.map((m) => m.maxOutputTokens),
+        "max",
+      ),
+    }),
+    [blendedPrices, models],
+  );
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -94,11 +126,19 @@ export function CompareModal({ open, models, onClose, onRemove }: CompareModalPr
       ? `/compare?models=${models.map((m) => encodeURIComponent(m.slug)).join(",")}`
       : "/compare";
 
-  const handleCopyLink = () => {
-    void navigator.clipboard?.writeText(window.location.href);
-    setCopiedLink(true);
-    setTimeout(() => setCopiedLink(false), 1500);
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      if (linkTimerRef.current !== null) window.clearTimeout(linkTimerRef.current);
+      linkTimerRef.current = window.setTimeout(() => setCopiedLink(false), 1500);
+    } catch {
+      setCopiedLink(false);
+    }
   };
+
+  const winClass = (list: number[], idx: number) =>
+    list.includes(idx) ? "font-semibold text-emerald-300" : "";
 
   return (
     <div
@@ -192,31 +232,51 @@ export function CompareModal({ open, models, onClose, onRemove }: CompareModalPr
                 <tr>
                   <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">Input / Output (1M)</td>
                   {models.map((m) => (
-                    <td key={m.slug} className="py-2.5 pr-4 font-mono">
+                    <td key={m.slug} className="py-2.5 pr-4 font-mono tabular-nums">
                       {formatPrice(m.inputPerMtok)} / {formatPrice(m.outputPerMtok)}
                     </td>
                   ))}
                 </tr>
                 <tr>
+                  <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">Cached input (1M)</td>
+                  {models.map((m, idx) => (
+                    <td
+                      key={m.slug}
+                      className={`py-2.5 pr-4 font-mono tabular-nums ${winClass(winners.cached, idx)}`}
+                    >
+                      {formatPrice(m.cachedInputPerMtok)}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
                   <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">Blended (3:1)</td>
-                  {models.map((m) => (
-                    <td key={m.slug} className="py-2.5 pr-4 font-mono">
-                      {formatPrice(computeBlendedPrice(m.inputPerMtok, m.outputPerMtok))}
+                  {models.map((m, idx) => (
+                    <td
+                      key={m.slug}
+                      className={`py-2.5 pr-4 font-mono tabular-nums ${winClass(winners.blended, idx)}`}
+                    >
+                      {formatPrice(blendedPrices[idx] ?? null)}
                     </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">Context</td>
-                  {models.map((m) => (
-                    <td key={m.slug} className="py-2.5 pr-4 font-mono">
+                  {models.map((m, idx) => (
+                    <td
+                      key={m.slug}
+                      className={`py-2.5 pr-4 font-mono tabular-nums ${winClass(winners.context, idx)}`}
+                    >
                       {formatTokens(m.contextTokens)}
                     </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">Max output</td>
-                  {models.map((m) => (
-                    <td key={m.slug} className="py-2.5 pr-4 font-mono">
+                  {models.map((m, idx) => (
+                    <td
+                      key={m.slug}
+                      className={`py-2.5 pr-4 font-mono tabular-nums ${winClass(winners.maxOutput, idx)}`}
+                    >
                       {formatTokens(m.maxOutputTokens)}
                     </td>
                   ))}
@@ -225,7 +285,7 @@ export function CompareModal({ open, models, onClose, onRemove }: CompareModalPr
                   <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">Access</td>
                   {models.map((m) => (
                     <td key={m.slug} className="py-2.5 pr-4">
-                      {m.openWeights ? `Open weights (${m.license ?? "Unknown"})` : "API only"}
+                      {formatAccessLabel(m.openWeights, m.license)}
                     </td>
                   ))}
                 </tr>
@@ -240,8 +300,8 @@ export function CompareModal({ open, models, onClose, onRemove }: CompareModalPr
                 <tr>
                   <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">Best for</td>
                   {models.map((m) => (
-                    <td key={m.slug} className="py-2.5 pr-4 text-xs text-[var(--mute)]">
-                      {m.bestFor}
+                    <td key={m.slug} className="py-2.5 pr-4 text-xs text-[var(--ink)]/90">
+                      {resolveBestFor(m)}
                     </td>
                   ))}
                 </tr>

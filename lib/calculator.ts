@@ -76,14 +76,16 @@ export interface ApiSnippets {
   ollama?: string;
 }
 
-function isValidPrice(value: number | null): boolean {
-  if (value === null) return true;
-  return Number.isFinite(value) && value >= 0;
+export const MAX_REQUESTS_PER_DAY = 100_000_000;
+export const MAX_TOKENS_PER_REQ = 10_000_000;
+
+function isValidPrice(value: number | null): value is number {
+  return value !== null && Number.isFinite(value) && value >= 0;
 }
 
-function sanitizeNonNegative(value: number): number {
+function sanitizeNonNegative(value: number, max: number): number {
   if (!Number.isFinite(value) || value < 0) return 0;
-  return value;
+  return Math.min(value, max);
 }
 
 function sanitizeCacheHitRatio(value: number): number {
@@ -95,11 +97,7 @@ export function estimateWorkloadCost(
   model: ModelPricingFields,
   params: WorkloadParams,
 ): WorkloadCostEstimate {
-  if (
-    (model.inputPerMtok === null && model.outputPerMtok === null) ||
-    !isValidPrice(model.inputPerMtok) ||
-    !isValidPrice(model.outputPerMtok)
-  ) {
+  if (!isValidPrice(model.inputPerMtok) || !isValidPrice(model.outputPerMtok)) {
     return {
       hasPricing: false,
       perRequestUsd: null,
@@ -109,18 +107,15 @@ export function estimateWorkloadCost(
     };
   }
 
-  const inputPerMtok = model.inputPerMtok ?? 0;
-  const outputPerMtok = model.outputPerMtok ?? 0;
-  const cachedInputPerMtok =
-    model.cachedInputPerMtok !== null &&
-    Number.isFinite(model.cachedInputPerMtok) &&
-    model.cachedInputPerMtok >= 0
-      ? model.cachedInputPerMtok
-      : inputPerMtok;
+  const inputPerMtok = model.inputPerMtok;
+  const outputPerMtok = model.outputPerMtok;
+  const cachedInputPerMtok = isValidPrice(model.cachedInputPerMtok)
+    ? model.cachedInputPerMtok
+    : inputPerMtok;
 
-  const inputTokens = sanitizeNonNegative(params.inputTokensPerReq);
-  const outputTokens = sanitizeNonNegative(params.outputTokensPerReq);
-  const requestsPerDay = sanitizeNonNegative(params.requestsPerDay);
+  const inputTokens = sanitizeNonNegative(params.inputTokensPerReq, MAX_TOKENS_PER_REQ);
+  const outputTokens = sanitizeNonNegative(params.outputTokensPerReq, MAX_TOKENS_PER_REQ);
+  const requestsPerDay = sanitizeNonNegative(params.requestsPerDay, MAX_REQUESTS_PER_DAY);
   const cacheHitRatio = sanitizeCacheHitRatio(params.cacheHitRatio);
 
   const uncachedInputTokens = inputTokens * (1 - cacheHitRatio);
@@ -135,6 +130,16 @@ export function estimateWorkloadCost(
   const dailyUsd = perRequestUsd * requestsPerDay;
   const monthlyUsd = dailyUsd * 30;
   const annualUsd = dailyUsd * 365;
+
+  if (!Number.isFinite(perRequestUsd) || !Number.isFinite(annualUsd)) {
+    return {
+      hasPricing: false,
+      perRequestUsd: null,
+      dailyUsd: null,
+      monthlyUsd: null,
+      annualUsd: null,
+    };
+  }
 
   return {
     hasPricing: true,
@@ -308,13 +313,19 @@ export function findCheaperAlternatives(
 
     if (b.monthlyUsd !== a.monthlyUsd) return b.monthlyUsd - a.monthlyUsd;
 
-    const dateCmp = b.model.releasedAt.localeCompare(a.model.releasedAt);
+    const dateCmp = (b.model.releasedAt ?? "").localeCompare(a.model.releasedAt ?? "");
     if (dateCmp !== 0) return dateCmp;
 
     return a.model.slug.localeCompare(b.model.slug);
   });
 
   return candidates.slice(0, safeLimit);
+}
+
+export function formatSavingsPct(pct: number): string {
+  if (!Number.isFinite(pct) || pct <= 0) return "0%";
+  if (pct < 1) return "-<1%";
+  return `-${Math.round(pct)}%`;
 }
 
 export function formatUsd(value: number | null): string {

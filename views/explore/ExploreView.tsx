@@ -149,10 +149,12 @@ export function ExploreView({
     });
   }, []);
 
-  // Global Esc unpins when shelf has items
+  // Global Esc unpins when shelf has items (unless another widget handled Escape first)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && pinnedSlugs.length > 0) {
+      if (e.key === "Escape" && !e.defaultPrevented && pinnedSlugs.length > 0) {
+        const tag = document.activeElement?.tagName;
+        if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
         setPinnedSlugs([]);
       }
     };
@@ -161,7 +163,7 @@ export function ExploreView({
   }, [pinnedSlugs.length]);
 
   return (
-    <section className="mx-auto max-w-6xl space-y-5 px-3 py-6 sm:px-6 sm:py-8">
+    <section className="mx-auto max-w-6xl space-y-5 px-3 py-6 pb-24 sm:px-6 sm:py-8 sm:pb-24">
       {/* Header & Controls */}
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
@@ -285,10 +287,23 @@ export function ExploreView({
       ) : viewAsTable ? (
         <ExploreTable points={filteredPoints} pinnedSlugs={pinnedSlugs} onTogglePin={togglePin} />
       ) : lens === "value" && plotted.length < 5 ? (
-        <div className="flex h-[240px] flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center">
+        <div className="flex h-[240px] flex-col items-center justify-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center">
           <p className="text-sm text-[var(--mute)]">
-            Intelligence scores are pending a data-source agreement.
+            {allPoints.filter((p) => p.intelligenceIndex !== null && p.blendedPerMtok !== null)
+              .length >= 5
+              ? `Only ${plotted.length} scored model${plotted.length === 1 ? "" : "s"} match the current filters.`
+              : "Intelligence scores are pending a data-source agreement."}
           </p>
+          {allPoints.filter((p) => p.intelligenceIndex !== null && p.blendedPerMtok !== null)
+            .length >= 5 && (
+            <button
+              type="button"
+              onClick={() => updateFilters(clearExploreFilters())}
+              className="text-xs text-[var(--ink)] underline underline-offset-4"
+            >
+              Clear all filters
+            </button>
+          )}
         </div>
       ) : (
         <ExploreChartSvg

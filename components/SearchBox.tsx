@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { ModelItem } from "@/lib/data/types";
 import type { ParsedQuery } from "@/lib/query";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -26,8 +26,17 @@ export function SearchBox({
   onHiddenSlash,
 }: SearchBoxProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const listboxId = useId();
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
+
+  useEffect(
+    () => () => {
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     if (focusSignal > 0) {
@@ -63,6 +72,11 @@ export function SearchBox({
   }, [onHiddenSlash]);
 
   const visibleSuggestions = value.trim().length > 0 ? suggestions.slice(0, 6) : [];
+  const isListboxOpen = open && value.trim().length > 0;
+  const activeOptionId =
+    isListboxOpen && visibleSuggestions[activeIndex]
+      ? `${listboxId}-opt-${activeIndex}`
+      : undefined;
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Escape") {
@@ -96,7 +110,7 @@ export function SearchBox({
             inputRef.current?.focus();
           }
         }}
-        className="touch-target-44 flex cursor-text items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)]/90 px-3.5 py-2 shadow-xs backdrop-blur-md transition-colors focus-within:border-[var(--ink)]"
+        className="flex min-h-[44px] cursor-text items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)]/90 px-3.5 py-2 shadow-xs backdrop-blur-md transition-colors focus-within:border-[var(--ink)]"
       >
         <svg
           width="15"
@@ -114,14 +128,25 @@ export function SearchBox({
         <input
           ref={inputRef}
           type="search"
+          role="combobox"
+          aria-expanded={isListboxOpen}
+          aria-controls={isListboxOpen ? listboxId : undefined}
+          aria-autocomplete="list"
+          aria-activedescendant={activeOptionId}
           value={value}
           onChange={(e) => {
             onChange(e.target.value);
             setActiveIndex(0);
             setOpen(true);
           }}
-          onFocus={() => setOpen(true)}
-          onBlur={() => setTimeout(() => setOpen(false), 150)}
+          onFocus={() => {
+            if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+            setOpen(true);
+          }}
+          onBlur={() => {
+            if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+            blurTimerRef.current = setTimeout(() => setOpen(false), 150);
+          }}
           onKeyDown={handleKeyDown}
           placeholder="Try open weights under $4"
           aria-label="Search AI models"
@@ -150,8 +175,9 @@ export function SearchBox({
         </p>
       )}
 
-      {open && value.trim().length > 0 && (
+      {isListboxOpen && (
         <div
+          id={listboxId}
           role="listbox"
           aria-label="Search suggestions"
           className="absolute right-0 left-0 z-40 mt-2 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)] shadow-lg"
@@ -162,6 +188,7 @@ export function SearchBox({
             visibleSuggestions.map((model, idx) => (
               <button
                 key={model.slug}
+                id={`${listboxId}-opt-${idx}`}
                 type="button"
                 role="option"
                 aria-selected={idx === activeIndex}

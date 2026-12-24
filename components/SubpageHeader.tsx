@@ -12,7 +12,11 @@ export function SubpageHeader() {
   const navItems = getSubpageNavItems(pathname);
 
   const handleBack = () => {
-    if (typeof window !== "undefined" && window.history.length > 1) {
+    if (
+      typeof window !== "undefined" &&
+      window.history.length > 1 &&
+      document.referrer.startsWith(window.location.origin)
+    ) {
       router.back();
     } else {
       router.push("/");
@@ -31,7 +35,7 @@ export function SubpageHeader() {
 
         <nav
           aria-label="Primary navigation"
-          className="order-last flex w-full flex-nowrap items-center justify-center gap-1 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--surface)]/80 p-1 text-[11px] max-sm:overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:w-auto sm:justify-start sm:text-xs"
+          className="order-last flex w-full flex-nowrap items-center justify-start gap-1 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--surface)]/80 p-1 text-[11px] max-sm:overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:w-auto sm:text-xs"
         >
           <button
             type="button"

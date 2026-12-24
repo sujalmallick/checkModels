@@ -258,11 +258,11 @@ export function filterChartPoints(
     }
 
     // SearchBox "under $X" filters by output price (matching List/Orbit SearchBox label),
-    // while ExploreFilterBar's Max $/1M dropdown filters by blended price.
+    // while ExploreFilterBar's Max $/1M dropdown filters by blended price independently.
     if (parsedSearch.maxOutputPrice !== null) {
       if (p.outputPerMtok === null || p.outputPerMtok > parsedSearch.maxOutputPrice) return false;
     }
-    if (state.maxPrice !== null && state.maxPrice !== parsedSearch.maxOutputPrice) {
+    if (state.maxPrice !== null) {
       if (p.blendedPerMtok === null || p.blendedPerMtok > state.maxPrice) return false;
     }
 

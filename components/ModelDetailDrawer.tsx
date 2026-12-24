@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import { formatAccessLabel } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { BenchmarkList } from "@/components/BenchmarkList";
 import { ApiCodeSnippets } from "@/components/ApiCodeSnippets";
@@ -216,9 +217,7 @@ export function ModelDetailDrawer({
           </div>
           <div>
             <dt className="text-xs text-[var(--mute)]">Weights & license</dt>
-            <dd className="mt-0.5">
-              {model.openWeights ? `Open weights (${model.license ?? "Unknown"})` : "API only"}
-            </dd>
+            <dd className="mt-0.5">{formatAccessLabel(model.openWeights, model.license)}</dd>
           </div>
         </dl>
 

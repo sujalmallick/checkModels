@@ -11,6 +11,8 @@ import {
 } from "@/lib/list-export";
 import { CompanyTabs } from "@/components/CompanyTabs";
 import { ModelRow } from "@/components/ModelRow";
+import type { PriceDisplayMode } from "@/components/PriceCell";
+import { SortDropdown } from "@/components/SortDropdown";
 import { UsePicker } from "@/components/UsePicker";
 import { NerdToggle } from "@/components/NerdToggle";
 import { TermHint } from "@/components/TermHint";
@@ -32,6 +34,7 @@ interface ListViewProps {
   onToggleCompare: (slug: string) => void;
   onBackToOrbit?: () => void;
   onOpenAnalytics?: () => void;
+  onClearSearch?: () => void;
 }
 
 function triggerFileDownload(content: string, filename: string, mimeType: string) {
@@ -63,8 +66,10 @@ export function ListView({
   onToggleCompare,
   onBackToOrbit,
   onOpenAnalytics,
+  onClearSearch,
 }: ListViewProps) {
   const [sortMode, setSortMode] = useState<ListSortMode>("default");
+  const [priceMode, setPriceMode] = useState<PriceDisplayMode>("per-mtok");
   const isSearching = searchQuery.trim().length > 0;
   const isAllLabs = activeCompany === "all";
   const company = isAllLabs
@@ -128,7 +133,7 @@ export function ListView({
               <button
                 type="button"
                 onClick={onOpenAnalytics}
-                className="touch-target-44 inline-flex min-h-[34px] items-center gap-1.5 rounded-lg bg-[var(--ink)] px-3 py-1.5 text-xs font-medium text-[var(--paper)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                className="touch-target-44 inline-flex min-h-[34px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
               >
                 <svg
                   aria-hidden="true"
@@ -227,37 +232,44 @@ export function ListView({
 
       {/* Sort & Export toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] py-3">
-        <div className="flex items-center gap-2">
-          <label
-            htmlFor="list-sort-select"
-            className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]"
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+              Sort
+            </span>
+            <SortDropdown value={sortMode} onChange={setSortMode} />
+          </div>
+
+          <div
+            role="group"
+            aria-label="Price display unit"
+            className="flex items-center gap-2 text-xs"
           >
-            Sort
-          </label>
-          <div className="relative inline-flex items-center">
-            <select
-              id="list-sort-select"
-              aria-label="Sort models"
-              value={sortMode}
-              onChange={(e) => setSortMode(e.target.value as ListSortMode)}
-              className="h-9 min-h-[36px] touch-target-44 cursor-pointer appearance-none rounded-full border border-[var(--line)] bg-[var(--surface)] pl-4 pr-9 text-center text-xs font-medium leading-none text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+            <button
+              type="button"
+              aria-pressed={priceMode === "per-mtok"}
+              onClick={() => setPriceMode("per-mtok")}
+              className={`transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                priceMode === "per-mtok"
+                  ? "font-medium text-[var(--ink)]"
+                  : "text-[var(--mute)] hover:text-[var(--ink)]"
+              }`}
             >
-              <option value="default">Default</option>
-              <option value="cheapest">Cheapest</option>
-              <option value="fastest">Fastest</option>
-              <option value="context">Largest context</option>
-              <option value="newest">Newest</option>
-            </select>
-            <svg
-              aria-hidden="true"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.75"
-              className="pointer-events-none absolute right-3 h-3.5 w-3.5 text-[var(--mute)]"
+              $/1M
+            </button>
+            <span aria-hidden="true" className="h-3 w-px bg-[var(--line)]" />
+            <button
+              type="button"
+              aria-pressed={priceMode === "per-10k-chats"}
+              onClick={() => setPriceMode("per-10k-chats")}
+              className={`transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                priceMode === "per-10k-chats"
+                  ? "font-medium text-[var(--ink)]"
+                  : "text-[var(--mute)] hover:text-[var(--ink)]"
+              }`}
             >
-              <path d="M4 6l4 4 4-4" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
+              10K chats
+            </button>
           </div>
         </div>
 
@@ -290,16 +302,31 @@ export function ListView({
           <TermHint termId="context-window" />
         </span>
         <span className="whitespace-nowrap">
-          Input / Output (1M)
-          <TermHint termId="input-vs-output-price" />
+          {priceMode === "per-10k-chats" ? (
+            "Est. 10K chats"
+          ) : (
+            <>
+              Input / Output (1M)
+              <TermHint termId="input-vs-output-price" />
+            </>
+          )}
         </span>
         <span className="text-right">Compare</span>
       </div>
 
       {visibleModels.length === 0 ? (
-        <p className="py-12 text-center text-sm text-[var(--mute)]">
-          No models match your current filter.
-        </p>
+        <div className="space-y-3 py-12 text-center">
+          <p className="text-sm text-[var(--mute)]">No models match your current filter.</p>
+          {isSearching && onClearSearch && (
+            <button
+              type="button"
+              onClick={onClearSearch}
+              className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] px-4 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+            >
+              Clear search
+            </button>
+          )}
+        </div>
       ) : (
         <div>
           {visibleModels.map((model) => (
@@ -308,6 +335,7 @@ export function ListView({
               model={model}
               showCompany={isSearching || isAllLabs}
               nerdStats={nerdStats}
+              priceMode={priceMode}
               isCompared={compareSlugs.includes(model.slug)}
               canAddCompare={compareSlugs.length < 3}
               onSelect={onSelectModel}

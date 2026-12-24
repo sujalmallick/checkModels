@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ModelItem } from "@/lib/data/types";
 import { formatTokens } from "@/lib/pricing";
+import { formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
-import { PriceCell } from "@/components/PriceCell";
+import { PriceCell, type PriceDisplayMode } from "@/components/PriceCell";
 import { BenchmarkList } from "@/components/BenchmarkList";
 import { TermHint } from "@/components/TermHint";
 
@@ -14,6 +15,7 @@ interface ModelRowProps {
   model: ModelItem;
   showCompany?: boolean;
   nerdStats: boolean;
+  priceMode?: PriceDisplayMode;
   isCompared: boolean;
   canAddCompare: boolean;
   onSelect: (slug: string) => void;
@@ -24,6 +26,7 @@ export function ModelRow({
   model,
   showCompany = false,
   nerdStats,
+  priceMode = "per-mtok",
   isCompared,
   canAddCompare,
   onSelect,
@@ -115,14 +118,14 @@ export function ModelRow({
             ) : (
               <span className="font-mono">—</span>
             )}
-            {model.openWeights && (
-              <span>Open weights{model.license ? ` (${model.license})` : ""}</span>
+            {formatOpenWeightsInline(model.openWeights, model.license) && (
+              <span>{formatOpenWeightsInline(model.openWeights, model.license)}</span>
             )}
           </div>
         </div>
 
         {/* Best for */}
-        <p className="text-sm text-[var(--ink)]/90 sm:pr-2">{model.bestFor}</p>
+        <p className="text-sm text-[var(--ink)]/90 sm:pr-2">{resolveBestFor(model)}</p>
 
         {/* Context */}
         <div className="flex items-baseline justify-between md:block md:text-right">
@@ -133,7 +136,12 @@ export function ModelRow({
         </div>
 
         {/* Price In / Out */}
-        <PriceCell inputPerMtok={model.inputPerMtok} outputPerMtok={model.outputPerMtok} />
+        <PriceCell
+          inputPerMtok={model.inputPerMtok}
+          outputPerMtok={model.outputPerMtok}
+          cachedInputPerMtok={model.cachedInputPerMtok}
+          displayMode={priceMode}
+        />
 
         {/* Compare toggle & Full page link */}
         <div className="flex items-center justify-end gap-3">
