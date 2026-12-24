@@ -31,8 +31,32 @@ const OLLAMA_TAG_RULES: Array<{ pattern: RegExp; tag: string; libraryName: strin
   { pattern: /^phi-4\b/i, tag: "phi4", libraryName: "phi4" },
   { pattern: /^command-a\b/i, tag: "command-a", libraryName: "command-a" },
   { pattern: /^command-r7b\b/i, tag: "command-r7b", libraryName: "command-r7b" },
-  { pattern: /^nemotron\b/i, tag: "nemotron", libraryName: "nemotron" },
+  { pattern: /^nemotron(?:-70b)?$/i, tag: "nemotron", libraryName: "nemotron" },
 ];
+
+export interface VllmResolution {
+  command: string;
+  searchUrl: string;
+}
+
+/**
+ * Builds an honest self-hosting vLLM command template for open-weights models
+ * plus a Hugging Face search link so users verify the exact repo ID before serving.
+ */
+export function resolveVllmEntry(
+  model: Pick<ModelItem, "slug" | "name" | "apiId" | "openWeights">,
+): VllmResolution | null {
+  if (!model.openWeights) return null;
+
+  const query = encodeURIComponent(model.name.trim() || model.slug);
+  const rawId = model.apiId?.trim() || model.slug.trim();
+  const safeId = rawId.replace(/'/g, `'\\''`);
+
+  return {
+    command: `# Verify the exact Hugging Face repo ID before serving\nvllm serve '${safeId}'`,
+    searchUrl: `https://huggingface.co/models?search=${query}`,
+  };
+}
 
 /**
  * Resolves an open-weights model to a real Ollama library tag and link when known,
