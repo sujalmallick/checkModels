@@ -1,11 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ModelItem } from "@/lib/data/types";
-import { expandBenchmarkScores } from "@/lib/benchmarks/format";
+import {
+  alignBenchmarks,
+  findWinnerIndexes,
+  formatCompareMarkdown,
+  summarizeModelDelta,
+} from "@/lib/compare-matrix";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import { formatAccessLabel, resolveBestFor } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { TermHint } from "@/components/TermHint";
 import { WorkloadCostCalculator } from "@/components/WorkloadCostCalculator";
@@ -25,7 +31,17 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
       .slice(0, 3);
   });
   const [query, setQuery] = useState("");
-  const [copied, setCopied] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedMd, setCopiedMd] = useState(false);
+  const linkTimerRef = useRef<number | null>(null);
+  const mdTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (linkTimerRef.current !== null) window.clearTimeout(linkTimerRef.current);
+      if (mdTimerRef.current !== null) window.clearTimeout(mdTimerRef.current);
+    };
+  }, []);
 
   const filteredModels = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -54,6 +70,46 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
     [models, selectedSlugs],
   );
 
+  const blendedPrices = useMemo(
+    () => selectedModels.map((m) => computeBlendedPrice(m.inputPerMtok, m.outputPerMtok)),
+    [selectedModels],
+  );
+
+  const winners = useMemo(
+    () => ({
+      blended: findWinnerIndexes(blendedPrices, "min"),
+      cached: findWinnerIndexes(
+        selectedModels.map((m) => m.cachedInputPerMtok),
+        "min",
+      ),
+      context: findWinnerIndexes(
+        selectedModels.map((m) => m.contextTokens),
+        "max",
+      ),
+      maxOutput: findWinnerIndexes(
+        selectedModels.map((m) => m.maxOutputTokens),
+        "max",
+      ),
+      intelligence: findWinnerIndexes(
+        selectedModels.map((m) => m.intelligenceIndex),
+        "max",
+      ),
+      speed: findWinnerIndexes(
+        selectedModels.map((m) => m.speedTokensPerSec),
+        "max",
+      ),
+      ttft: findWinnerIndexes(
+        selectedModels.map((m) => m.ttftSeconds),
+        "min",
+      ),
+    }),
+    [blendedPrices, selectedModels],
+  );
+
+  const alignedBenchmarks = useMemo(() => alignBenchmarks(selectedModels), [selectedModels]);
+
+  const baselineModel = selectedModels[0] ?? null;
+
   const toggleSlug = (slug: string) => {
     setSelectedSlugs((prev) => {
       if (prev.includes(slug)) return prev.filter((s) => s !== slug);
@@ -62,11 +118,32 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
     });
   };
 
-  const handleCopyLink = () => {
-    void navigator.clipboard?.writeText(window.location.href);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiedLink(true);
+      if (linkTimerRef.current !== null) window.clearTimeout(linkTimerRef.current);
+      linkTimerRef.current = window.setTimeout(() => setCopiedLink(false), 1500);
+    } catch {
+      setCopiedLink(false);
+    }
   };
+
+  const handleCopyMarkdown = async () => {
+    const md = formatCompareMarkdown(selectedModels);
+    if (!md) return;
+    try {
+      await navigator.clipboard.writeText(md);
+      setCopiedMd(true);
+      if (mdTimerRef.current !== null) window.clearTimeout(mdTimerRef.current);
+      mdTimerRef.current = window.setTimeout(() => setCopiedMd(false), 1800);
+    } catch {
+      setCopiedMd(false);
+    }
+  };
+
+  const winClass = (list: number[], idx: number) =>
+    list.includes(idx) ? "font-semibold text-emerald-300" : "";
 
   return (
     <div className="space-y-8">
@@ -76,16 +153,27 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
             Compare models ({selectedModels.length}/3)
           </h1>
           <p className="mt-1 text-sm text-[var(--mute)]">
-            Pick up to three models to compare side by side. Selection is saved in the URL.
+            Pick up to three models side by side. Best values are highlighted in green.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={handleCopyLink}
-          className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-2 text-xs font-medium hover:border-[var(--ink)]"
-        >
-          {copied ? "Link copied ✓" : "Copy share link"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {selectedModels.length > 0 && (
+            <button
+              type="button"
+              onClick={handleCopyMarkdown}
+              className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-2 text-xs font-medium hover:border-[var(--ink)]"
+            >
+              {copiedMd ? "Markdown copied ✓" : "Copy Markdown"}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-2 text-xs font-medium hover:border-[var(--ink)]"
+          >
+            {copiedLink ? "Link copied ✓" : "Copy share link"}
+          </button>
+        </div>
       </div>
 
       {/* Model picker */}
@@ -154,30 +242,44 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
             <table className="w-full border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-[var(--line)]">
-                  <th className="py-3 pr-4 text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
-                    Attribute
+                  <th className="py-3 pr-4 align-top text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+                    Metric
                   </th>
-                  {selectedModels.map((m) => (
-                    <th key={m.slug} className="min-w-[180px] py-3 pr-4">
-                      <div className="flex items-center justify-between gap-2">
-                        <Link
-                          href={`/m/${m.slug}`}
-                          className="font-display inline-flex items-center gap-2 text-base font-semibold hover:underline"
-                        >
-                          <CompanyLogo slug={m.companySlug} size={16} />
-                          <span>{m.name}</span>
-                        </Link>
-                        <button
-                          type="button"
-                          onClick={() => toggleSlug(m.slug)}
-                          aria-label={`Remove ${m.name} from comparison`}
-                          className="touch-target-44 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--line)] text-xs text-[var(--mute)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
-                        >
-                          &times;
-                        </button>
-                      </div>
-                    </th>
-                  ))}
+                  {selectedModels.map((m, idx) => {
+                    const deltas =
+                      idx > 0 && baselineModel ? summarizeModelDelta(baselineModel, m) : [];
+                    return (
+                      <th key={m.slug} className="min-w-[180px] py-3 pr-4 align-top">
+                        <div className="flex items-center justify-between gap-2">
+                          <Link
+                            href={`/m/${m.slug}`}
+                            className="font-display inline-flex items-center gap-2 text-base font-semibold hover:underline"
+                          >
+                            <CompanyLogo slug={m.companySlug} size={16} />
+                            <span>{m.name}</span>
+                          </Link>
+                          <button
+                            type="button"
+                            onClick={() => toggleSlug(m.slug)}
+                            aria-label={`Remove ${m.name} from comparison`}
+                            className="touch-target-44 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[var(--line)] text-xs text-[var(--mute)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                          >
+                            &times;
+                          </button>
+                        </div>
+                        {idx === 0 && selectedModels.length > 1 && (
+                          <p className="mt-1 pl-6 text-[11px] font-normal text-[var(--mute)]">
+                            Baseline
+                          </p>
+                        )}
+                        {deltas.length > 0 && (
+                          <p className="mt-1 pl-6 text-[11px] font-normal text-[var(--mute)]">
+                            {deltas.join(" · ")}
+                          </p>
+                        )}
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--line)]">
@@ -193,18 +295,35 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                   <td className="py-3 pr-4 text-xs text-[var(--mute)]">API ID</td>
                   {selectedModels.map((m) => (
                     <td key={m.slug} className="py-3 pr-4 font-mono text-xs">
-                      {m.apiId ?? "—"}
+                      <span>{m.apiId ?? "—"}</span>
+                      {m.status && m.status !== "active" && (
+                        <span className="ml-1.5 text-[var(--mute)]">({m.status})</span>
+                      )}
                     </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="py-3 pr-4 text-xs text-[var(--mute)]">
-                    Input / Output (1M tokens)
+                    Input / Output (1M)
                     <TermHint termId="input-vs-output-price" />
                   </td>
                   {selectedModels.map((m) => (
-                    <td key={m.slug} className="py-3 pr-4 font-mono">
+                    <td key={m.slug} className="py-3 pr-4 font-mono tabular-nums">
                       {formatPrice(m.inputPerMtok)} / {formatPrice(m.outputPerMtok)}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                    Cached input (1M)
+                    <TermHint termId="prompt-caching" />
+                  </td>
+                  {selectedModels.map((m, idx) => (
+                    <td
+                      key={m.slug}
+                      className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.cached, idx)}`}
+                    >
+                      {formatPrice(m.cachedInputPerMtok)}
                     </td>
                   ))}
                 </tr>
@@ -213,9 +332,12 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                     Blended (3:1)
                     <TermHint termId="blended-price" />
                   </td>
-                  {selectedModels.map((m) => (
-                    <td key={m.slug} className="py-3 pr-4 font-mono">
-                      {formatPrice(computeBlendedPrice(m.inputPerMtok, m.outputPerMtok))}
+                  {selectedModels.map((m, idx) => (
+                    <td
+                      key={m.slug}
+                      className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.blended, idx)}`}
+                    >
+                      {formatPrice(blendedPrices[idx] ?? null)}
                     </td>
                   ))}
                 </tr>
@@ -224,8 +346,11 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                     Context window
                     <TermHint termId="context-window" />
                   </td>
-                  {selectedModels.map((m) => (
-                    <td key={m.slug} className="py-3 pr-4 font-mono">
+                  {selectedModels.map((m, idx) => (
+                    <td
+                      key={m.slug}
+                      className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.context, idx)}`}
+                    >
                       {formatTokens(m.contextTokens)}
                     </td>
                   ))}
@@ -233,10 +358,13 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                 <tr>
                   <td className="py-3 pr-4 text-xs text-[var(--mute)]">
                     Max output
-                    <TermHint termId="tokens" label="Tokens" />
+                    <TermHint termId="max-output-tokens" />
                   </td>
-                  {selectedModels.map((m) => (
-                    <td key={m.slug} className="py-3 pr-4 font-mono">
+                  {selectedModels.map((m, idx) => (
+                    <td
+                      key={m.slug}
+                      className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.maxOutput, idx)}`}
+                    >
                       {formatTokens(m.maxOutputTokens)}
                     </td>
                   ))}
@@ -246,11 +374,14 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                     Intelligence Index
                     <TermHint termId="intelligence-index" />
                   </td>
-                  {selectedModels.map((m) => (
-                    <td key={m.slug} className="py-3 pr-4 font-mono">
+                  {selectedModels.map((m, idx) => (
+                    <td
+                      key={m.slug}
+                      className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.intelligence, idx)}`}
+                    >
                       {m.intelligenceIndex !== null && m.intelligenceIndex !== undefined
                         ? m.intelligenceIndex
-                        : "No score"}
+                        : "—"}
                     </td>
                   ))}
                 </tr>
@@ -259,11 +390,14 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                     Output speed
                     <TermHint termId="tokens-per-second" />
                   </td>
-                  {selectedModels.map((m) => (
-                    <td key={m.slug} className="py-3 pr-4 font-mono">
+                  {selectedModels.map((m, idx) => (
+                    <td
+                      key={m.slug}
+                      className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.speed, idx)}`}
+                    >
                       {m.speedTokensPerSec !== null && m.speedTokensPerSec !== undefined
                         ? `${Math.round(m.speedTokensPerSec)} tok/s`
-                        : "No score"}
+                        : "—"}
                     </td>
                   ))}
                 </tr>
@@ -272,95 +406,72 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                     First-token latency
                     <TermHint termId="ttft" />
                   </td>
-                  {selectedModels.map((m) => (
-                    <td key={m.slug} className="py-3 pr-4 font-mono">
+                  {selectedModels.map((m, idx) => (
+                    <td
+                      key={m.slug}
+                      className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.ttft, idx)}`}
+                    >
                       {m.ttftSeconds !== null && m.ttftSeconds !== undefined
                         ? `${m.ttftSeconds.toFixed(2)}s`
-                        : "No score"}
+                        : "—"}
                     </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="py-3 pr-4 text-xs text-[var(--mute)]">
-                    Access & license
+                    Access &amp; license
                     <TermHint termId="open-weights" />
                   </td>
                   {selectedModels.map((m) => (
                     <td key={m.slug} className="py-3 pr-4">
-                      {m.openWeights ? `Open weights (${m.license ?? "Unknown"})` : "API only"}
+                      {formatAccessLabel(m.openWeights, m.license)}
                     </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="py-3 pr-4 text-xs text-[var(--mute)]">Parameters</td>
                   {selectedModels.map((m) => (
-                    <td key={m.slug} className="py-3 pr-4 font-mono">
-                      {m.parameterCountB !== null ? `${m.parameterCountB}B` : "Not published"}
+                    <td key={m.slug} className="py-3 pr-4 font-mono tabular-nums">
+                      {m.parameterCountB !== null ? `${m.parameterCountB}B` : "—"}
                     </td>
                   ))}
                 </tr>
                 <tr>
                   <td className="py-3 pr-4 text-xs text-[var(--mute)]">Best for</td>
                   {selectedModels.map((m) => (
-                    <td key={m.slug} className="py-3 pr-4 text-xs text-[var(--mute)]">
-                      {m.bestFor}
+                    <td key={m.slug} className="py-3 pr-4 text-xs text-[var(--ink)]/90">
+                      {resolveBestFor(m)}
                     </td>
                   ))}
                 </tr>
-                <tr>
-                  <td className="py-3 pr-4 align-top text-xs text-[var(--mute)]">
-                    Benchmarks
-                    <TermHint termId="benchmark" />
-                  </td>
-                  {selectedModels.map((m) => {
-                    const expanded = expandBenchmarkScores(m.scores);
-                    // Deduplicate AA Index if both aa-intelligence-index and seed-reported-notes exist
-                    const hasParsedAa = expanded.some(
-                      (b) =>
-                        b.benchmarkSlug === "seed-reported-notes" &&
-                        /^artificial analysis(?:\s+intelligence)?\s+index$/i.test(b.name),
-                    );
-                    const highlights = expanded.filter(
-                      (b) => !(hasParsedAa && b.benchmarkSlug === "aa-intelligence-index"),
-                    );
-
-                    return (
-                      <td key={m.slug} className="py-3 pr-4 align-top">
-                        {highlights.length > 0 ? (
-                          <ul className="space-y-1.5 text-xs">
-                            {highlights.map((b) => (
-                              <li key={b.key} className="space-y-0.5">
-                                <div className="flex items-baseline justify-between gap-2">
-                                  <span className="text-[var(--mute)]">{b.name}</span>
-                                  <span className="font-mono font-medium tabular-nums text-[var(--ink)]">
-                                    {b.scoreLabel}
-                                  </span>
-                                </div>
-                                {b.barPct !== null && (
-                                  <div
-                                    aria-hidden="true"
-                                    className="h-1 w-full overflow-hidden rounded-full bg-[var(--paper)]"
-                                  >
-                                    <div
-                                      className="h-full rounded-full bg-[var(--ink)]/75"
-                                      style={{ width: `${Math.min(100, Math.max(2, b.barPct))}%` }}
-                                    />
-                                  </div>
-                                )}
-                              </li>
-                            ))}
-                          </ul>
-                        ) : m.intelligenceIndex !== null && m.intelligenceIndex !== undefined ? (
-                          <span className="font-mono text-xs text-[var(--ink)]">
-                            AA Index: {m.intelligenceIndex}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-[var(--mute)]">No benchmark data</span>
-                        )}
+                {alignedBenchmarks.length > 0 && (
+                  <>
+                    <tr className="bg-[var(--paper)]/40">
+                      <td
+                        colSpan={selectedModels.length + 1}
+                        className="py-2 pr-4 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)]"
+                      >
+                        Benchmarks
+                        <TermHint termId="benchmark" />
                       </td>
-                    );
-                  })}
-                </tr>
+                    </tr>
+                    {alignedBenchmarks.map((b) => (
+                      <tr key={b.key}>
+                        <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">
+                          <span>{b.label}</span>
+                        </td>
+                        {b.values.map((val, idx) => (
+                          <td
+                            key={selectedModels[idx]!.slug}
+                            className={`py-2.5 pr-4 font-mono text-xs tabular-nums ${winClass(b.winnerIndexes, idx)}`}
+                          >
+                            {val ? val.scoreLabel : <span className="text-[var(--mute)]">—</span>}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </>
+                )}
               </tbody>
             </table>
           </div>

@@ -12,6 +12,7 @@ import {
   type PickerTask,
 } from "@/lib/use-picker";
 import { formatPrice, formatTokens } from "@/lib/pricing";
+import { resolveBestFor } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { TermHint } from "@/components/TermHint";
 
@@ -61,21 +62,13 @@ export function UseCasePickerHelper({ models, initialUseCase }: UseCasePickerHel
       aria-labelledby="picker-helper-heading"
       className="mt-8 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5"
     >
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--line)] pb-4">
-        <div>
-          <h2 id="picker-helper-heading" className="font-display text-lg font-semibold">
-            Which model should I pick?
-          </h2>
-          <p className="mt-0.5 text-xs text-[var(--mute)]">
-            Answer 3 quick questions to narrow down top matches.
-          </p>
-        </div>
-        <Link
-          href="/glossary"
-          className="touch-target-44 text-xs text-[var(--mute)] underline underline-offset-4 hover:text-[var(--ink)]"
-        >
-          New to these terms? Read Glossary &rarr;
-        </Link>
+      <div className="border-b border-[var(--line)] pb-4">
+        <h2 id="picker-helper-heading" className="font-display text-lg font-semibold">
+          Which model should I pick?
+        </h2>
+        <p className="mt-0.5 text-xs text-[var(--mute)]">
+          Answer 3 quick questions to narrow down top matches.
+        </p>
       </div>
 
       {/* 3 modular controls */}
@@ -185,7 +178,9 @@ export function UseCasePickerHelper({ models, initialUseCase }: UseCasePickerHel
                     <CompanyLogo slug={m.companySlug} size={15} />
                     <span className="truncate font-display text-sm font-semibold">{m.name}</span>
                   </div>
-                  <p className="mt-1 line-clamp-2 text-xs text-[var(--mute)]">{m.bestFor}</p>
+                  <p className="mt-1 line-clamp-2 text-xs text-[var(--mute)]">
+                    {resolveBestFor(m)}
+                  </p>
                   <p className="mt-1.5 text-[11px] text-[var(--ink)]/85">
                     {explainModelPick(m, { task, privacy, budget })}
                   </p>

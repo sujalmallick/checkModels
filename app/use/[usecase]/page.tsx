@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getModels } from "@/lib/data/repository";
 import { formatTokens } from "@/lib/pricing";
+import { formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
 import { buildBreadcrumbJsonLd, USE_CASE_PAGES } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -81,10 +82,12 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
                 </div>
                 <p className="mt-0.5 pl-6 font-mono text-xs text-[var(--mute)]">
                   {model.apiId ?? "—"}
-                  {model.openWeights ? ` · Open weights (${model.license ?? "Unknown"})` : ""}
+                  {formatOpenWeightsInline(model.openWeights, model.license)
+                    ? ` · ${formatOpenWeightsInline(model.openWeights, model.license)}`
+                    : ""}
                 </p>
               </div>
-              <p className="text-sm text-[var(--ink)]/90">{model.bestFor}</p>
+              <p className="text-sm text-[var(--ink)]/90">{resolveBestFor(model)}</p>
               <span className="font-mono text-[13px] tabular-nums sm:text-right">
                 {formatTokens(model.contextTokens)}
               </span>

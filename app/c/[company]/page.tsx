@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCompanies, getModelsByCompany } from "@/lib/data/repository";
 import { formatTokens } from "@/lib/pricing";
+import { formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
 import { buildBreadcrumbJsonLd, buildCompanySeoMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -96,10 +97,12 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
                   </Link>
                   <p className="mt-0.5 font-mono text-xs text-[var(--mute)]">
                     {model.apiId ?? "—"}
-                    {model.openWeights ? " · Open weights" : ""}
+                    {formatOpenWeightsInline(model.openWeights, model.license)
+                      ? ` · ${formatOpenWeightsInline(model.openWeights, model.license)}`
+                      : ""}
                   </p>
                 </div>
-                <p className="text-sm text-[var(--ink)]/90">{model.bestFor}</p>
+                <p className="text-sm text-[var(--ink)]/90">{resolveBestFor(model)}</p>
                 <span className="font-mono text-[13px] tabular-nums sm:text-right">
                   {formatTokens(model.contextTokens)}
                 </span>

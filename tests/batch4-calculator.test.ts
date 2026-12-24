@@ -5,6 +5,7 @@ import {
   buildApiSnippets,
   estimateWorkloadCost,
   findCheaperAlternatives,
+  formatSavingsPct,
   formatUsd,
   getModalityCategory,
   isLegacyGenerationSlug,
@@ -192,6 +193,26 @@ describe("estimateWorkloadCost", () => {
       cacheHitRatio: 5,
     });
     expect(fullCache.perRequestUsd).toBeCloseTo(1, 8);
+  });
+
+  it("rejects partial pricing instead of treating missing input or output price as $0", () => {
+    const missingOutput = makeModel({ inputPerMtok: 5, outputPerMtok: null });
+    expect(estimateWorkloadCost(missingOutput, WORKLOAD_PRESETS.chat)).toEqual({
+      hasPricing: false,
+      perRequestUsd: null,
+      dailyUsd: null,
+      monthlyUsd: null,
+      annualUsd: null,
+    });
+
+    const missingInput = makeModel({ inputPerMtok: null, outputPerMtok: 10 });
+    expect(estimateWorkloadCost(missingInput, WORKLOAD_PRESETS.chat).hasPricing).toBe(false);
+  });
+
+  it("formats tiny savings without rendering -0%", () => {
+    expect(formatSavingsPct(0)).toBe("0%");
+    expect(formatSavingsPct(0.3)).toBe("-<1%");
+    expect(formatSavingsPct(12.6)).toBe("-13%");
   });
 });
 

@@ -1,0 +1,254 @@
+import type { ModelItem } from "@/lib/data/types";
+import { expandBenchmarkScores, type ExpandedBenchmarkItem } from "@/lib/benchmarks/format";
+import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import { formatAccessLabel, resolveBestFor } from "@/lib/model-display";
+
+export interface AlignedBenchmarkRow {
+  key: string;
+  label: string;
+  kind: "independent" | "lab";
+  values: Array<ExpandedBenchmarkItem | null>;
+  winnerIndexes: number[];
+}
+
+/**
+ * Returns the indexes holding the best value when at least two valid values differ.
+ */
+export function findWinnerIndexes(
+  values: ReadonlyArray<number | null | undefined>,
+  direction: "min" | "max",
+): number[] {
+  const valid = values
+    .map((v, idx) => ({ v, idx }))
+    .filter((entry): entry is { v: number; idx: number } => {
+      return typeof entry.v === "number" && Number.isFinite(entry.v);
+    });
+
+  if (valid.length < 2) return [];
+
+  const nums = valid.map((e) => e.v);
+  const min = Math.min(...nums);
+  const max = Math.max(...nums);
+  if (min === max) return [];
+
+  const best = direction === "min" ? min : max;
+  return valid.filter((e) => e.v === best).map((e) => e.idx);
+}
+
+/**
+ * Produces short, plain-English deltas comparing a model against the baseline model.
+ */
+export function summarizeModelDelta(baseline: ModelItem, candidate: ModelItem): string[] {
+  const notes: string[] = [];
+
+  const baseBlended = computeBlendedPrice(baseline.inputPerMtok, baseline.outputPerMtok);
+  const candBlended = computeBlendedPrice(candidate.inputPerMtok, candidate.outputPerMtok);
+  if (baseBlended !== null && candBlended !== null && baseBlended > 0 && candBlended > 0) {
+    const ratio = candBlended / baseBlended;
+    if (ratio <= 0.9) {
+      notes.push(`${Math.round((1 - ratio) * 100)}% cheaper`);
+    } else if (ratio >= 1.15) {
+      notes.push(
+        ratio >= 2 ? `${ratio.toFixed(1)}× pricier` : `${Math.round((ratio - 1) * 100)}% pricier`,
+      );
+    }
+  } else if (baseBlended !== null && baseBlended > 0 && candBlended === 0) {
+    notes.push("Free");
+  }
+
+  const baseSpeed = baseline.speedTokensPerSec;
+  const candSpeed = candidate.speedTokensPerSec;
+  if (
+    typeof baseSpeed === "number" &&
+    typeof candSpeed === "number" &&
+    Number.isFinite(baseSpeed) &&
+    Number.isFinite(candSpeed) &&
+    baseSpeed > 0 &&
+    candSpeed > 0
+  ) {
+    const speedRatio = candSpeed / baseSpeed;
+    if (speedRatio >= 1.2) {
+      notes.push(`${speedRatio.toFixed(1).replace(/\.0$/, "")}× faster`);
+    } else if (speedRatio <= 0.8) {
+      notes.push(`${(1 / speedRatio).toFixed(1).replace(/\.0$/, "")}× slower`);
+    }
+  }
+
+  const baseIi = baseline.intelligenceIndex;
+  const candIi = candidate.intelligenceIndex;
+  if (
+    typeof baseIi === "number" &&
+    typeof candIi === "number" &&
+    Number.isFinite(baseIi) &&
+    Number.isFinite(candIi)
+  ) {
+    const diff = Math.round((candIi - baseIi) * 10) / 10;
+    if (Math.abs(diff) >= 1) {
+      notes.push(`${diff > 0 ? "+" : ""}${diff} pts`);
+    }
+  }
+
+  return notes;
+}
+
+function getDedupedExpandedBenchmarks(model: ModelItem): ExpandedBenchmarkItem[] {
+  const expanded = expandBenchmarkScores(model.scores);
+  const hasParsedAa = expanded.some(
+    (b) =>
+      b.benchmarkSlug === "seed-reported-notes" &&
+      /^artificial analysis(?:\s+intelligence)?\s+index$/i.test(b.name),
+  );
+  return expanded.filter((b) => !(hasParsedAa && b.benchmarkSlug === "aa-intelligence-index"));
+}
+
+/**
+ * Aligns benchmarks by normalized name across compared models so rows line up side by side.
+ */
+export function alignBenchmarks(models: readonly ModelItem[]): AlignedBenchmarkRow[] {
+  const rowMap = new Map<
+    string,
+    { label: string; kind: "independent" | "lab"; values: Array<ExpandedBenchmarkItem | null> }
+  >();
+
+  models.forEach((model, modelIdx) => {
+    const items = getDedupedExpandedBenchmarks(model);
+    for (const item of items) {
+      const cleanName = item.name.trim();
+      const normalizedKey = cleanName.toLowerCase().replace(/\s+/g, " ");
+      if (!normalizedKey) continue;
+      if (normalizedKey === "lab-reported" && item.scoreLabel.trim().toLowerCase() === "note") {
+        continue;
+      }
+
+      let row = rowMap.get(normalizedKey);
+      if (!row) {
+        row = {
+          label: cleanName,
+          kind: item.kind,
+          values: Array.from({ length: models.length }, () => null),
+        };
+        rowMap.set(normalizedKey, row);
+      }
+      if (!row.values[modelIdx]) {
+        row.values[modelIdx] = item;
+      }
+    }
+  });
+
+  const rows: AlignedBenchmarkRow[] = [];
+  for (const [key, entry] of rowMap.entries()) {
+    const numericVals = entry.values.map((v) => (v ? v.numericValue : null));
+    rows.push({
+      key,
+      label: entry.label,
+      kind: entry.kind,
+      values: entry.values,
+      winnerIndexes: findWinnerIndexes(numericVals, "max"),
+    });
+  }
+
+  // Show benchmarks shared by more models first, then alphabetical
+  return rows.sort((a, b) => {
+    const aCount = a.values.filter(Boolean).length;
+    const bCount = b.values.filter(Boolean).length;
+    if (aCount !== bCount) return bCount - aCount;
+    return a.label.localeCompare(b.label);
+  });
+}
+
+function escapeMdCell(value: string): string {
+  return value
+    .replace(/\|/g, "\\|")
+    .replace(/[\r\n]+/g, " ")
+    .trim();
+}
+
+/**
+ * Formats selected models as a clean Markdown table ready to paste into PRs, docs, or Slack.
+ */
+export function formatCompareMarkdown(models: readonly ModelItem[]): string {
+  if (models.length === 0) return "";
+
+  const header = `| Metric | ${models.map((m) => escapeMdCell(m.name)).join(" | ")} |`;
+  const sep = `| --- | ${models.map(() => "---").join(" | ")} |`;
+
+  const row = (label: string, vals: string[]) =>
+    `| ${escapeMdCell(label)} | ${vals.map(escapeMdCell).join(" | ")} |`;
+
+  const lines: string[] = [
+    header,
+    sep,
+    row(
+      "Company",
+      models.map((m) => m.companyName),
+    ),
+    row(
+      "API ID",
+      models.map((m) => (m.apiId ? `\`${m.apiId}\`` : "—")),
+    ),
+    row(
+      "Input / Output (1M)",
+      models.map((m) => `${formatPrice(m.inputPerMtok)} / ${formatPrice(m.outputPerMtok)}`),
+    ),
+    row(
+      "Cached input (1M)",
+      models.map((m) => formatPrice(m.cachedInputPerMtok)),
+    ),
+    row(
+      "Blended (3:1)",
+      models.map((m) => formatPrice(computeBlendedPrice(m.inputPerMtok, m.outputPerMtok))),
+    ),
+    row(
+      "Context",
+      models.map((m) => formatTokens(m.contextTokens)),
+    ),
+    row(
+      "Max output",
+      models.map((m) => formatTokens(m.maxOutputTokens)),
+    ),
+    row(
+      "Intelligence Index",
+      models.map((m) =>
+        m.intelligenceIndex !== null && m.intelligenceIndex !== undefined
+          ? String(m.intelligenceIndex)
+          : "—",
+      ),
+    ),
+    row(
+      "Speed",
+      models.map((m) =>
+        m.speedTokensPerSec !== null && m.speedTokensPerSec !== undefined
+          ? `${Math.round(m.speedTokensPerSec)} tok/s`
+          : "—",
+      ),
+    ),
+    row(
+      "TTFT",
+      models.map((m) =>
+        m.ttftSeconds !== null && m.ttftSeconds !== undefined
+          ? `${m.ttftSeconds.toFixed(2)}s`
+          : "—",
+      ),
+    ),
+    row(
+      "Access",
+      models.map((m) => formatAccessLabel(m.openWeights, m.license)),
+    ),
+    row(
+      "Best for",
+      models.map((m) => resolveBestFor(m)),
+    ),
+  ];
+
+  const aligned = alignBenchmarks(models);
+  for (const b of aligned) {
+    lines.push(
+      row(
+        b.label,
+        b.values.map((v) => (v ? v.scoreLabel : "—")),
+      ),
+    );
+  }
+
+  return lines.join("\n");
+}

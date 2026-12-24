@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getModel, getModelPriceHistory, getModels } from "@/lib/data/repository";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import { estimateLocalMemory } from "@/lib/hardware-fit";
+import { formatAccessLabel, resolveBestFor } from "@/lib/model-display";
 import { buildBreadcrumbJsonLd, buildModelJsonLd, buildModelSeoMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -55,10 +57,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
   if (!model) notFound();
 
   const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
-  const ramEstimateGb =
-    model.openWeights && model.parameterCountB !== null
-      ? Math.round(model.parameterCountB * 0.5 + 2)
-      : null;
+  const localMemoryTiers = model.openWeights ? estimateLocalMemory(model.parameterCountB) : null;
 
   const inputModalitiesLabel =
     model.modalitiesIn.length > 0 ? model.modalitiesIn.join(", ") : "text";
@@ -210,13 +209,11 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                     </p>
                     <div className="mt-2 space-y-1">
                       <p className="text-sm font-semibold text-[var(--ink)]">
-                        {model.openWeights
-                          ? `Open weights (${model.license ?? "License unlisted"})`
-                          : "Hosted API only"}
+                        {formatAccessLabel(model.openWeights, model.license, "Hosted API only")}
                       </p>
                       <p className="font-mono text-xs text-[var(--mute)]">
-                        {ramEstimateGb !== null
-                          ? `${model.parameterCountB}B · ~${ramEstimateGb} GB 4-bit`
+                        {localMemoryTiers?.[0]
+                          ? `${model.parameterCountB}B · ~${localMemoryTiers[0].gb} GB 4-bit`
                           : model.parameterCountB !== null
                             ? `${model.parameterCountB}B parameters`
                             : "Parameter count not published"}
@@ -294,19 +291,38 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                   </div>
                   <div className="col-span-2 min-w-0 sm:col-span-1">
                     <dt className="text-xs text-[var(--mute)]">Best for</dt>
-                    <dd className="mt-1 break-words text-[var(--ink)]">
-                      {model.bestFor?.trim() ? model.bestFor : "Not published"}
-                    </dd>
+                    <dd className="mt-1 break-words text-[var(--ink)]">{resolveBestFor(model)}</dd>
                   </div>
                 </dl>
 
                 {model.openWeights && (
-                  <p className="mt-5 text-xs text-[var(--mute)]">
-                    <strong className="text-[var(--ink)]">Can I run it locally?</strong>{" "}
-                    {ramEstimateGb !== null
-                      ? `Rough 4-bit estimate: ~${ramEstimateGb} GB unified/VRAM (4 bits/weight + ~2 GB overhead).`
-                      : "Parameter count not published; cannot estimate memory."}
-                  </p>
+                  <div className="mt-6 border-t border-[var(--line)] pt-5">
+                    <p className="text-xs font-medium text-[var(--ink)]">
+                      Memory to run locally (rough estimate)
+                    </p>
+                    {localMemoryTiers ? (
+                      <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                        {localMemoryTiers.map((tier) => (
+                          <div
+                            key={tier.id}
+                            className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-2.5"
+                          >
+                            <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">
+                              {tier.label}
+                            </p>
+                            <p className="mt-0.5 font-mono text-base font-semibold tabular-nums text-[var(--ink)]">
+                              ~{tier.gb} GB
+                            </p>
+                            <p className="mt-0.5 text-xs text-[var(--mute)]">{tier.fit}</p>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-xs text-[var(--mute)]">
+                        Parameter count not published; cannot estimate memory.
+                      </p>
+                    )}
+                  </div>
                 )}
               </div>
             ),

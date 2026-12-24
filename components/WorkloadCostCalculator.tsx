@@ -4,9 +4,12 @@ import { useId, useMemo, useState } from "react";
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
 import {
+  MAX_REQUESTS_PER_DAY,
+  MAX_TOKENS_PER_REQ,
   WORKLOAD_PRESETS,
   estimateWorkloadCost,
   findCheaperAlternatives,
+  formatSavingsPct,
   formatUsd,
   getModalityCategory,
   type WorkloadParams,
@@ -24,10 +27,42 @@ interface WorkloadCostCalculatorProps {
 
 const PRESET_LIST = [WORKLOAD_PRESETS.chat, WORKLOAD_PRESETS.coding, WORKLOAD_PRESETS.bulk];
 
-function parsePositiveInt(raw: string): number {
-  const parsed = Number.parseInt(raw, 10);
+function parsePositiveInt(raw: string, max: number): number {
+  const cleaned = raw.replace(/,/g, "").trim();
+  if (!cleaned) return 0;
+  const parsed = Number.parseInt(cleaned, 10);
   if (!Number.isFinite(parsed) || parsed < 0) return 0;
-  return parsed;
+  return Math.min(parsed, max);
+}
+
+function formatCompactTokens(total: number): string {
+  if (total >= 1_000_000_000) return `${(total / 1_000_000_000).toFixed(1)}B`;
+  if (total >= 1_000_000) return `${(total / 1_000_000).toFixed(1)}M`;
+  if (total >= 1_000) return `${Math.round(total / 1_000)}K`;
+  return String(Math.round(total));
+}
+
+function getLimitWarnings(models: readonly ModelItem[], params: WorkloadParams): string[] {
+  const warnings: string[] = [];
+  const totalReqTokens = params.inputTokensPerReq + params.outputTokensPerReq;
+
+  for (const model of models) {
+    const parts: string[] = [];
+    if (model.contextTokens !== null && totalReqTokens > model.contextTokens) {
+      parts.push(
+        `total tokens (${formatTokens(totalReqTokens)}) exceed ${formatTokens(model.contextTokens)} context`,
+      );
+    }
+    if (model.maxOutputTokens !== null && params.outputTokensPerReq > model.maxOutputTokens) {
+      parts.push(
+        `output (${formatTokens(params.outputTokensPerReq)}) exceeds ${formatTokens(model.maxOutputTokens)} max output`,
+      );
+    }
+    if (parts.length > 0) {
+      warnings.push(`${model.name}: ${parts.join("; ")}.`);
+    }
+  }
+  return warnings;
 }
 
 export function WorkloadCostCalculator({
@@ -108,9 +143,22 @@ export function WorkloadCostCalculator({
     return min < max ? min : null;
   }, [multiEstimates]);
 
+  const limitWarnings = useMemo(() => getLimitWarnings(models, params), [models, params]);
+  const modelsWithoutCachedRate = useMemo(
+    () => (params.cacheHitRatio > 0 ? models.filter((m) => m.cachedInputPerMtok === null) : []),
+    [models, params.cacheHitRatio],
+  );
+
   if (models.length === 0) return null;
 
   const cachePct = Math.round(params.cacheHitRatio * 100);
+  const monthlyRequests = params.requestsPerDay * 30;
+  const monthlyInTokens = monthlyRequests * params.inputTokensPerReq;
+  const monthlyOutTokens = monthlyRequests * params.outputTokensPerReq;
+  const maxSavingsVsHighest =
+    lowestMonthlyUsd !== null && maxMonthlyUsd > lowestMonthlyUsd
+      ? maxMonthlyUsd - lowestMonthlyUsd
+      : null;
   const collapsedPreview =
     singleModel && singleEstimate
       ? singleEstimate.hasPricing && singleEstimate.monthlyUsd !== null
@@ -178,11 +226,17 @@ export function WorkloadCostCalculator({
             Estimate per-request, daily, 30-day monthly, and annual API spend for your traffic.
           </p>
         </div>
-        <div className="flex items-center gap-3">
-          <span className="font-mono text-xs text-[var(--mute)]">
-            {(params.requestsPerDay * 30).toLocaleString("en-US")} req / 30d
+        <div className="flex flex-col items-start gap-2 sm:items-end">
+          <div className="flex items-center gap-3">
+            <span className="font-mono text-xs text-[var(--mute)]">
+              {monthlyRequests.toLocaleString("en-US")} req / 30d
+            </span>
+            {toggleButton}
+          </div>
+          <span className="font-mono text-[11px] text-[var(--mute)]">
+            {formatCompactTokens(monthlyInTokens)} in · {formatCompactTokens(monthlyOutTokens)} out
+            / 30d
           </span>
-          {toggleButton}
         </div>
       </div>
 
@@ -219,9 +273,15 @@ export function WorkloadCostCalculator({
               id={requestsId}
               type="number"
               min={0}
+              max={MAX_REQUESTS_PER_DAY}
               step={50}
               value={params.requestsPerDay}
-              onChange={(e) => updateParam("requestsPerDay", parsePositiveInt(e.target.value))}
+              onChange={(e) =>
+                updateParam(
+                  "requestsPerDay",
+                  parsePositiveInt(e.target.value, MAX_REQUESTS_PER_DAY),
+                )
+              }
               className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
             />
           </div>
@@ -234,9 +294,15 @@ export function WorkloadCostCalculator({
               id={inputTokensId}
               type="number"
               min={0}
+              max={MAX_TOKENS_PER_REQ}
               step={100}
               value={params.inputTokensPerReq}
-              onChange={(e) => updateParam("inputTokensPerReq", parsePositiveInt(e.target.value))}
+              onChange={(e) =>
+                updateParam(
+                  "inputTokensPerReq",
+                  parsePositiveInt(e.target.value, MAX_TOKENS_PER_REQ),
+                )
+              }
               className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
             />
           </div>
@@ -252,9 +318,15 @@ export function WorkloadCostCalculator({
               id={outputTokensId}
               type="number"
               min={0}
+              max={MAX_TOKENS_PER_REQ}
               step={50}
               value={params.outputTokensPerReq}
-              onChange={(e) => updateParam("outputTokensPerReq", parsePositiveInt(e.target.value))}
+              onChange={(e) =>
+                updateParam(
+                  "outputTokensPerReq",
+                  parsePositiveInt(e.target.value, MAX_TOKENS_PER_REQ),
+                )
+              }
               className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
             />
           </div>
@@ -288,15 +360,29 @@ export function WorkloadCostCalculator({
           </div>
         </div>
 
+        {limitWarnings.length > 0 && (
+          <div
+            role="status"
+            className="mt-4 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-200"
+          >
+            <p className="font-medium">Workload exceeds published model limit</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-4 text-amber-100/90">
+              {limitWarnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         {/* Single-model output */}
         {singleModel && singleEstimate && (
           <div className="mt-5 space-y-5">
             {!singleEstimate.hasPricing ? (
               <div className="rounded-xl border border-[var(--line)] bg-[var(--paper)] px-4 py-4 text-sm">
-                <p className="font-medium text-[var(--ink)]">Price not published</p>
+                <p className="font-medium text-[var(--ink)]">Pricing unavailable or incomplete</p>
                 <p className="mt-1 text-xs text-[var(--mute)]">
-                  Token pricing is not published for {singleModel.name}, so workload cost cannot be
-                  estimated.
+                  Both input and output token prices are required to estimate workload cost for{" "}
+                  {singleModel.name}.
                 </p>
               </div>
             ) : (
@@ -367,7 +453,7 @@ export function WorkloadCostCalculator({
                           </p>
                         </div>
                         <span className="shrink-0 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-emerald-300">
-                          -{Math.round(alt.savingsPct)}%
+                          {formatSavingsPct(alt.savingsPct)}
                         </span>
                       </div>
                       {(alt.contextTokens !== null ||
@@ -403,9 +489,16 @@ export function WorkloadCostCalculator({
         {models.length > 1 && (
           <div className="mt-5 space-y-4">
             <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--paper)] p-4">
-              <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
-                Monthly (30d) cost comparison
-              </p>
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+                  Monthly (30d) cost comparison
+                </p>
+                {maxSavingsVsHighest !== null && (
+                  <p className="font-mono text-xs text-emerald-300">
+                    Save up to {formatUsd(maxSavingsVsHighest)}/mo
+                  </p>
+                )}
+              </div>
               {multiEstimates.map(({ model, estimate }) => {
                 const barPct =
                   estimate.hasPricing && estimate.monthlyUsd !== null && maxMonthlyUsd > 0
@@ -499,7 +592,7 @@ export function WorkloadCostCalculator({
                         </>
                       ) : (
                         <td colSpan={4} className="px-3.5 py-2.5 text-right text-[var(--mute)]">
-                          Price not published
+                          Pricing unavailable
                         </td>
                       )}
                     </tr>
@@ -507,6 +600,13 @@ export function WorkloadCostCalculator({
                 </tbody>
               </table>
             </div>
+            {modelsWithoutCachedRate.length > 0 && (
+              <p className="text-xs text-[var(--mute)]">
+                Cached input rate not published for{" "}
+                {modelsWithoutCachedRate.map((m) => m.name).join(", ")}; cached tokens use the
+                standard input rate.
+              </p>
+            )}
           </div>
         )}
       </div>
