@@ -133,8 +133,13 @@ test.describe("checkModels E2E Smoke Suite", () => {
     await cheapestOption.click();
     await expect(sortButton).toContainText("Cheapest");
 
-    await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
+    const exportBtn = page.getByRole("button", { name: "Export", exact: true });
+    await expect(exportBtn).toBeVisible();
+    await exportBtn.click();
+    await expect(page.getByRole("menuitem", { name: "Export CSV" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Export JSON" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menuitem", { name: "Export CSV" })).toBeHidden();
 
     const chatsToggle = page.getByRole("button", { name: "10K chats", exact: true });
     await expect(chatsToggle).toBeVisible();
@@ -179,8 +184,7 @@ test.describe("checkModels E2E Smoke Suite", () => {
 
     await expect(page.getByRole("heading", { name: "All Labs" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Sort models" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Export CSV" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Export", exact: true })).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expect(errors).toEqual([]);

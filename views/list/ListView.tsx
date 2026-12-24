@@ -13,6 +13,7 @@ import { CompanyTabs } from "@/components/CompanyTabs";
 import { ModelRow } from "@/components/ModelRow";
 import type { PriceDisplayMode } from "@/components/PriceCell";
 import { SortDropdown } from "@/components/SortDropdown";
+import { ExportDropdown } from "@/components/ExportDropdown";
 import { UsePicker } from "@/components/UsePicker";
 import { NerdToggle } from "@/components/NerdToggle";
 import { TermHint } from "@/components/TermHint";
@@ -273,24 +274,11 @@ export function ListView({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled={visibleModels.length === 0}
-            onClick={handleExportCsv}
-            className="touch-target-44 inline-flex h-9 min-h-[36px] items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium leading-none text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Export CSV
-          </button>
-          <button
-            type="button"
-            disabled={visibleModels.length === 0}
-            onClick={handleExportJson}
-            className="touch-target-44 inline-flex h-9 min-h-[36px] items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 text-xs font-medium leading-none text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            Export JSON
-          </button>
-        </div>
+        <ExportDropdown
+          disabled={visibleModels.length === 0}
+          onExportCsv={handleExportCsv}
+          onExportJson={handleExportJson}
+        />
       </div>
 
       {/* Column headers */}

@@ -15,6 +15,7 @@ import { ModelPriceHistoryChart } from "@/components/ModelPriceHistoryChart";
 import { ApiCodeSnippets } from "@/components/ApiCodeSnippets";
 import { WorkloadCostCalculator } from "@/components/WorkloadCostCalculator";
 import { ModelDetailTabs } from "@/components/ModelDetailTabs";
+import { MigrationFinder } from "@/components/MigrationFinder";
 import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { TermHint } from "@/components/TermHint";
@@ -233,6 +234,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                     </div>
                   </div>
                 </div>
+                <MigrationFinder model={model} allModels={allModels} />
               </div>
             ),
             specs: (

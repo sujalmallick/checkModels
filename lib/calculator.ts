@@ -325,6 +325,7 @@ export function findCheaperAlternatives(
 export function formatSavingsPct(pct: number): string {
   if (!Number.isFinite(pct) || pct <= 0) return "0%";
   if (pct < 1) return "-<1%";
+  if (pct < 100 && Math.round(pct) >= 100) return "-99%";
   return `-${Math.round(pct)}%`;
 }
 

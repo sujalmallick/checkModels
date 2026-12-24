@@ -4,6 +4,7 @@ import { getModels } from "@/lib/data/repository";
 import { BENCHMARK_GUIDE, buildBreadcrumbJsonLd } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { BenchmarkLeaderboardBars } from "@/components/BenchmarkBars";
+import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
 export const revalidate = 300;
@@ -99,6 +100,7 @@ export default async function BenchmarksPage() {
           })}
         </div>
       </main>
+      <Footer />
     </div>
   );
 }
