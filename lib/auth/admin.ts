@@ -145,34 +145,62 @@ export async function getAdminSession(): Promise<AdminSession | null> {
   return verifyAdminSessionToken(token, config.sessionSecret, config.adminGithubId);
 }
 
+function getAllowedRequestOrigins(requestUrl: URL): Set<string> {
+  const allowed = new Set<string>([requestUrl.origin.toLowerCase()]);
+  const configured = [
+    process.env.NEXT_PUBLIC_SITE_URL,
+    process.env.SITE_URL,
+    "https://checkmodels.dev",
+  ];
+  for (const raw of configured) {
+    if (!raw) continue;
+    try {
+      allowed.add(new URL(raw.trim()).origin.toLowerCase());
+    } catch {
+      // Ignore malformed env origin
+    }
+  }
+  if (process.env.VERCEL_URL) {
+    try {
+      allowed.add(new URL(`https://${process.env.VERCEL_URL.trim()}`).origin.toLowerCase());
+    } catch {
+      // Ignore malformed VERCEL_URL
+    }
+  }
+  if (process.env.NODE_ENV !== "production") {
+    allowed.add("http://localhost:3000");
+    allowed.add("http://127.0.0.1:3000");
+  }
+  return allowed;
+}
+
 /**
- * Verifies same-origin for state-changing admin API requests (CSRF defense in depth).
+ * Verifies same-origin (including protocol) for state-changing admin API requests (CSRF defense in depth).
  */
 export function isValidSameOrigin(request: Request): boolean {
-  const origin = request.headers.get("origin");
-  if (!origin) return false;
+  const originHeader = request.headers.get("origin");
+  if (!originHeader) return false;
 
-  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? "")
-    .split(",")[0]
-    ?.trim()
-    .toLowerCase();
-  if (!host) return false;
-
+  let origin: string;
   try {
-    const originHost = new URL(origin).host.toLowerCase();
-    return originHost === host;
+    origin = new URL(originHeader).origin.toLowerCase();
   } catch {
     return false;
   }
+
+  const requestUrl = new URL(request.url);
+  const resolvedOrigin = resolveRequestOrigin(request).toLowerCase();
+  return origin === resolvedOrigin || origin === requestUrl.origin.toLowerCase();
 }
 
 /**
  * Resolves the external request origin safely behind reverse proxies,
- * preferring x-forwarded-proto and a valid x-forwarded-host / host header
+ * validating x-forwarded-proto and x-forwarded-host / host against an explicit allowlist
  * before falling back to request.url.origin.
  */
 export function resolveRequestOrigin(request: Request): string {
   const url = new URL(request.url);
+  const allowed = getAllowedRequestOrigins(url);
   const forwardedProto = request.headers
     .get("x-forwarded-proto")
     ?.split(",")[0]
@@ -192,7 +220,12 @@ export function resolveRequestOrigin(request: Request): string {
   if (rawHost && !/[\s/@\\?#]/.test(rawHost)) {
     try {
       const candidate = new URL(`${proto}://${rawHost}`);
-      if (!candidate.username && !candidate.password && candidate.hostname) {
+      if (
+        !candidate.username &&
+        !candidate.password &&
+        candidate.hostname &&
+        allowed.has(candidate.origin.toLowerCase())
+      ) {
         return candidate.origin;
       }
     } catch {

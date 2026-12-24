@@ -3,7 +3,9 @@ import { z } from "zod";
 import { getAdminSession, isValidSameOrigin } from "@/lib/auth/admin";
 import {
   approveStagedChange,
+  createStagingReviewPool,
   rejectStagedChange,
+  revalidatePublicModelsCache,
   StagingReviewError,
 } from "@/lib/db/staging-review";
 import { logError } from "@/lib/logging";
@@ -69,35 +71,58 @@ export async function POST(request: Request) {
 
   const uniqueIds = Array.from(new Set(parsed.data.ids));
   const succeeded: number[] = [];
-  const failed: Array<{ id: number; error: string }> = [];
+  const failed: Array<{ id: number; error: string; statusCode?: number }> = [];
+  const sharedPool = createStagingReviewPool();
 
-  for (const id of uniqueIds) {
-    try {
-      if (parsed.data.action === "approve") {
-        await approveStagedChange({ id, actorGithubId: session.githubId });
-      } else {
-        await rejectStagedChange({
-          id,
-          actorGithubId: session.githubId,
-          reason: parsed.data.reason,
-        });
-      }
-      succeeded.push(id);
-    } catch (err) {
-      if (err instanceof StagingReviewError) {
-        failed.push({ id, error: err.message });
-      } else {
-        logError("admin_batch_item_failed", {
-          id,
-          message: err instanceof Error ? err.message : "unknown",
-        });
-        failed.push({ id, error: "Unexpected error processing item." });
+  try {
+    for (const id of uniqueIds) {
+      try {
+        if (parsed.data.action === "approve") {
+          await approveStagedChange({
+            id,
+            actorGithubId: session.githubId,
+            pool: sharedPool,
+            skipRevalidate: true,
+          });
+        } else {
+          await rejectStagedChange({
+            id,
+            actorGithubId: session.githubId,
+            reason: parsed.data.reason,
+            pool: sharedPool,
+          });
+        }
+        succeeded.push(id);
+      } catch (err) {
+        if (err instanceof StagingReviewError) {
+          failed.push({ id, error: err.message, statusCode: err.statusCode });
+        } else {
+          logError("admin_batch_item_failed", {
+            id,
+            message: err instanceof Error ? err.message : "unknown",
+          });
+          failed.push({ id, error: "Unexpected error processing item.", statusCode: 500 });
+        }
       }
     }
+  } finally {
+    await sharedPool.end();
   }
 
+  if (parsed.data.action === "approve" && succeeded.length > 0) {
+    revalidatePublicModelsCache();
+  }
+
+  const status =
+    failed.length === 0 ? 200 : succeeded.length > 0 ? 207 : (failed[0]?.statusCode ?? 422);
+
   return NextResponse.json(
-    { ok: failed.length === 0, action: parsed.data.action, succeeded, failed },
-    { headers: { "Cache-Control": "no-store" } },
+    {
+      ok: failed.length === 0,
+      action: parsed.data.action,
+      succeeded,
+      failed: failed.map(({ id, error }) => ({ id, error })),
+    },
+    { status, headers: { "Cache-Control": "no-store" } },
   );
 }

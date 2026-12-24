@@ -283,28 +283,33 @@ describe("Part A: Seed completeness & truthful public JSON", () => {
           return {
             from: () => ({
               innerJoin: () => ({
-                where: async () => [
-                  {
-                    modelId: 1,
-                    inputPerMtok: "3",
-                    outputPerMtok: "15",
-                    cachedInputPerMtok: null,
-                    effectiveFrom: new Date("2026-12-20T00:00:00Z"),
-                    notes: null,
-                    sourceUrl: "https://www.anthropic.com",
-                    sourcePublisher: "Anthropic",
-                  },
-                  {
-                    modelId: 2,
-                    inputPerMtok: "2",
-                    outputPerMtok: "8",
-                    cachedInputPerMtok: null,
-                    effectiveFrom: new Date("2026-12-23T00:00:00Z"),
-                    notes: "verified: openrouter-sync",
-                    sourceUrl: "https://openrouter.ai/models",
-                    sourcePublisher: "OpenRouter",
-                  },
-                ],
+                where: () => {
+                  const rows = [
+                    {
+                      modelId: 1,
+                      inputPerMtok: "3",
+                      outputPerMtok: "15",
+                      cachedInputPerMtok: null,
+                      effectiveFrom: new Date("2026-12-20T00:00:00Z"),
+                      notes: null,
+                      sourceUrl: "https://www.anthropic.com",
+                      sourcePublisher: "Anthropic",
+                    },
+                    {
+                      modelId: 2,
+                      inputPerMtok: "2",
+                      outputPerMtok: "8",
+                      cachedInputPerMtok: null,
+                      effectiveFrom: new Date("2026-12-23T00:00:00Z"),
+                      notes: "verified: openrouter-sync",
+                      sourceUrl: "https://openrouter.ai/models",
+                      sourcePublisher: "OpenRouter",
+                    },
+                  ];
+                  return Object.assign(Promise.resolve(rows), {
+                    orderBy: async () => rows,
+                  });
+                },
               }),
             }),
           };

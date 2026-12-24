@@ -1,19 +1,18 @@
-import { timingSafeEqual } from "node:crypto";
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import { trackSecuritySpike } from "@/lib/logging";
 import { getClientIp, getSensitiveApiRateLimiter } from "@/lib/rate-limit";
+import { constantTimeEqualStrings } from "@/lib/sync/webhook";
+
+export const dynamic = "force-dynamic";
 
 function isAuthorized(request: Request): boolean {
   const secret = process.env.REVALIDATE_SECRET?.trim();
-  if (!secret) return false;
+  if (!secret || /replace[-_ ]?with|changeme|placeholder/i.test(secret)) return false;
 
   const authHeader = request.headers.get("authorization") ?? "";
-  const expected = `Bearer ${secret}`;
-  const a = Buffer.from(authHeader);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return constantTimeEqualStrings(authHeader, `Bearer ${secret}`);
 }
 
 /**
@@ -27,13 +26,22 @@ export async function POST(request: Request) {
     trackSecuritySpike("rate_limit_429");
     return NextResponse.json(
       { error: "Rate limit exceeded" },
-      { status: 429, headers: { "Retry-After": String(limitStatus.resetSeconds) } },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(limitStatus.resetSeconds),
+        },
+      },
     );
   }
 
   if (!isAuthorized(request)) {
     trackSecuritySpike("auth_401");
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   try {
@@ -42,5 +50,8 @@ export async function POST(request: Request) {
     // No incremental cache in unit-test environment
   }
 
-  return NextResponse.json({ ok: true, revalidated: [MODELS_PUBLIC_TAG] });
+  return NextResponse.json(
+    { ok: true, revalidated: [MODELS_PUBLIC_TAG] },
+    { headers: { "Cache-Control": "no-store" } },
+  );
 }

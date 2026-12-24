@@ -1,18 +1,17 @@
-import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
-import { trackSecuritySpike } from "@/lib/logging";
+import { logError, trackSecuritySpike } from "@/lib/logging";
 import { getClientIp, getSensitiveApiRateLimiter } from "@/lib/rate-limit";
-import { syncLiveModels } from "@/lib/sync/live-sync";
+import { SyncAlreadyRunningError, syncLiveModels } from "@/lib/sync/live-sync";
+import { constantTimeEqualStrings } from "@/lib/sync/webhook";
+
+export const dynamic = "force-dynamic";
 
 function isAuthorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET?.trim();
-  if (!secret) return false;
+  if (!secret || /replace[-_ ]?with|changeme|placeholder/i.test(secret)) return false;
 
   const authHeader = request.headers.get("authorization") ?? "";
-  const expected = `Bearer ${secret}`;
-  const a = Buffer.from(authHeader);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return constantTimeEqualStrings(authHeader, `Bearer ${secret}`);
 }
 
 export async function GET(request: Request) {
@@ -22,20 +21,40 @@ export async function GET(request: Request) {
     trackSecuritySpike("rate_limit_429");
     return NextResponse.json(
       { error: "Rate limit exceeded" },
-      { status: 429, headers: { "Retry-After": String(limitStatus.resetSeconds) } },
+      {
+        status: 429,
+        headers: {
+          "Cache-Control": "no-store",
+          "Retry-After": String(limitStatus.resetSeconds),
+        },
+      },
     );
   }
 
   if (!isAuthorized(request)) {
     trackSecuritySpike("auth_401");
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   try {
     const result = await syncLiveModels();
-    return NextResponse.json({ ok: true, ...result });
+    return NextResponse.json({ ok: true, ...result }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
-    console.error("Scheduled live model sync failed:", err);
-    return NextResponse.json({ error: "Sync failed" }, { status: 500 });
+    if (err instanceof SyncAlreadyRunningError) {
+      return NextResponse.json(
+        { error: "Sync already running" },
+        { status: 409, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    logError("cron_sync_failed", {
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return NextResponse.json(
+      { error: "Sync failed" },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
+    );
   }
 }
