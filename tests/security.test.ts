@@ -6,7 +6,7 @@ import { POST as postAuthLogout } from "@/app/api/auth/logout/route";
 import { GET as getCronSync } from "@/app/api/cron/sync/route";
 import { GET as getV1Models } from "@/app/api/v1/models/route";
 import { resolveRequestOrigin } from "@/lib/auth/admin";
-import { middleware } from "@/middleware";
+import { proxy } from "@/proxy";
 import { scrubObject } from "@/lib/logging";
 import {
   getAdminRateLimiter,
@@ -77,14 +77,10 @@ describe("Security baseline & hostile input tests", () => {
 
   it("attaches security headers and Vercel Analytics CSP directives on requests", () => {
     const req = new NextRequest("http://localhost:3000/");
-    const res = middleware(req);
+    const res = proxy(req);
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-security-policy-report-only")).toContain(
-      "frame-ancestors 'none'",
-    );
-    expect(res.headers.get("content-security-policy-report-only")).toContain(
-      "https://va.vercel-scripts.com",
-    );
+    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
+    expect(res.headers.get("content-security-policy")).toContain("https://va.vercel-scripts.com");
     expect(res.headers.get("strict-transport-security")).toContain("max-age=31536000");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(res.headers.get("x-frame-options")).toBe("DENY");

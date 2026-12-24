@@ -2,7 +2,14 @@ export function computeBlendedPrice(
   inputPerMtok: number | null,
   outputPerMtok: number | null,
 ): number | null {
-  if (inputPerMtok === null || outputPerMtok === null) {
+  if (
+    inputPerMtok === null ||
+    outputPerMtok === null ||
+    !Number.isFinite(inputPerMtok) ||
+    !Number.isFinite(outputPerMtok) ||
+    inputPerMtok < 0 ||
+    outputPerMtok < 0
+  ) {
     return null;
   }
   return (3 * inputPerMtok + outputPerMtok) / 4;
@@ -12,7 +19,14 @@ export function computeIntelligencePerDollar(
   intelligenceIndex: number | null,
   blendedPrice: number | null,
 ): number | null {
-  if (intelligenceIndex === null || blendedPrice === null || blendedPrice <= 0) {
+  if (
+    intelligenceIndex === null ||
+    blendedPrice === null ||
+    !Number.isFinite(intelligenceIndex) ||
+    !Number.isFinite(blendedPrice) ||
+    intelligenceIndex < 0 ||
+    blendedPrice <= 0
+  ) {
     return null;
   }
   return intelligenceIndex / blendedPrice;

@@ -1,9 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-export function buildSecurityHeaders(nonce: string): Record<string, string> {
-  const cspReportOnly = [
+export function buildSecurityHeaders(): Record<string, string> {
+  // Host-based enforcing CSP preserves static ISR (revalidate = 300) without
+  // requiring per-request dynamic rendering for nonces.
+  const csp = [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'strict-dynamic' https://va.vercel-scripts.com`,
+    "script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob:",
     "font-src 'self' data:",
@@ -15,7 +17,7 @@ export function buildSecurityHeaders(nonce: string): Record<string, string> {
   ].join("; ");
 
   return {
-    "Content-Security-Policy-Report-Only": cspReportOnly,
+    "Content-Security-Policy": csp,
     "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
@@ -25,18 +27,16 @@ export function buildSecurityHeaders(nonce: string): Record<string, string> {
   };
 }
 
-export function middleware(request: NextRequest) {
-  const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
-  const headers = buildSecurityHeaders(nonce);
-
-  const requestHeaders = new Headers(request.headers);
-  requestHeaders.set("x-nonce", nonce);
-
-  const res = NextResponse.next({ request: { headers: requestHeaders } });
+export function proxy(_request: NextRequest) {
+  void _request;
+  const headers = buildSecurityHeaders();
+  const res = NextResponse.next();
   for (const [k, v] of Object.entries(headers)) res.headers.set(k, v);
   return res;
 }
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"],
+  matcher: [
+    "/((?!_next/static|_next/image|api/|data/|favicon.ico|icon.svg|robots.txt|sitemap.xml|rss.xml|.*\\.png$).*)",
+  ],
 };

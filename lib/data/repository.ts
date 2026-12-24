@@ -6,7 +6,8 @@ import type { CompanyItem, CompanySlug, ModelItem, ModelPriceHistoryPoint } from
 import { computeBlendedPrice } from "@/lib/pricing";
 import { createDbClient } from "@/lib/db";
 import { companies, models, prices, scores, benchmarks, sources } from "@/lib/db/schema";
-import { MODELS_PUBLIC_TAG, companyTag, modelTag } from "@/lib/cache/tags";
+import { MODELS_PUBLIC_TAG, modelTag } from "@/lib/cache/tags";
+import { logError } from "@/lib/logging";
 
 const FALLBACK_COMPANY_META = new Map(COMPANIES.map((c) => [c.slug, c]));
 const FALLBACK_MODEL_META = new Map(MODELS.map((m) => [m.slug, m]));
@@ -82,10 +83,9 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
     lastGoodCompanies = result;
     return result;
   } catch (err) {
-    console.error(
-      "[repository] fetchCompaniesFromDb failed while DATABASE_URL is configured:",
-      err instanceof Error ? err.message : err,
-    );
+    logError("repository_fetch_companies_failed", {
+      message: err instanceof Error ? err.message : String(err),
+    });
     if (lastGoodCompanies) return lastGoodCompanies;
     throw new DatabaseUnavailableError();
   } finally {
@@ -100,57 +100,57 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
 
   const { db, client } = createDbClient();
   try {
-    const modelRows = await db.select().from(models).orderBy(desc(models.releasedAt));
+    const [modelRows, companyRows, activePrices, scoreRows] = await Promise.all([
+      db.select().from(models).orderBy(desc(models.releasedAt)),
+      db.select().from(companies),
+      db
+        .select({
+          modelId: prices.modelId,
+          inputPerMtok: prices.inputPerMtok,
+          outputPerMtok: prices.outputPerMtok,
+          cachedInputPerMtok: prices.cachedInputPerMtok,
+          effectiveFrom: prices.effectiveFrom,
+          notes: prices.notes,
+          sourceUrl: sources.url,
+          sourcePublisher: sources.publisher,
+        })
+        .from(prices)
+        .innerJoin(sources, eq(prices.sourceId, sources.id))
+        .where(isNull(prices.effectiveTo))
+        .orderBy(desc(prices.effectiveFrom), desc(prices.id)),
+      db
+        .select({
+          modelId: scores.modelId,
+          benchmarkSlug: benchmarks.slug,
+          benchmarkName: benchmarks.name,
+          publisher: benchmarks.publisher,
+          kind: benchmarks.kind,
+          valueText: scores.valueText,
+          valueNum: scores.valueNum,
+          unit: scores.unit,
+          measuredAt: scores.measuredAt,
+          sourceUrl: sources.url,
+          description: benchmarks.description,
+        })
+        .from(scores)
+        .innerJoin(benchmarks, eq(scores.benchmarkId, benchmarks.id))
+        .innerJoin(sources, eq(scores.sourceId, sources.id))
+        .where(eq(scores.isPreferred, true))
+        .orderBy(desc(scores.measuredAt), desc(scores.id)),
+    ]);
+
     if (modelRows.length === 0) {
       if (lastGoodModels) return lastGoodModels;
       throw new DatabaseUnavailableError("Models table is empty.");
     }
 
-    const companyRows = await db.select().from(companies);
     const companyById = new Map(companyRows.map((c) => [c.id, c]));
-
-    const activePrices = await db
-      .select({
-        modelId: prices.modelId,
-        inputPerMtok: prices.inputPerMtok,
-        outputPerMtok: prices.outputPerMtok,
-        cachedInputPerMtok: prices.cachedInputPerMtok,
-        effectiveFrom: prices.effectiveFrom,
-        notes: prices.notes,
-        sourceUrl: sources.url,
-        sourcePublisher: sources.publisher,
-      })
-      .from(prices)
-      .innerJoin(sources, eq(prices.sourceId, sources.id))
-      .where(isNull(prices.effectiveTo))
-      .orderBy(desc(prices.effectiveFrom), desc(prices.id));
-
     const priceByModelId = new Map<number, (typeof activePrices)[number]>();
     for (const p of activePrices) {
       if (!priceByModelId.has(p.modelId)) {
         priceByModelId.set(p.modelId, p);
       }
     }
-
-    const scoreRows = await db
-      .select({
-        modelId: scores.modelId,
-        benchmarkSlug: benchmarks.slug,
-        benchmarkName: benchmarks.name,
-        publisher: benchmarks.publisher,
-        kind: benchmarks.kind,
-        valueText: scores.valueText,
-        valueNum: scores.valueNum,
-        unit: scores.unit,
-        measuredAt: scores.measuredAt,
-        sourceUrl: sources.url,
-        description: benchmarks.description,
-      })
-      .from(scores)
-      .innerJoin(benchmarks, eq(scores.benchmarkId, benchmarks.id))
-      .innerJoin(sources, eq(scores.sourceId, sources.id))
-      .where(eq(scores.isPreferred, true))
-      .orderBy(desc(scores.measuredAt), desc(scores.id));
 
     const scoresByModelId = new Map<number, ModelItem["scores"]>();
     for (const s of scoreRows) {
@@ -160,8 +160,8 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         benchmarkName: s.benchmarkName,
         publisher: s.publisher,
         kind: s.kind,
-        valueText: s.valueText ?? (s.valueNum ? String(s.valueNum) : "—"),
-        valueNum: s.valueNum ? Number(s.valueNum) : null,
+        valueText: s.valueText ?? (s.valueNum !== null ? String(s.valueNum) : "—"),
+        valueNum: s.valueNum !== null ? Number(s.valueNum) : null,
         unit: s.unit,
         measuredAt: s.measuredAt.toISOString().slice(0, 10),
         sourceUrl: s.sourceUrl,
@@ -225,10 +225,9 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
     lastGoodModels = result;
     return result;
   } catch (err) {
-    console.error(
-      "[repository] fetchModelsFromDb failed while DATABASE_URL is configured:",
-      err instanceof Error ? err.message : err,
-    );
+    logError("repository_fetch_models_failed", {
+      message: err instanceof Error ? err.message : String(err),
+    });
     if (lastGoodModels) return lastGoodModels;
     throw new DatabaseUnavailableError();
   } finally {
@@ -252,7 +251,10 @@ async function fetchLastUpdatedLabelFromDb(): Promise<string> {
       return `Updated ${latestPrice.effectiveFrom.toISOString().slice(0, 10)}`;
     }
     return "Database active";
-  } catch {
+  } catch (err) {
+    logError("repository_fetch_last_updated_failed", {
+      message: err instanceof Error ? err.message : String(err),
+    });
     return "Database active";
   } finally {
     await client.end();
@@ -276,7 +278,7 @@ async function withPublicCache<T>(
   tags: string[],
 ): Promise<T> {
   try {
-    const cached = unstable_cache(fn, keys, { tags, revalidate: 3600 });
+    const cached = unstable_cache(fn, keys, { tags, revalidate: 300 });
     return await cached();
   } catch (err) {
     if (err instanceof Error && err.message.includes("incrementalCache missing")) {
@@ -294,26 +296,16 @@ export function getModels(): Promise<ModelItem[]> {
   return withPublicCache(fetchModelsFromDb, ["repository:models"], [MODELS_PUBLIC_TAG]);
 }
 
-export function getModel(slug: string): Promise<ModelItem | null> {
-  return withPublicCache(
-    async () => {
-      const all = await fetchModelsFromDb();
-      return all.find((m) => m.slug === slug) ?? null;
-    },
-    [`repository:model:${slug}`],
-    [MODELS_PUBLIC_TAG, modelTag(slug)],
-  );
+export async function getModel(slug: string): Promise<ModelItem | null> {
+  if (!/^[a-z0-9-]+$/.test(slug)) return null;
+  const all = await getModels();
+  return all.find((m) => m.slug === slug) ?? null;
 }
 
-export function getModelsByCompany(companySlug: string): Promise<ModelItem[]> {
-  return withPublicCache(
-    async () => {
-      const all = await fetchModelsFromDb();
-      return all.filter((m) => m.companySlug === companySlug);
-    },
-    [`repository:company:${companySlug}`],
-    [MODELS_PUBLIC_TAG, companyTag(companySlug)],
-  );
+export async function getModelsByCompany(companySlug: string): Promise<ModelItem[]> {
+  if (!/^[a-z0-9-]+$/.test(companySlug)) return [];
+  const all = await getModels();
+  return all.filter((m) => m.companySlug === companySlug);
 }
 
 export async function fetchModelPriceHistoryFromDb(
@@ -378,14 +370,21 @@ export async function fetchModelPriceHistoryFromDb(
         sourcePublisher: r.sourcePublisher,
       };
     });
-  } catch {
+  } catch (err) {
+    logError("repository_fetch_price_history_failed", {
+      slug,
+      message: err instanceof Error ? err.message : String(err),
+    });
     return [];
   } finally {
     await client.end();
   }
 }
 
-export function getModelPriceHistory(slug: string): Promise<ModelPriceHistoryPoint[]> {
+export async function getModelPriceHistory(slug: string): Promise<ModelPriceHistoryPoint[]> {
+  if (!/^[a-z0-9-]+$/.test(slug)) return [];
+  const existing = await getModel(slug);
+  if (!existing) return [];
   return withPublicCache(
     () => fetchModelPriceHistoryFromDb(slug),
     [`repository:price-history:${slug}`],
