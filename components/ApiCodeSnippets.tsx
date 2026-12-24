@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelItem } from "@/lib/data/types";
 import { buildApiSnippets } from "@/lib/calculator";
+import { resolveOllamaEntry } from "@/lib/ollama";
 
 interface ApiCodeSnippetsProps {
   model: ModelItem;
@@ -23,6 +24,7 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
   }, []);
 
   const snippets = useMemo(() => buildApiSnippets(model), [model]);
+  const ollamaEntry = useMemo(() => resolveOllamaEntry(model), [model]);
 
   const tabs = useMemo(() => {
     const list: { id: SnippetTabId; label: string }[] = [
@@ -39,7 +41,9 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
   const resolvedTab: SnippetTabId = activeTab === "ollama" && !snippets.ollama ? "curl" : activeTab;
 
   const activeCode =
-    resolvedTab === "ollama" ? (snippets.ollama ?? snippets.curl) : snippets[resolvedTab];
+    resolvedTab === "ollama"
+      ? (ollamaEntry?.command ?? snippets.ollama ?? snippets.curl)
+      : snippets[resolvedTab];
 
   const handleCopy = async () => {
     try {
@@ -124,6 +128,35 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
       >
         <code>{activeCode}</code>
       </pre>
+      {resolvedTab === "ollama" && ollamaEntry && (
+        <p className="mt-2.5 text-xs text-[var(--mute)]">
+          {ollamaEntry.verified ? (
+            <>
+              Official Ollama library tag:{" "}
+              <a
+                href={ollamaEntry.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
+              >
+                {ollamaEntry.tag} ↗
+              </a>
+            </>
+          ) : (
+            <>
+              No verified Ollama tag mapped yet —{" "}
+              <a
+                href={ollamaEntry.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
+              >
+                search Ollama Library ↗
+              </a>
+            </>
+          )}
+        </p>
+      )}
       {hasMediaOutput && (
         <p className="mt-2.5 text-xs text-[var(--mute)]">
           Note: This model returns {model.modalitiesOut.join(" + ")} output — check provider docs

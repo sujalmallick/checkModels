@@ -244,6 +244,46 @@ export const BRAND_PALETTES: Record<string, BrandPalette> = {
     verified: true,
     sourceNote: "Official Amazon orange & squid ink.",
   },
+  nvidia: {
+    cardBg: "#76b900",
+    cardSpine: "#5a8f00",
+    cardInk: DARK_INK,
+    accent: "#76b900",
+    verified: true,
+    sourceNote: "Official NVIDIA green.",
+  },
+  tencent: {
+    cardBg: "#056b7a",
+    cardSpine: "#0ea5b7",
+    cardInk: LIGHT_INK,
+    accent: "#0ea5b7",
+    verified: false,
+    sourceNote: "Distinct deep teal for Tencent Hunyuan.",
+  },
+  xiaomi: {
+    cardBg: "#b83a14",
+    cardSpine: "#ff6900",
+    cardInk: LIGHT_INK,
+    accent: "#ff6900",
+    verified: true,
+    sourceNote: "Deepened Xiaomi Mi orange for >= 4.5:1 contrast.",
+  },
+  thinkingmachines: {
+    cardBg: "#4f3d58",
+    cardSpine: "#b794f4",
+    cardInk: LIGHT_INK,
+    accent: "#b794f4",
+    verified: false,
+    sourceNote: "Distinct plum-slate for Thinking Machines.",
+  },
+  liquid: {
+    cardBg: "#a2d8e8",
+    cardSpine: "#0284c7",
+    cardInk: DARK_INK,
+    accent: "#0284c7",
+    verified: false,
+    sourceNote: "Distinct ice-cyan for Liquid AI.",
+  },
 };
 
 export function getCompanyPalette(slug: string): BrandPalette {

@@ -291,6 +291,59 @@ export function CompanyLogo({ slug, size = 20, className = "" }: CompanyLogoProp
         </svg>
       );
 
+    case "nvidia":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none">
+          <path
+            d="M3 12c2.4-4 6-6 9.5-6 3.7 0 6.8 2 8.5 6-1.7 4-4.8 6-8.5 6C9 18 5.4 16 3 12Z"
+            stroke="#76B900"
+            strokeWidth="2"
+            strokeLinejoin="round"
+          />
+          <circle cx="12.5" cy="12" r="2.6" fill="#76B900" />
+        </svg>
+      );
+
+    case "tencent":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none">
+          <path d="M4.5 7h15l-2.4 3h-3.6l-2.6 7.5H8l2.6-7.5H4.5V7Z" fill="#0EA5B7" />
+        </svg>
+      );
+
+    case "xiaomi":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none">
+          <rect x="2" y="2" width="20" height="20" rx="6" fill="#FF6900" />
+          <path
+            d="M6.5 16V8.5h4.2c1.5 0 2.3.8 2.3 2.3V16h-1.8v-4.8c0-.7-.3-1-1-1H8.3V16H6.5Zm8.9 0V8.5h1.9V16h-1.9Z"
+            fill="#FFFFFF"
+          />
+        </svg>
+      );
+
+    case "thinkingmachines":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+          <rect x="4" y="4" width="16" height="16" rx="4" />
+          <path d="M8.5 9h7M12 9v6.5" strokeLinecap="round" />
+          <circle cx="15.5" cy="15.5" r="1.2" fill="#B794F4" stroke="none" />
+        </svg>
+      );
+
+    case "liquid":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none">
+          <path
+            d="M12 3.5c3.5 4.4 6 7.4 6 10.6a6 6 0 1 1-12 0c0-3.2 2.5-6.2 6-10.6Z"
+            stroke="#0284C7"
+            strokeWidth="2"
+            fill="#A2D8E8"
+            fillOpacity="0.35"
+          />
+        </svg>
+      );
+
     default:
       return (
         <svg {...common} viewBox="0 0 24 24">

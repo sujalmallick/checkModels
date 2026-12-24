@@ -385,9 +385,45 @@ const TRACKED_COMPANIES: Record<
     blurb: "Amazon Nova and Ergo models on AWS Bedrock.",
     sortOrder: 14,
   },
+  nvidia: {
+    slug: "nvidia",
+    name: "NVIDIA",
+    website: "https://build.nvidia.com",
+    blurb: "Nemotron open-weight models for reasoning, vision, and agents.",
+    sortOrder: 15,
+  },
+  tencent: {
+    slug: "tencent",
+    name: "Tencent",
+    website: "https://hunyuan.tencent.com",
+    blurb: "Hunyuan open-weight multimodal and fast models.",
+    sortOrder: 16,
+  },
+  xiaomi: {
+    slug: "xiaomi",
+    name: "Xiaomi",
+    website: "https://huggingface.co/XiaomiMiMo",
+    blurb: "MiMo open-weight reasoning and coding models.",
+    sortOrder: 17,
+  },
+  thinkingmachines: {
+    slug: "thinkingmachines",
+    name: "Thinking Machines",
+    website: "https://thinkingmachines.ai",
+    blurb: "Inkling open-weight models for reasoning and agents.",
+    sortOrder: 18,
+  },
+  liquid: {
+    slug: "liquid",
+    name: "Liquid AI",
+    website: "https://www.liquid.ai",
+    blurb: "Compact LFM open-weight models for fast and edge inference.",
+    sortOrder: 19,
+  },
 };
 
 export const MAX_MODELS_PER_COMPANY = 15;
+export const MIN_OPEN_WEIGHTS_PER_COMPANY = 4;
 const OPENROUTER_SOURCE_URL = "https://openrouter.ai/api/v1/models";
 const AA_SOURCE_URL = "https://artificialanalysis.ai/api/v2/language/models/free";
 
@@ -733,13 +769,29 @@ export function selectTrackedOpenRouterModels(
     }
   }
 
-  // Pass 3: up to MAX_MODELS_PER_COMPANY newest models per company slug (without duplicates).
+  // Pass 3: reserve up to MIN_OPEN_WEIGHTS_PER_COMPANY newest open-weight models first
+  // so labs like Google (Gemma) and OpenAI (gpt-oss) keep open-weight coverage,
+  // then fill remaining slots up to MAX_MODELS_PER_COMPANY newest models per company slug.
   for (const companyMeta of companyOrder) {
     const list = byCompany.get(companyMeta.slug) ?? [];
-    for (const entry of list.slice(0, MAX_MODELS_PER_COMPANY)) {
+    let pickedForCompany = 0;
+
+    for (const entry of list) {
+      if (pickedForCompany >= MIN_OPEN_WEIGHTS_PER_COMPANY) break;
+      if (!entry.model.is_open_weight) continue;
       if (!selectedIds.has(entry.model.id)) {
         selectedIds.add(entry.model.id);
         selected.push(entry);
+        pickedForCompany += 1;
+      }
+    }
+
+    for (const entry of list) {
+      if (pickedForCompany >= MAX_MODELS_PER_COMPANY) break;
+      if (!selectedIds.has(entry.model.id)) {
+        selectedIds.add(entry.model.id);
+        selected.push(entry);
+        pickedForCompany += 1;
       }
     }
   }
