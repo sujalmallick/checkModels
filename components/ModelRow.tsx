@@ -35,6 +35,7 @@ export function ModelRow({
   const router = useRouter();
   const [copied, setCopied] = useState(false);
   const clickTimerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearClickTimer = () => {
     if (clickTimerRef.current !== null) {
@@ -43,7 +44,13 @@ export function ModelRow({
     }
   };
 
-  useEffect(() => () => clearClickTimer(), []);
+  useEffect(
+    () => () => {
+      clearClickTimer();
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    },
+    [],
+  );
 
   const handleNameClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     clearClickTimer();
@@ -76,12 +83,17 @@ export function ModelRow({
     router.push(`/m/${model.slug}`);
   };
 
-  const handleCopyApiId = (e: React.MouseEvent) => {
+  const handleCopyApiId = async (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!model.apiId) return;
-    void navigator.clipboard?.writeText(model.apiId);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    try {
+      await navigator.clipboard.writeText(model.apiId);
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
   };
 
   return (

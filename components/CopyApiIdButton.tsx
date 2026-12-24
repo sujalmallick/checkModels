@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface CopyApiIdButtonProps {
   apiId: string | null;
@@ -8,15 +8,27 @@ interface CopyApiIdButtonProps {
 
 export function CopyApiIdButton({ apiId }: CopyApiIdButtonProps) {
   const [copied, setCopied] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   if (!apiId) {
     return <span className="font-mono text-sm text-[var(--mute)]">—</span>;
   }
 
-  const handleCopy = () => {
-    void navigator.clipboard?.writeText(apiId);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(apiId);
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
   };
 
   return (

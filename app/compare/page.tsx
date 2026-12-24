@@ -5,6 +5,7 @@ import { getModels } from "@/lib/data/repository";
 import { buildBreadcrumbJsonLd } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { ComparePageClient } from "@/components/ComparePageClient";
+import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
 export const revalidate = 300;
@@ -67,6 +68,7 @@ export default async function ComparePage() {
           <ComparePageClient models={models} />
         </Suspense>
       </main>
+      <Footer />
     </div>
   );
 }

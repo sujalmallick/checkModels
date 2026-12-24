@@ -209,10 +209,12 @@ describe("estimateWorkloadCost", () => {
     expect(estimateWorkloadCost(missingInput, WORKLOAD_PRESETS.chat).hasPricing).toBe(false);
   });
 
-  it("formats tiny savings without rendering -0%", () => {
+  it("formats tiny and near-100% savings accurately without rounding to -0% or -100%", () => {
     expect(formatSavingsPct(0)).toBe("0%");
     expect(formatSavingsPct(0.3)).toBe("-<1%");
     expect(formatSavingsPct(12.6)).toBe("-13%");
+    expect(formatSavingsPct(99.51)).toBe("-99%");
+    expect(formatSavingsPct(100)).toBe("-100%");
   });
 });
 

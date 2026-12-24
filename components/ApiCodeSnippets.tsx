@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelItem } from "@/lib/data/types";
 import { buildApiSnippets } from "@/lib/calculator";
 
@@ -15,6 +15,12 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
   const [activeTab, setActiveTab] = useState<SnippetTabId>("curl");
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const snippets = useMemo(() => buildApiSnippets(model), [model]);
 
@@ -35,11 +41,15 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
   const activeCode =
     resolvedTab === "ollama" ? (snippets.ollama ?? snippets.curl) : snippets[resolvedTab];
 
-  const handleCopy = () => {
-    void navigator.clipboard?.writeText(activeCode);
-    setCopied(true);
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => setCopied(false), 1500);
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(activeCode);
+      setCopied(true);
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
   };
 
   const handleTabChange = (tabId: SnippetTabId) => {

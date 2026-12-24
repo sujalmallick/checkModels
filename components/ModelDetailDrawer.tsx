@@ -25,6 +25,13 @@ export function ModelDetailDrawer({
   onToggleCompare,
 }: ModelDetailDrawerProps) {
   const [copied, setCopied] = useState(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    };
+  }, []);
   const dialogRef = useRef<HTMLElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -107,11 +114,16 @@ export function ModelDetailDrawer({
       ? Math.round(model.parameterCountB * 0.5 + 2)
       : null;
 
-  const handleCopyApi = () => {
+  const handleCopyApi = async () => {
     if (!model.apiId) return;
-    void navigator.clipboard?.writeText(model.apiId);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1500);
+    try {
+      await navigator.clipboard.writeText(model.apiId);
+      setCopied(true);
+      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setCopied(false);
+    }
   };
 
   return (

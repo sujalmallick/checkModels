@@ -8,6 +8,7 @@ import { buildBreadcrumbJsonLd, buildCompanySeoMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { PriceCell } from "@/components/PriceCell";
+import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
 export const revalidate = 300;
@@ -112,6 +113,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
           </div>
         </section>
       </main>
+      <Footer />
     </div>
   );
 }
