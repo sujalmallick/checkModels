@@ -141,16 +141,16 @@ describe("alignBenchmarks", () => {
 });
 
 describe("formatCompareMarkdown", () => {
-  it("returns empty string for zero models and escapes pipe characters", () => {
+  it("returns empty string for zero models and escapes backslashes and pipe characters", () => {
     expect(formatCompareMarkdown([])).toBe("");
     const m = makeModel({
       slug: "pipe",
-      name: "Model | Pro",
+      name: "Model \\| Pro",
       apiId: "model-pipe-v1",
       cachedInputPerMtok: 0.25,
     });
     const md = formatCompareMarkdown([m]);
-    expect(md).toContain("Model \\| Pro");
+    expect(md).toContain("Model \\\\\\| Pro");
     expect(md).toContain("Cached input (1M)");
     expect(md).toContain("`model-pipe-v1`");
   });
