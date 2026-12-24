@@ -1,7 +1,10 @@
 import { and, desc, eq, isNull } from "drizzle-orm";
+import { unstable_cache } from "next/cache";
+import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import { createDbClient, type DbClient } from "@/lib/db";
 import { changelog, companies, models, prices } from "@/lib/db/schema";
 import { MODELS } from "@/lib/data/models";
+import { logError } from "@/lib/logging";
 import { computeBlendedPrice, formatPrice } from "@/lib/pricing";
 import { SITE_URL } from "@/lib/seo";
 
@@ -171,7 +174,7 @@ export function getStaticChangelogItems(): ChangelogItem[] {
   return entries.sort((a, b) => b.happenedAt.localeCompare(a.happenedAt));
 }
 
-export async function getChangelogItems(): Promise<ChangelogItem[]> {
+async function fetchChangelogItemsFromDb(): Promise<ChangelogItem[]> {
   const url = process.env.DATABASE_URL;
   if (!url || url.includes("replace-with")) {
     return getStaticChangelogItems();
@@ -254,15 +257,37 @@ export async function getChangelogItems(): Promise<ChangelogItem[]> {
       return getStaticChangelogItems();
     }
     return items.sort((a, b) => b.happenedAt.localeCompare(a.happenedAt));
-  } catch {
+  } catch (err) {
+    logError("changelog_fetch_failed", {
+      message: err instanceof Error ? err.message : String(err),
+    });
     return getStaticChangelogItems();
   } finally {
     await client.end();
   }
 }
 
+export async function getChangelogItems(): Promise<ChangelogItem[]> {
+  try {
+    const cached = unstable_cache(fetchChangelogItemsFromDb, ["public-changelog-v1"], {
+      tags: [MODELS_PUBLIC_TAG],
+      revalidate: 300,
+    });
+    return await cached();
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("incrementalCache missing")) {
+      return fetchChangelogItemsFromDb();
+    }
+    logError("changelog_cache_failed", {
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return getStaticChangelogItems();
+  }
+}
+
 function escapeXml(value: string): string {
   return value
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
     .replaceAll(">", "&gt;")
@@ -283,12 +308,15 @@ export function buildRssXml(items: ChangelogItem[]): string {
               ? ` [Deprecating ${item.deprecationDate}]`
               : " [Deprecated]"
             : "";
+      const parsedMs = Date.parse(item.happenedAt);
+      const pubDateLine = Number.isFinite(parsedMs)
+        ? `\n      <pubDate>${new Date(parsedMs).toUTCString()}</pubDate>`
+        : "";
       return `    <item>
       <title>${escapeXml(`${item.companyName} ${item.modelName} — ${item.kind}${badge}`)}</title>
       <category>${escapeXml(item.kind)}</category>
       <link>${escapeXml(`${SITE_URL}/m/${item.modelSlug}`)}</link>
-      <guid isPermaLink="false">${escapeXml(item.id)}</guid>
-      <pubDate>${new Date(item.happenedAt).toUTCString()}</pubDate>
+      <guid isPermaLink="false">${escapeXml(item.id)}</guid>${pubDateLine}
       <description>${escapeXml(item.summary)}</description>
     </item>`;
     })

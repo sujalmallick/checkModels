@@ -41,9 +41,13 @@ export async function GET(request: Request) {
 
   const searchParams = new URL(request.url).searchParams;
   const rawState = searchParams.get("state") ?? "pending";
-  const state = ALLOWED_STATES.has(rawState as StagingState | "all")
-    ? (rawState as StagingState | "all")
-    : "pending";
+  if (!ALLOWED_STATES.has(rawState as StagingState | "all")) {
+    return NextResponse.json(
+      { error: "Invalid state parameter; expected pending, approved, rejected, or all." },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  const state = rawState as StagingState | "all";
 
   const rawDate = searchParams.get("date");
   let selectedDate: string | undefined;

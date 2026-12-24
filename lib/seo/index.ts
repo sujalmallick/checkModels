@@ -1,7 +1,10 @@
 import type { CompanyItem, ModelItem } from "@/lib/data/types";
 import { formatPrice, formatTokens } from "@/lib/pricing";
 
-export const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://checkmodels.dev";
+export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://checkmodels.dev").replace(
+  /\/+$/,
+  "",
+);
 
 export interface BenchmarkDirectoryEntry {
   slug: string;

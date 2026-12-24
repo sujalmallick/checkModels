@@ -1,6 +1,8 @@
+import { notFound } from "next/navigation";
 import { ImageResponse } from "next/og";
 import { getModel } from "@/lib/data/repository";
 import type { ModelItem } from "@/lib/data/types";
+import { logError } from "@/lib/logging";
 import { formatPrice, formatTokens } from "@/lib/pricing";
 
 export const size = {
@@ -12,10 +14,19 @@ export const contentType = "image/png";
 export default async function OpenGraphImage({ params }: { params: Promise<{ model: string }> }) {
   const { model: slug } = await params;
   let model: ModelItem | null = null;
+  let dbFailed = false;
   try {
     model = await getModel(slug);
-  } catch {
-    model = null;
+  } catch (err) {
+    dbFailed = true;
+    logError("opengraph_get_model_failed", {
+      slug,
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  if (!dbFailed && !model) {
+    notFound();
   }
 
   const title = model ? model.name : "checkModels";

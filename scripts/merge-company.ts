@@ -1,7 +1,5 @@
 import { eq, inArray } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import * as schema from "@/lib/db/schema";
+import { createWriteDbClient } from "@/lib/db";
 import { auditLog, companies, models } from "@/lib/db/schema";
 
 const FROM_SLUG = "alibaba-qwen";
@@ -14,8 +12,7 @@ async function main() {
     throw new Error("DATABASE_WRITE_URL or DATABASE_URL is required.");
   }
 
-  const client = postgres(dbUrl, { max: 1, connect_timeout: 20 });
-  const db = drizzle(client, { schema });
+  const { db, client } = createWriteDbClient(dbUrl);
   try {
     if (mode === "--rollback") {
       const auditId = Number(process.argv[3]);

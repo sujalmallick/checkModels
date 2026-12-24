@@ -1,3 +1,4 @@
+import { computeBlendedPrice } from "@/lib/pricing";
 import type { ModelItem } from "@/lib/data/types";
 import { parseQuery, type ParsedQuery } from "@/lib/query";
 import type { SearchProvider } from "@/lib/search";
@@ -94,9 +95,7 @@ export function filterAndSortModels(
 
   if (effectiveSort === "cheapest") {
     const blended = (m: ModelItem) =>
-      m.inputPerMtok !== null && m.outputPerMtok !== null
-        ? (3 * m.inputPerMtok + m.outputPerMtok) / 4
-        : Number.POSITIVE_INFINITY;
+      computeBlendedPrice(m.inputPerMtok, m.outputPerMtok) ?? Number.POSITIVE_INFINITY;
     result = [...result].sort((a, b) => blended(a) - blended(b));
   } else if (effectiveSort === "fastest" && allowAa) {
     result = [...result].sort((a, b) => (b.speedTokensPerSec ?? -1) - (a.speedTokensPerSec ?? -1));
