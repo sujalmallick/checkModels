@@ -12,6 +12,8 @@ interface SearchBoxProps {
   parsedQuery: ParsedQuery;
   suggestions: ModelItem[];
   onSelectModel: (slug: string) => void;
+  focusSignal?: number;
+  onHiddenSlash?: () => void;
 }
 
 export function SearchBox({
@@ -20,25 +22,45 @@ export function SearchBox({
   parsedQuery,
   suggestions,
   onSelectModel,
+  focusSignal = 0,
+  onHiddenSlash,
 }: SearchBoxProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(0);
 
   useEffect(() => {
+    if (focusSignal > 0) {
+      inputRef.current?.focus();
+    }
+  }, [focusSignal]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const tag = document.activeElement?.tagName;
       if (
         e.key === "/" &&
-        document.activeElement?.tagName !== "INPUT" &&
-        document.activeElement?.tagName !== "TEXTAREA"
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        tag !== "INPUT" &&
+        tag !== "TEXTAREA" &&
+        tag !== "SELECT"
       ) {
-        e.preventDefault();
-        inputRef.current?.focus();
+        const el = inputRef.current;
+        if (!el) return;
+        if (el.getClientRects().length > 0) {
+          e.preventDefault();
+          el.focus();
+        } else if (onHiddenSlash) {
+          e.preventDefault();
+          onHiddenSlash();
+        }
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [onHiddenSlash]);
 
   const visibleSuggestions = value.trim().length > 0 ? suggestions.slice(0, 6) : [];
 

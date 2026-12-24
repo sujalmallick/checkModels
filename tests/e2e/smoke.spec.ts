@@ -43,8 +43,12 @@ test.describe("checkModels E2E Smoke Suite", () => {
       await expect(page.getByRole("button", { name: "List", exact: true })).toHaveCount(0);
 
       if (viewport.name === "desktop") {
-        await expect(page.getByLabel("Search AI models")).toBeVisible();
+        const searchInput = page.getByLabel("Search AI models");
+        await expect(searchInput).toBeVisible();
         await expect(page.getByTestId("mobile-menu-button")).toBeHidden();
+        await page.keyboard.press("/");
+        await expect(searchInput).toBeFocused();
+        await page.keyboard.press("Escape");
       } else {
         await expect(page.getByLabel("Search AI models")).toBeHidden();
 
@@ -86,6 +90,13 @@ test.describe("checkModels E2E Smoke Suite", () => {
         await menuBtn.click();
         await expect(mobileMenu).toBeVisible();
         await menuBtn.click();
+        await expect(mobileMenu).toBeHidden();
+
+        await page.keyboard.press("/");
+        await expect(mobileMenu).toBeVisible();
+        await expect(mobileMenu.getByLabel("Search AI models")).toBeFocused();
+        await page.keyboard.press("Escape");
+        await page.keyboard.press("Escape");
         await expect(mobileMenu).toBeHidden();
       }
 
