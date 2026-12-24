@@ -43,46 +43,53 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
   const [kindById, setKindById] = useState<Record<number, string>>({});
   const [tierById, setTierById] = useState<Record<number, string>>({});
 
-  const loadData = useCallback(async (nextState: StagingState, nextDate: string) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const params = new URLSearchParams({ state: nextState, date: nextDate });
-      const res = await fetch(`/api/admin/staging?${params.toString()}`, {
-        cache: "no-store",
-      });
-      if (res.status === 401) {
-        window.location.reload();
-        return;
+  const loadData = useCallback(
+    async (nextState: StagingState, nextDate: string, signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({ state: nextState, date: nextDate });
+        const res = await fetch(`/api/admin/staging?${params.toString()}`, {
+          cache: "no-store",
+          signal,
+        });
+        if (res.status === 401) {
+          window.location.reload();
+          return;
+        }
+        const json = (await res.json()) as {
+          rows?: StagedRow[];
+          recentAudit?: AuditEntry[];
+          analytics?: AdminAnalytics;
+          error?: string;
+        };
+        if (!res.ok) {
+          throw new Error(json.error ?? `Request failed (${res.status})`);
+        }
+        if (signal?.aborted) return;
+        setRows(json.rows ?? []);
+        setRecentAudit(json.recentAudit ?? []);
+        setAnalytics(json.analytics ?? null);
+        setSelectedIds([]);
+        setConfirmBatch(null);
+      } catch (err) {
+        if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) return;
+        setError(err instanceof Error ? err.message : "Could not load staged changes.");
+      } finally {
+        if (!signal?.aborted) setLoading(false);
       }
-      const json = (await res.json()) as {
-        rows?: StagedRow[];
-        recentAudit?: AuditEntry[];
-        analytics?: AdminAnalytics;
-        error?: string;
-      };
-      if (!res.ok) {
-        throw new Error(json.error ?? `Request failed (${res.status})`);
-      }
-      setRows(json.rows ?? []);
-      setRecentAudit(json.recentAudit ?? []);
-      setAnalytics(json.analytics ?? null);
-      setSelectedIds([]);
-      setConfirmBatch(null);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load staged changes.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
-    const id = queueMicrotask(() => {
-      void loadData(stateFilter, selectedDate);
+    const controller = new AbortController();
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) {
+        void loadData(stateFilter, selectedDate, controller.signal);
+      }
     });
-    return () => {
-      void id;
-    };
+    return () => controller.abort();
   }, [loadData, stateFilter, selectedDate]);
 
   useEffect(() => {

@@ -44,11 +44,9 @@ export function ModelPriceHistoryChart({ history }: ModelPriceHistoryChartProps)
     if (pts.length === 0) return "";
     let d = `M ${pts[0]!.x.toFixed(1)} ${yAt(pts[0]!.y).toFixed(1)}`;
     for (let i = 1; i < pts.length; i++) {
-      const prevY = yAt(pts[i - 1]!.y).toFixed(1);
       const currX = pts[i]!.x.toFixed(1);
       const currY = yAt(pts[i]!.y).toFixed(1);
       d += ` H ${currX} V ${currY}`;
-      void prevY;
     }
     return d;
   }
@@ -101,7 +99,7 @@ export function ModelPriceHistoryChart({ history }: ModelPriceHistoryChartProps)
                 textAnchor="end"
                 className="fill-[var(--mute)] font-mono text-[10px]"
               >
-                {formatPrice(Number(tick.toFixed(2)))}
+                {formatPrice(yMax < 0.05 ? Number(tick.toFixed(4)) : Number(tick.toFixed(2)))}
               </text>
             </g>
           );

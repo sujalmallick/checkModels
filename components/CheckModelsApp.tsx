@@ -571,6 +571,7 @@ export function CheckModelsApp({
             onToggleCompare={toggleCompare}
             onBackToOrbit={() => setView("orbit")}
             onOpenAnalytics={() => setView("explore")}
+            onClearSearch={() => handleSearchChange("")}
           />
         )}
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { select } from "d3-selection";
 import { zoom, zoomIdentity, type ZoomBehavior, type ZoomTransform } from "d3-zoom";
 import { getCompanyPalette } from "@/lib/brand";
@@ -169,9 +169,15 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
   indexName,
   onDotTouchTap,
 }: StaticPlotLayerProps) {
+  const clipId = useId();
   const config = LENS_CONFIGS[lens];
   const innerRight = width - PAD.right;
   const innerBottom = height - PAD.bottom;
+
+  const pointBySlug = useMemo(
+    () => new Map(transformedPoints.map((t) => [t.point.slug, t])),
+    [transformedPoints],
+  );
 
   const prioritySlugs = useMemo(() => {
     const set = new Set<string>(pinnedSlugs);
@@ -194,7 +200,7 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
   return (
     <>
       <defs>
-        <clipPath id="explore-plot-clip">
+        <clipPath id={clipId}>
           <rect
             x={PAD.left}
             y={PAD.top}
@@ -283,7 +289,7 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
       </text>
 
       {/* Clipped data layer */}
-      <g clipPath="url(#explore-plot-clip)">
+      <g clipPath={`url(#${clipId})`}>
         {showFrontier && lens === "value" && frontierPathD && (
           <path
             d={frontierPathD}
@@ -307,15 +313,17 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
 
           return (
             <g key={item.point.slug} data-testid={`chart-dot-${item.point.slug}`}>
-              {/* 44px minimum touch target */}
+              {/* 44px minimum touch target; let SVG Delaunay click handler pick closest point in clusters */}
               <circle
                 cx={item.sx}
                 cy={item.sy}
                 r={22}
                 fill="transparent"
                 onClick={(e) => {
-                  e.stopPropagation();
-                  onDotTouchTap(item.point.slug);
+                  if (transformedPoints.length <= 1) {
+                    e.stopPropagation();
+                    onDotTouchTap(item.point.slug);
+                  }
                 }}
               />
               {isPinned && (
@@ -355,7 +363,7 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
 
         {/* Collision-avoided labels */}
         {Array.from(labels.entries()).map(([slug, pos]) => {
-          const item = transformedPoints.find((t) => t.point.slug === slug);
+          const item = pointBySlug.get(slug);
           if (!item) return null;
           return (
             <text
@@ -398,6 +406,13 @@ export function ExploreChartSvg({
   const tappedSlugRef = useRef<string | null>(null);
   const activeSlugRef = useRef<string | null>(null);
   const lastPointerTypeRef = useRef<string>("mouse");
+
+  // Cancel pending hover-card animation frame on unmount
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   // Responsive sizing via ResizeObserver
   useEffect(() => {
@@ -657,6 +672,26 @@ export function ExploreChartSvg({
   };
 
   const firstPoint = points[0];
+  const dynamicXTicks = useMemo(() => {
+    const raw = xScaleTransformed.ticks(5);
+    return raw.length > 0 ? raw : baseScales.xTicks;
+  }, [xScaleTransformed, baseScales.xTicks]);
+
+  const dynamicYTicks = useMemo(() => {
+    const raw = yScaleTransformed.ticks(5);
+    return raw.length > 0 ? raw : baseScales.yTicks;
+  }, [yScaleTransformed, baseScales.yTicks]);
+
+  const measuredRangeLabel = useMemo(() => {
+    const dates = points
+      .map((p) => p.measuredAt)
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+      .sort();
+    if (dates.length === 0) return "";
+    const first = dates[0]!;
+    const last = dates[dates.length - 1]!;
+    return first === last ? first : `${first}–${last}`;
+  }, [points]);
 
   return (
     <div
@@ -722,12 +757,12 @@ export function ExploreChartSvg({
           fadeNonFrontier={fadeNonFrontier}
           pinnedSlugs={pinnedSlugs}
           searchHighlightSlugs={searchHighlightSlugs}
-          xTicks={baseScales.xTicks}
-          yTicks={baseScales.yTicks}
+          xTicks={dynamicXTicks}
+          yTicks={dynamicYTicks}
           xScaleTransformed={xScaleTransformed}
           yScaleTransformed={yScaleTransformed}
           activeVersion={firstPoint?.intelligenceIndexVersion ?? "v3.0"}
-          measuredDate={firstPoint?.measuredAt ?? "2026-11-21"}
+          measuredDate={measuredRangeLabel}
           indexName={firstPoint?.intelligenceIndexName ?? "AA Intelligence Index"}
           onDotTouchTap={handleDotTouchTap}
         />
