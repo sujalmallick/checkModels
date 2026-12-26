@@ -305,6 +305,60 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
     expect(burstSelected.map((e) => e.model.id)).not.toContain("openai/gpt-burst-1");
     expect(burstSelected.map((e) => e.model.id)).not.toContain("openai/gpt-burst-2");
 
+    // Reserved open-weights slots ensure Google Gemma & OpenAI gpt-oss survive proprietary bursts
+    const mixedGoogle = [
+      ...Array.from({ length: 16 }, (_, i) => ({
+        id: `google/gemini-new-${i + 1}`,
+        name: `Google: Gemini New ${i + 1}`,
+        created: 3000 + i,
+        is_open_weight: false,
+      })),
+      {
+        id: "google/gemma-4-26b-a4b-it",
+        name: "Google: Gemma 4 26B A4B",
+        created: 500,
+        is_open_weight: true,
+      },
+      {
+        id: "nvidia/nemotron-3.5-super-vl",
+        name: "NVIDIA: Nemotron 3.5 Super VL",
+        created: 2500,
+        is_open_weight: true,
+      },
+      {
+        id: "tencent/hy4.1-flash",
+        name: "Tencent: Hy4.1 Flash",
+        created: 2500,
+        is_open_weight: true,
+      },
+      {
+        id: "xiaomi/mimo-v2.6-pro",
+        name: "Xiaomi: MiMo v2.6 Pro",
+        created: 2500,
+        is_open_weight: true,
+      },
+      {
+        id: "thinkingmachines/inkling-2-mini",
+        name: "Thinking Machines: Inkling 2 Mini",
+        created: 2500,
+        is_open_weight: true,
+      },
+      {
+        id: "liquid/lfm-3-1.7b",
+        name: "Liquid AI: LFM 3 1.7B",
+        created: 2500,
+        is_open_weight: true,
+      },
+    ];
+    const mixedSelectedIds = selectTrackedOpenRouterModels(mixedGoogle).map((e) => e.model.id);
+    expect(mixedSelectedIds).toContain("google/gemma-4-26b-a4b-it");
+    expect(mixedSelectedIds).toContain("nvidia/nemotron-3.5-super-vl");
+    expect(mixedSelectedIds).toContain("tencent/hy4.1-flash");
+    expect(mixedSelectedIds).toContain("xiaomi/mimo-v2.6-pro");
+    expect(mixedSelectedIds).toContain("thinkingmachines/inkling-2-mini");
+    expect(mixedSelectedIds).toContain("liquid/lfm-3-1.7b");
+    expect(mixedSelectedIds.filter((id) => id.startsWith("google/"))).toHaveLength(15);
+
     const modelsInput = [
       // 17 Meta models split across meta/ and meta-llama/
       ...Array.from({ length: 16 }, (_, i) => ({

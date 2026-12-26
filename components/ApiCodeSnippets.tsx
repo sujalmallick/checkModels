@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ModelItem } from "@/lib/data/types";
 import { buildApiSnippets } from "@/lib/calculator";
+import { resolveOllamaEntry, resolveVllmEntry } from "@/lib/ollama";
 
 interface ApiCodeSnippetsProps {
   model: ModelItem;
   compact?: boolean;
 }
 
-type SnippetTabId = "curl" | "typescript" | "python" | "ollama";
+type SnippetTabId = "curl" | "typescript" | "python" | "ollama" | "vllm";
 
 export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps) {
   const [activeTab, setActiveTab] = useState<SnippetTabId>("curl");
@@ -23,6 +24,8 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
   }, []);
 
   const snippets = useMemo(() => buildApiSnippets(model), [model]);
+  const ollamaEntry = useMemo(() => resolveOllamaEntry(model), [model]);
+  const vllmEntry = useMemo(() => resolveVllmEntry(model), [model]);
 
   const tabs = useMemo(() => {
     const list: { id: SnippetTabId; label: string }[] = [
@@ -33,13 +36,23 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
     if (snippets.ollama) {
       list.push({ id: "ollama", label: "Ollama" });
     }
+    if (vllmEntry) {
+      list.push({ id: "vllm", label: "vLLM" });
+    }
     return list;
-  }, [snippets.ollama]);
+  }, [snippets.ollama, vllmEntry]);
 
-  const resolvedTab: SnippetTabId = activeTab === "ollama" && !snippets.ollama ? "curl" : activeTab;
+  const resolvedTab: SnippetTabId =
+    (activeTab === "ollama" && !snippets.ollama) || (activeTab === "vllm" && !vllmEntry)
+      ? "curl"
+      : activeTab;
 
   const activeCode =
-    resolvedTab === "ollama" ? (snippets.ollama ?? snippets.curl) : snippets[resolvedTab];
+    resolvedTab === "ollama"
+      ? (ollamaEntry?.command ?? snippets.ollama ?? snippets.curl)
+      : resolvedTab === "vllm"
+        ? (vllmEntry?.command ?? snippets.curl)
+        : snippets[resolvedTab];
 
   const handleCopy = async () => {
     try {
@@ -124,6 +137,48 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
       >
         <code>{activeCode}</code>
       </pre>
+      {resolvedTab === "ollama" && ollamaEntry && (
+        <p className="mt-2.5 text-xs text-[var(--mute)]">
+          {ollamaEntry.verified ? (
+            <>
+              Official Ollama library tag:{" "}
+              <a
+                href={ollamaEntry.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-mono text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
+              >
+                {ollamaEntry.tag} ↗
+              </a>
+            </>
+          ) : (
+            <>
+              No verified Ollama tag mapped yet —{" "}
+              <a
+                href={ollamaEntry.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
+              >
+                search Ollama Library ↗
+              </a>
+            </>
+          )}
+        </p>
+      )}
+      {resolvedTab === "vllm" && vllmEntry && (
+        <p className="mt-2.5 text-xs text-[var(--mute)]">
+          Check the exact Hugging Face repo ID before serving in production —{" "}
+          <a
+            href={vllmEntry.searchUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
+          >
+            search Hugging Face ↗
+          </a>
+        </p>
+      )}
       {hasMediaOutput && (
         <p className="mt-2.5 text-xs text-[var(--mute)]">
           Note: This model returns {model.modalitiesOut.join(" + ")} output — check provider docs

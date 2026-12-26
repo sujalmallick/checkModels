@@ -59,6 +59,22 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
           </p>
           <h1 className="font-display text-4xl font-semibold tracking-tight">{entry.title}</h1>
           <p className="max-w-2xl text-base text-[var(--mute)]">{entry.summary}</p>
+          {entry.slug === "run-it-yourself" && (
+            <p className="text-xs text-[var(--mute)]">
+              Running locally? Open any model&apos;s{" "}
+              <span className="text-[var(--ink)]">API setup</span> tab for Ollama commands, or
+              browse the{" "}
+              <a
+                href="https://ollama.com/library"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
+              >
+                Ollama Library ↗
+              </a>
+              .
+            </p>
+          )}
         </header>
 
         <UseCasePickerHelper models={allModels} initialUseCase={entry.slug} />
