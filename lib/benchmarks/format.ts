@@ -246,7 +246,9 @@ function parseLabSubMetric(
   const deltaMatch = trimmed.match(/^(.+?)\s+(up|down|\+)\s*(\d+(?:\.\d+)?)\s*(pts?|%)(.*)$/i);
   if (deltaMatch) {
     const [, benchName, dir, numStr, unitWord, rest] = deltaMatch;
-    const prefix = dir!.toLowerCase() === "down" ? "-" : "+";
+    const isDown = dir!.toLowerCase() === "down";
+    const prefix = isDown ? "-" : "+";
+    const parsedNum = parseFormattedNumber(numStr!);
     const scoreLabel = `${prefix}${numStr}${unitWord === "%" ? "%" : ` ${unitWord}`}`;
     return {
       key,
@@ -255,7 +257,7 @@ function parseLabSubMetric(
       scoreLabel,
       detailNote: cleanDetailNote(rest ?? ""),
       barPct: null,
-      numericValue: parseFormattedNumber(numStr!),
+      numericValue: parsedNum === null ? null : isDown ? -parsedNum : parsedNum,
       isPercentage: unitWord === "%",
       kind: "lab",
       publisher: base.publisher,

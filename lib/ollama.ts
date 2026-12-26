@@ -40,6 +40,14 @@ export interface VllmResolution {
 }
 
 /**
+ * Strips ASCII control characters (including CR/LF, DEL, and Unicode line separators)
+ * from model identifiers before embedding them into shell or code snippets.
+ */
+export function sanitizeModelId(raw: string): string {
+  return raw.replace(/[\u0000-\u001F\u007F\u0085\u2028\u2029]/g, "").trim();
+}
+
+/**
  * Builds an honest self-hosting vLLM command template for open-weights models
  * plus a Hugging Face search link so users verify the exact repo ID before serving.
  */
@@ -49,7 +57,7 @@ export function resolveVllmEntry(
   if (!model.openWeights) return null;
 
   const query = encodeURIComponent(model.name.trim() || model.slug);
-  const rawId = model.apiId?.trim() || model.slug.trim();
+  const rawId = sanitizeModelId(model.apiId ?? "") || sanitizeModelId(model.slug);
   const safeId = rawId.replace(/'/g, `'\\''`);
 
   return {

@@ -6,7 +6,7 @@ import { CompanyLogo } from "@/components/CompanyLogo";
 import { getCompanyPalette } from "@/lib/brand";
 import type { ModelItem } from "@/lib/data/types";
 import { computeBlendedPrice, formatPrice } from "@/lib/pricing";
-import { LIVEBENCH_CATEGORY_MAP, LIVEBENCH_SOURCE_URL } from "@/lib/sync/livebench-sync";
+import { LIVEBENCH_CATEGORY_MAP, LIVEBENCH_SOURCE_URL } from "@/lib/benchmarks/livebench-constants";
 
 interface CategoryBenchmarksViewProps {
   models: ModelItem[];
@@ -59,8 +59,8 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
           Category benchmarks (Agentic Coding, Coding, Reasoning)
         </h2>
         <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[var(--mute)]">
-          No independent LiveBench category scores have been synced into this database yet. Scores
-          are sourced from{" "}
+          Independent category benchmarks are currently unavailable and will appear here after the
+          next verified snapshot refresh. Scores are sourced from{" "}
           <a
             href={LIVEBENCH_SOURCE_URL}
             target="_blank"
@@ -69,11 +69,7 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
           >
             LiveBench (Apache-2.0) ↗
           </a>{" "}
-          and never guessed. Run{" "}
-          <code className="rounded bg-[var(--paper)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--ink)]">
-            npx tsx --env-file=.env.local scripts/sync-livebench.ts
-          </code>{" "}
-          to populate verified category scores.
+          and never guessed.
         </p>
       </section>
     );

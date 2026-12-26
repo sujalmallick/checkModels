@@ -1,73 +1,25 @@
 import { z } from "zod";
+import {
+  LIVEBENCH_CATEGORY_MAP,
+  LIVEBENCH_FALLBACK_DATE,
+  LIVEBENCH_GITHUB_REPO,
+  LIVEBENCH_PUBLISHER,
+  LIVEBENCH_SOURCE_URL,
+  type LiveBenchCategoryMeta,
+} from "@/lib/benchmarks/livebench-constants";
 
-export const LIVEBENCH_SOURCE_URL = "https://livebench.ai/";
-export const LIVEBENCH_PUBLISHER = "LiveBench (Apache-2.0)";
-export const LIVEBENCH_GITHUB_REPO = "LiveBench/livebench.github.io";
-export const LIVEBENCH_FALLBACK_DATE = "2026_06_25";
+export {
+  LIVEBENCH_CATEGORY_MAP,
+  LIVEBENCH_FALLBACK_DATE,
+  LIVEBENCH_GITHUB_REPO,
+  LIVEBENCH_PUBLISHER,
+  LIVEBENCH_SOURCE_URL,
+  type LiveBenchCategoryMeta,
+};
 
-export interface LiveBenchCategoryMeta {
-  slug: string;
-  label: string;
-  upstreamKey: string;
-  description: string;
-}
-
-export const LIVEBENCH_CATEGORY_MAP: LiveBenchCategoryMeta[] = [
-  {
-    slug: "livebench-overall",
-    label: "Overall",
-    upstreamKey: "__overall__",
-    description: "Unweighted average across all published LiveBench categories for that model.",
-  },
-  {
-    slug: "livebench-agentic-coding",
-    label: "Agentic Coding",
-    upstreamKey: "Agentic Coding",
-    description: "Multi-step coding tasks across JavaScript, TypeScript, and Python.",
-  },
-  {
-    slug: "livebench-coding",
-    label: "Coding",
-    upstreamKey: "Coding",
-    description: "Contamination-free code generation and completion tasks.",
-  },
-  {
-    slug: "livebench-design",
-    label: "Design",
-    upstreamKey: "Design",
-    description: "UI/web design evaluation (auto-populated when published in upstream CSV).",
-  },
-  {
-    slug: "livebench-reasoning",
-    label: "Reasoning",
-    upstreamKey: "Reasoning",
-    description: "Spatial, logic, theory-of-mind, and constraint puzzles.",
-  },
-  {
-    slug: "livebench-mathematics",
-    label: "Math",
-    upstreamKey: "Mathematics",
-    description: "Competition math, olympiad proofs, and symbolic integration.",
-  },
-  {
-    slug: "livebench-data-analysis",
-    label: "Data Analysis",
-    upstreamKey: "Data Analysis",
-    description: "Table joining, reformatting, and sequential event reasoning.",
-  },
-  {
-    slug: "livebench-language",
-    label: "Language",
-    upstreamKey: "Language",
-    description: "Plot unscrambling, connections, and fine-grained error detection.",
-  },
-  {
-    slug: "livebench-if",
-    label: "Instruction Following",
-    upstreamKey: "IF",
-    description: "Verifiable paraphrasing, simplification, summarization, and format rules.",
-  },
-];
+const LIVEBENCH_FETCH_TIMEOUT_MS = 15_000;
+const LIVEBENCH_MAX_BYTES = 10 * 1024 * 1024;
+const LIVEBENCH_TRANSIENT_STATUSES = new Set([408, 429, 500, 502, 503, 504]);
 
 const CategoriesSchema = z.record(z.string().min(1), z.array(z.string().min(1)));
 const ScoreNumberSchema = z.number().finite().min(0).max(100);
@@ -288,40 +240,103 @@ export function deduplicateLiveBenchMatches<T extends { slug: string; upstreamMo
   return Array.from(bestBySlug.values());
 }
 
-export async function fetchLatestLiveBenchSnapshot(): Promise<LiveBenchParsedSnapshot> {
-  let snapshotDateRaw = LIVEBENCH_FALLBACK_DATE;
-  try {
-    const res = await fetch(
-      `https://api.github.com/repos/${LIVEBENCH_GITHUB_REPO}/contents/public`,
-      { headers: { Accept: "application/vnd.github+json" } },
-    );
-    if (res.ok) {
-      const files = (await res.json()) as Array<{ name?: string }>;
-      const dates = files
-        .map((f) => f.name ?? "")
-        .map((name) => /^table_(\d{4}_\d{2}_\d{2})\.csv$/.exec(name)?.[1] ?? null)
-        .filter((d): d is string => d !== null)
-        .sort();
-      if (dates.length > 0) {
-        snapshotDateRaw = dates[dates.length - 1]!;
+export interface LiveBenchFetchedSnapshot extends LiveBenchParsedSnapshot {
+  usedFallbackDate: boolean;
+  warnings: string[];
+}
+
+async function fetchLiveBenchTextWithRetry(
+  url: string,
+  headers: Record<string, string>,
+  maxRetries = 2,
+  baseDelayMs = 250,
+): Promise<string> {
+  let lastErr: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await fetch(url, {
+        headers: {
+          "User-Agent": "checkModelsSync/1.0",
+          ...headers,
+        },
+        cache: "no-store",
+        redirect: "manual",
+        signal: AbortSignal.timeout(LIVEBENCH_FETCH_TIMEOUT_MS),
+      });
+      if (!res.ok) {
+        const err = new Error(`LiveBench fetch failed (${res.status}) for ${url}`);
+        if (LIVEBENCH_TRANSIENT_STATUSES.has(res.status) && attempt < maxRetries) {
+          lastErr = err;
+          await new Promise((r) => setTimeout(r, baseDelayMs * Math.pow(2, attempt)));
+          continue;
+        }
+        throw err;
       }
+      const cl = Number(res.headers.get("content-length") ?? 0);
+      if (Number.isFinite(cl) && cl > LIVEBENCH_MAX_BYTES) {
+        throw new Error(`LiveBench response exceeded ${LIVEBENCH_MAX_BYTES} bytes`);
+      }
+      const text = await res.text();
+      if (Buffer.byteLength(text, "utf8") > LIVEBENCH_MAX_BYTES) {
+        throw new Error(`LiveBench body exceeded ${LIVEBENCH_MAX_BYTES} bytes`);
+      }
+      return text;
+    } catch (err) {
+      lastErr = err;
+      const msg = err instanceof Error ? err.message : "";
+      const nonRetryable = /failed \(4\d\d\)/.test(msg) && !/failed \((408|429)\)/.test(msg);
+      const sizeErr = /exceeded \d+ bytes/.test(msg);
+      if (nonRetryable || sizeErr || attempt >= maxRetries) {
+        throw err;
+      }
+      await new Promise((r) => setTimeout(r, baseDelayMs * Math.pow(2, attempt)));
     }
-  } catch {
-    // Fall back to verified default snapshot date
+  }
+  throw lastErr instanceof Error ? lastErr : new Error("LiveBench fetch failed");
+}
+
+export async function fetchLatestLiveBenchSnapshot(): Promise<LiveBenchFetchedSnapshot> {
+  let snapshotDateRaw = LIVEBENCH_FALLBACK_DATE;
+  let usedFallbackDate = false;
+  const warnings: string[] = [];
+
+  try {
+    const bodyText = await fetchLiveBenchTextWithRetry(
+      `https://api.github.com/repos/${LIVEBENCH_GITHUB_REPO}/contents/public`,
+      { Accept: "application/vnd.github+json" },
+    );
+    const files = JSON.parse(bodyText) as Array<{ name?: string }>;
+    const dates = files
+      .map((f) => f.name ?? "")
+      .map((name) => /^table_(\d{4}_\d{2}_\d{2})\.csv$/.exec(name)?.[1] ?? null)
+      .filter((d): d is string => d !== null)
+      .sort();
+    if (dates.length > 0) {
+      snapshotDateRaw = dates[dates.length - 1]!;
+    } else {
+      usedFallbackDate = true;
+      warnings.push(
+        `No dated table_YYYY_MM_DD.csv files found in GitHub listing; fell back to ${LIVEBENCH_FALLBACK_DATE}.`,
+      );
+    }
+  } catch (err) {
+    usedFallbackDate = true;
+    warnings.push(
+      `GitHub snapshot discovery failed (${err instanceof Error ? err.message : "unknown"}); fell back to ${LIVEBENCH_FALLBACK_DATE}.`,
+    );
   }
 
   const base = `https://raw.githubusercontent.com/${LIVEBENCH_GITHUB_REPO}/main/public`;
-  const [catRes, csvRes] = await Promise.all([
-    fetch(`${base}/categories_${snapshotDateRaw}.json`),
-    fetch(`${base}/table_${snapshotDateRaw}.csv`),
+  const [catText, csvText] = await Promise.all([
+    fetchLiveBenchTextWithRetry(`${base}/categories_${snapshotDateRaw}.json`, {
+      Accept: "application/json",
+    }),
+    fetchLiveBenchTextWithRetry(`${base}/table_${snapshotDateRaw}.csv`, {
+      Accept: "text/csv, text/plain",
+    }),
   ]);
 
-  if (!catRes.ok || !csvRes.ok) {
-    throw new Error(
-      `Failed to fetch LiveBench snapshot ${snapshotDateRaw} (cat=${catRes.status}, csv=${csvRes.status})`,
-    );
-  }
-
-  const [categoriesJson, csvText] = await Promise.all([catRes.json(), csvRes.text()]);
-  return parseLiveBenchSnapshot(categoriesJson, csvText, snapshotDateRaw);
+  const categoriesJson = JSON.parse(catText) as unknown;
+  const parsed = parseLiveBenchSnapshot(categoriesJson, csvText, snapshotDateRaw);
+  return { ...parsed, usedFallbackDate, warnings };
 }

@@ -105,9 +105,11 @@ describe("resolveVllmEntry", () => {
     const quoted = resolveVllmEntry({
       slug: "test-model",
       name: "Test",
-      apiId: "org/model'test",
+      apiId: "org/model'test\r\nwhoami",
       openWeights: true,
     });
-    expect(quoted?.command).toContain("'org/model'\\''test'");
+    expect(quoted?.command).toContain("'org/model'\\''testwhoami'");
+    expect(quoted?.command).not.toContain("\r");
+    expect(quoted?.command).not.toMatch(/test\n/);
   });
 });

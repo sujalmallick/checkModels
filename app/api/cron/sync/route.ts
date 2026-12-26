@@ -1,14 +1,19 @@
 import { NextResponse } from "next/server";
 import { logError, trackSecuritySpike } from "@/lib/logging";
 import { getClientIp, getSensitiveApiRateLimiter } from "@/lib/rate-limit";
-import { SyncAlreadyRunningError, syncLiveModels } from "@/lib/sync/live-sync";
-import { constantTimeEqualStrings } from "@/lib/sync/webhook";
+import { SchemaDriftError, SyncAlreadyRunningError, syncLiveModels } from "@/lib/sync/live-sync";
+import {
+  MIN_WEBHOOK_SECRET_LENGTH,
+  constantTimeEqualStrings,
+  isStrongSecret,
+} from "@/lib/sync/webhook";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 function isAuthorized(request: Request): boolean {
   const secret = process.env.CRON_SECRET?.trim();
-  if (!secret || /replace[-_ ]?with|changeme|placeholder/i.test(secret)) return false;
+  if (!isStrongSecret(secret, MIN_WEBHOOK_SECRET_LENGTH)) return false;
 
   const authHeader = request.headers.get("authorization") ?? "";
   return constantTimeEqualStrings(authHeader, `Bearer ${secret}`);
@@ -47,6 +52,17 @@ export async function GET(request: Request) {
       return NextResponse.json(
         { error: "Sync already running" },
         { status: 409, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    if (err instanceof SchemaDriftError) {
+      logError("cron_sync_schema_drift", {
+        source: err.sourceName,
+        valid: err.validCount,
+        total: err.totalCount,
+      });
+      return NextResponse.json(
+        { error: "Upstream schema drift detected; sync aborted safely" },
+        { status: 422, headers: { "Cache-Control": "no-store" } },
       );
     }
     logError("cron_sync_failed", {

@@ -59,8 +59,14 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   const { id: rawId } = await context.params;
+  if (!/^\d+$/.test(rawId)) {
+    return NextResponse.json(
+      { error: "Invalid staging change ID." },
+      { status: 400, headers: { "Cache-Control": "no-store" } },
+    );
+  }
   const id = Number(rawId);
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!Number.isSafeInteger(id) || id < 1 || id > 2_147_483_647) {
     return NextResponse.json(
       { error: "Invalid staging change ID." },
       { status: 400, headers: { "Cache-Control": "no-store" } },

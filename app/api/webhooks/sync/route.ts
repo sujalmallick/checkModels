@@ -13,25 +13,88 @@ import {
 } from "@/lib/sync/webhook";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
-const REPLAY_TTL_MS = (WEBHOOK_MAX_AGE_SECONDS * 2 + 60) * 1000;
+const REPLAY_TTL_SECONDS = WEBHOOK_MAX_AGE_SECONDS * 2 + 60;
+const REPLAY_TTL_MS = REPLAY_TTL_SECONDS * 1000;
 const MAX_REPLAY_ENTRIES = 2_000;
 const seenDeliveries = new Map<string, number>();
 
-function recordAndCheckReplay(key: string, nowMs: number): boolean {
+function getUpstashConfig(): { url: string; token: string } | null {
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  if (!url || !token || url.includes("replace-with") || token.includes("replace-with")) {
+    return null;
+  }
+  return { url: url.replace(/\/+$/, ""), token };
+}
+
+function claimMemoryReplay(key: string, nowMs: number): boolean {
   for (const [k, exp] of seenDeliveries) {
     if (exp <= nowMs) seenDeliveries.delete(k);
   }
   const existingExp = seenDeliveries.get(key);
   if (existingExp && existingExp > nowMs) {
-    return true;
+    return false;
   }
   if (seenDeliveries.size >= MAX_REPLAY_ENTRIES) {
     const oldestKey = seenDeliveries.keys().next().value;
     if (oldestKey !== undefined) seenDeliveries.delete(oldestKey);
   }
   seenDeliveries.set(key, nowMs + REPLAY_TTL_MS);
-  return false;
+  return true;
+}
+
+async function claimReplayKey(key: string, nowMs: number): Promise<boolean> {
+  const upstash = getUpstashConfig();
+  if (upstash) {
+    try {
+      const redisKey = `webhook:replay:${key}`;
+      const res = await fetch(`${upstash.url}/pipeline`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${upstash.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify([["SET", redisKey, "1", "EX", String(REPLAY_TTL_SECONDS), "NX"]]),
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      });
+      if (res.ok) {
+        const data = (await res.json()) as Array<{ result?: string | null }>;
+        return data[0]?.result === "OK";
+      }
+    } catch (err) {
+      logError("webhook_replay_upstash_claim_failed", {
+        message: err instanceof Error ? err.message : "unknown",
+      });
+    }
+  }
+  return claimMemoryReplay(key, nowMs);
+}
+
+async function releaseReplayKey(key: string): Promise<void> {
+  seenDeliveries.delete(key);
+  const upstash = getUpstashConfig();
+  if (upstash) {
+    try {
+      const redisKey = `webhook:replay:${key}`;
+      await fetch(`${upstash.url}/pipeline`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${upstash.token}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify([["DEL", redisKey]]),
+        cache: "no-store",
+        signal: AbortSignal.timeout(3000),
+      });
+    } catch (err) {
+      logError("webhook_replay_upstash_release_failed", {
+        message: err instanceof Error ? err.message : "unknown",
+      });
+    }
+  }
 }
 
 async function readBodyWithLimit(
@@ -124,14 +187,6 @@ export async function POST(request: Request) {
     return noStoreJson({ error: "Unauthorized webhook request" }, 401);
   }
 
-  const deliveryId = request.headers.get("x-webhook-delivery")?.trim();
-  const replayKey = createHash("sha256")
-    .update(deliveryId ? `id:${deliveryId}` : `sig:${timestampHeader}:${signatureHeader}`)
-    .digest("hex");
-  if (recordAndCheckReplay(replayKey, Date.now())) {
-    return noStoreJson({ error: "Duplicate webhook delivery" }, 409);
-  }
-
   let parsedJson: unknown;
   try {
     parsedJson = JSON.parse(rawBody);
@@ -141,10 +196,16 @@ export async function POST(request: Request) {
 
   const parsedPayload = WebhookPayloadSchema.safeParse(parsedJson);
   if (!parsedPayload.success) {
-    return noStoreJson(
-      { error: "Invalid webhook payload", issues: parsedPayload.error.issues.slice(0, 5) },
-      400,
-    );
+    return noStoreJson({ error: "Invalid webhook payload" }, 400);
+  }
+
+  const deliveryId = request.headers.get("x-webhook-delivery")?.trim();
+  const replayKey = createHash("sha256")
+    .update(deliveryId ? `id:${deliveryId}` : `sig:${timestampHeader}:${signatureHeader}`)
+    .digest("hex");
+  const claimed = await claimReplayKey(replayKey, Date.now());
+  if (!claimed) {
+    return noStoreJson({ error: "Duplicate webhook delivery" }, 409);
   }
 
   try {
@@ -152,6 +213,7 @@ export async function POST(request: Request) {
     return noStoreJson({ ok: true, ...result }, 200);
   } catch (err) {
     if (err instanceof SchemaDriftError) {
+      await releaseReplayKey(replayKey);
       logError("webhook_schema_drift", {
         source: err.sourceName,
         valid: err.validCount,
@@ -160,11 +222,13 @@ export async function POST(request: Request) {
       return noStoreJson({ error: "Upstream schema drift detected; sync aborted safely" }, 422);
     }
     if (err instanceof SyncAlreadyRunningError) {
+      await releaseReplayKey(replayKey);
       return noStoreJson({ error: "Another sync is already running" }, 409);
     }
     if (err instanceof WebhookValidationError) {
       return noStoreJson({ error: err.message }, err.statusCode);
     }
+    await releaseReplayKey(replayKey);
     logError("webhook_sync_failed", {
       message: err instanceof Error ? err.message : String(err),
     });

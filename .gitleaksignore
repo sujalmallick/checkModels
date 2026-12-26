@@ -1,0 +1,2 @@
+# False positive in unit test fixture ("short-secret-12345") in commit 1317532
+13175327f77cfb61d8fcc0684520a6719d3e372f:tests/wave1-hardening.test.ts:generic-api-key:126

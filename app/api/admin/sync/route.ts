@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { getAdminSession, isValidSameOrigin } from "@/lib/auth/admin";
 import { logError } from "@/lib/logging";
 import { getAdminRateLimiter } from "@/lib/rate-limit";
-import { syncLiveModels } from "@/lib/sync/live-sync";
+import { SchemaDriftError, SyncAlreadyRunningError, syncLiveModels } from "@/lib/sync/live-sync";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   const session = await getAdminSession();
@@ -43,6 +44,23 @@ export async function POST(request: Request) {
       { status: 200, headers: { "Cache-Control": "no-store" } },
     );
   } catch (err) {
+    if (err instanceof SyncAlreadyRunningError) {
+      return NextResponse.json(
+        { error: "Another sync is already running." },
+        { status: 409, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    if (err instanceof SchemaDriftError) {
+      logError("admin_sync_schema_drift", {
+        source: err.sourceName,
+        valid: err.validCount,
+        total: err.totalCount,
+      });
+      return NextResponse.json(
+        { error: "Upstream schema drift detected; sync aborted safely." },
+        { status: 422, headers: { "Cache-Control": "no-store" } },
+      );
+    }
     logError("admin_sync_failed", {
       message: err instanceof Error ? err.message : String(err),
     });

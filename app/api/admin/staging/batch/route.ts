@@ -12,11 +12,12 @@ import { logError } from "@/lib/logging";
 import { getAdminRateLimiter } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export const AdminBatchActionSchema = z
   .object({
     action: z.enum(["approve", "reject"]),
-    ids: z.array(z.number().int().positive()).min(1).max(100),
+    ids: z.array(z.number().int().min(1).max(2_147_483_647)).min(1).max(100),
     reason: z.string().trim().max(300).optional(),
   })
   .strict();
@@ -72,7 +73,25 @@ export async function POST(request: Request) {
   const uniqueIds = Array.from(new Set(parsed.data.ids));
   const succeeded: number[] = [];
   const failed: Array<{ id: number; error: string; statusCode?: number }> = [];
-  const sharedPool = createStagingReviewPool();
+
+  let sharedPool: ReturnType<typeof createStagingReviewPool>;
+  try {
+    sharedPool = createStagingReviewPool();
+  } catch (err) {
+    if (err instanceof StagingReviewError) {
+      return NextResponse.json(
+        { error: err.message },
+        { status: err.statusCode, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    logError("admin_batch_pool_init_failed", {
+      message: err instanceof Error ? err.message : "unknown",
+    });
+    return NextResponse.json(
+      { error: "Database service unavailable." },
+      { status: 503, headers: { "Cache-Control": "no-store" } },
+    );
+  }
 
   try {
     for (const id of uniqueIds) {
