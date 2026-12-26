@@ -51,7 +51,7 @@ export function GlossaryCard({
     return (
       <div
         id={item.id}
-        className="group scroll-mt-28 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 transition-colors hover:border-[var(--ink)]/30 target:border-[var(--ink)] target:ring-1 target:ring-[var(--ink)]/30"
+        className="group scroll-mt-36 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 transition-colors hover:border-[var(--ink)]/30 target:border-[var(--ink)] target:ring-1 target:ring-[var(--ink)]/30 sm:scroll-mt-24"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-baseline gap-2">
@@ -79,7 +79,7 @@ export function GlossaryCard({
   return (
     <div
       id={item.id}
-      className="group flex scroll-mt-28 flex-col rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 transition-colors hover:border-[var(--ink)]/25 target:border-[var(--ink)] target:ring-1 target:ring-[var(--ink)]/30"
+      className="group flex scroll-mt-36 flex-col rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 transition-colors hover:border-[var(--ink)]/25 target:border-[var(--ink)] target:ring-1 target:ring-[var(--ink)]/30 sm:scroll-mt-24"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">

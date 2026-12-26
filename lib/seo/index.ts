@@ -70,10 +70,10 @@ export const USE_CASE_PAGES: UseCasePageData[] = [
   },
   {
     slug: "long-context",
-    title: "Long-Context AI Models (200K+ Tokens)",
+    title: "Long-Context AI Models (1M+ Tokens)",
     summary:
-      "Models supporting 200K to 1M+ token context windows for entire codebases, long PDFs, audio, and video.",
-    filter: (m) => m.contextTokens !== null && m.contextTokens >= 200_000,
+      "Models supporting 1M+ token context windows for entire codebases, long PDFs, audio, and video.",
+    filter: (m) => m.contextTokens !== null && m.contextTokens >= 1_000_000,
   },
 ];
 

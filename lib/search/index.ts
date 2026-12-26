@@ -39,7 +39,10 @@ export class MiniSearchProvider implements SearchProvider {
   search(query: string): SearchHit[] {
     const trimmed = query.trim();
     if (!trimmed) return [];
-    return this.index.search(trimmed).map((res) => ({
+    const strictHits = this.index.search(trimmed, { combineWith: "AND" });
+    const results =
+      strictHits.length > 0 ? strictHits : this.index.search(trimmed, { combineWith: "OR" });
+    return results.map((res) => ({
       slug: String(res.id),
       score: res.score,
     }));

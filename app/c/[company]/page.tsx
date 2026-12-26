@@ -62,14 +62,16 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
           </div>
           <p className="text-base text-[var(--mute)]">{company.blurb}</p>
 
-          <div className="border-l-2 border-[var(--line)] pl-4">
-            <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
-              Which one should I use?
-            </p>
-            <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[var(--ink)]/90">
-              {company.guide}
-            </p>
-          </div>
+          {company.guide.trim().length > 0 && (
+            <div className="border-l-2 border-[var(--line)] pl-4">
+              <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+                Which one should I use?
+              </p>
+              <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[var(--ink)]/90">
+                {company.guide}
+              </p>
+            </div>
+          )}
         </header>
 
         <section aria-labelledby="models-heading" className="pt-6">
@@ -83,34 +85,46 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
             <span className="min-w-[120px]">In / Out per 1M</span>
           </div>
 
-          <div className="divide-y divide-[var(--line)]">
-            {companyModels.map((model) => (
-              <article
-                key={model.slug}
-                className="grid grid-cols-1 items-start gap-3 py-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto] sm:items-center sm:gap-5"
-              >
-                <div>
-                  <Link
-                    href={`/m/${model.slug}`}
-                    className="font-display text-base font-semibold hover:underline"
-                  >
-                    {model.name}
-                  </Link>
-                  <p className="mt-0.5 font-mono text-xs text-[var(--mute)]">
-                    {model.apiId ?? "—"}
-                    {formatOpenWeightsInline(model.openWeights, model.license)
-                      ? ` · ${formatOpenWeightsInline(model.openWeights, model.license)}`
-                      : ""}
-                  </p>
-                </div>
-                <p className="text-sm text-[var(--ink)]/90">{resolveBestFor(model)}</p>
-                <span className="font-mono text-[13px] tabular-nums sm:text-right">
-                  {formatTokens(model.contextTokens)}
-                </span>
-                <PriceCell inputPerMtok={model.inputPerMtok} outputPerMtok={model.outputPerMtok} />
-              </article>
-            ))}
-          </div>
+          {companyModels.length === 0 ? (
+            <div className="mt-4 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)]/50 px-6 py-10 text-center text-sm text-[var(--mute)]">
+              No models are currently listed for {company.name}.
+            </div>
+          ) : (
+            <div className="divide-y divide-[var(--line)]">
+              {companyModels.map((model) => (
+                <article
+                  key={model.slug}
+                  className="grid grid-cols-1 items-start gap-3 py-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto] sm:items-center sm:gap-5"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      href={`/m/${model.slug}`}
+                      className="font-display text-base font-semibold hover:underline"
+                    >
+                      {model.name}
+                    </Link>
+                    <p
+                      title={model.apiId ?? undefined}
+                      className="mt-0.5 truncate font-mono text-xs text-[var(--mute)]"
+                    >
+                      {model.apiId ?? "—"}
+                      {formatOpenWeightsInline(model.openWeights, model.license)
+                        ? ` · ${formatOpenWeightsInline(model.openWeights, model.license)}`
+                        : ""}
+                    </p>
+                  </div>
+                  <p className="min-w-0 text-sm text-[var(--ink)]/90">{resolveBestFor(model)}</p>
+                  <span className="font-mono text-[13px] tabular-nums sm:text-right">
+                    {formatTokens(model.contextTokens)}
+                  </span>
+                  <PriceCell
+                    inputPerMtok={model.inputPerMtok}
+                    outputPerMtok={model.outputPerMtok}
+                  />
+                </article>
+              ))}
+            </div>
+          )}
         </section>
       </main>
       <Footer />

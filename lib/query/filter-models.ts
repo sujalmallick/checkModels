@@ -47,13 +47,19 @@ export function filterAndSortModels(
   }
 
   const maxOut = options.maxOutputPrice ?? parsed.maxOutputPrice;
-  if (maxOut !== null && maxOut !== undefined) {
-    result = result.filter((m) => m.outputPerMtok !== null && m.outputPerMtok <= maxOut);
+  if (maxOut !== null && maxOut !== undefined && Number.isFinite(maxOut)) {
+    result = result.filter(
+      (m) =>
+        m.outputPerMtok !== null && Number.isFinite(m.outputPerMtok) && m.outputPerMtok <= maxOut,
+    );
   }
 
   const minCtx = options.minContextTokens ?? parsed.minContextTokens;
-  if (minCtx !== null && minCtx !== undefined) {
-    result = result.filter((m) => m.contextTokens !== null && m.contextTokens >= minCtx);
+  if (minCtx !== null && minCtx !== undefined && Number.isFinite(minCtx)) {
+    result = result.filter(
+      (m) =>
+        m.contextTokens !== null && Number.isFinite(m.contextTokens) && m.contextTokens >= minCtx,
+    );
   }
 
   if (parsed.modality !== null) {
@@ -94,13 +100,44 @@ export function filterAndSortModels(
   const effectiveSort = options.sort && options.sort !== "default" ? options.sort : parsed.sortBy;
 
   if (effectiveSort === "cheapest") {
-    const blended = (m: ModelItem) =>
-      computeBlendedPrice(m.inputPerMtok, m.outputPerMtok) ?? Number.POSITIVE_INFINITY;
-    result = [...result].sort((a, b) => blended(a) - blended(b));
+    result = [...result].sort((a, b) => {
+      const aPrice = computeBlendedPrice(a.inputPerMtok, a.outputPerMtok);
+      const bPrice = computeBlendedPrice(b.inputPerMtok, b.outputPerMtok);
+      if (aPrice === null && bPrice === null) return 0;
+      if (aPrice === null) return 1;
+      if (bPrice === null) return -1;
+      return aPrice - bPrice;
+    });
   } else if (effectiveSort === "fastest" && allowAa) {
-    result = [...result].sort((a, b) => (b.speedTokensPerSec ?? -1) - (a.speedTokensPerSec ?? -1));
+    result = [...result].sort((a, b) => {
+      const aSpeed =
+        typeof a.speedTokensPerSec === "number" && Number.isFinite(a.speedTokensPerSec)
+          ? a.speedTokensPerSec
+          : null;
+      const bSpeed =
+        typeof b.speedTokensPerSec === "number" && Number.isFinite(b.speedTokensPerSec)
+          ? b.speedTokensPerSec
+          : null;
+      if (aSpeed === null && bSpeed === null) return 0;
+      if (aSpeed === null) return 1;
+      if (bSpeed === null) return -1;
+      return bSpeed - aSpeed;
+    });
   } else if (effectiveSort === "context") {
-    result = [...result].sort((a, b) => (b.contextTokens ?? -1) - (a.contextTokens ?? -1));
+    result = [...result].sort((a, b) => {
+      const aCtx =
+        typeof a.contextTokens === "number" && Number.isFinite(a.contextTokens)
+          ? a.contextTokens
+          : null;
+      const bCtx =
+        typeof b.contextTokens === "number" && Number.isFinite(b.contextTokens)
+          ? b.contextTokens
+          : null;
+      if (aCtx === null && bCtx === null) return 0;
+      if (aCtx === null) return 1;
+      if (bCtx === null) return -1;
+      return bCtx - aCtx;
+    });
   }
 
   return result;

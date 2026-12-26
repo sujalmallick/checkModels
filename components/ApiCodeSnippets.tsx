@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ModelItem } from "@/lib/data/types";
 import { buildApiSnippets } from "@/lib/calculator";
 import { resolveOllamaEntry, resolveVllmEntry } from "@/lib/ollama";
@@ -16,6 +16,7 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
   const [activeTab, setActiveTab] = useState<SnippetTabId>("curl");
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tabRefs = useRef<Partial<Record<SnippetTabId, HTMLButtonElement | null>>>({});
 
   useEffect(() => {
     return () => {
@@ -70,6 +71,21 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
     setCopied(false);
   };
 
+  const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    if (tabs.length < 2) return;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (index + 1) % tabs.length;
+    else if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabs.length) % tabs.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabs.length - 1;
+    if (nextIndex === null) return;
+    event.preventDefault();
+    const nextTab = tabs[nextIndex];
+    if (!nextTab) return;
+    handleTabChange(nextTab.id);
+    tabRefs.current[nextTab.id]?.focus();
+  };
+
   const Heading = compact ? "h3" : "h2";
   const hasMediaOutput =
     model.modalitiesOut.includes("image") || model.modalitiesOut.includes("video");
@@ -105,15 +121,20 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
       </div>
 
       <div role="tablist" aria-label="Snippet language" className="mt-3 flex flex-wrap gap-1.5">
-        {tabs.map((tab) => {
+        {tabs.map((tab, index) => {
           const isSelected = resolvedTab === tab.id;
           return (
             <button
               key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
               type="button"
               role="tab"
               aria-selected={isSelected}
+              tabIndex={isSelected ? 0 : -1}
               onClick={() => handleTabChange(tab.id)}
+              onKeyDown={(event) => handleTabKeyDown(event, index)}
               className={`min-h-[44px] rounded-full border text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
                 compact ? "px-3 py-1.5" : "px-3.5 py-2"
               } ${

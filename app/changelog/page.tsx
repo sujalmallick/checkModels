@@ -54,50 +54,58 @@ export default async function ChangelogPage() {
           </a>
         </header>
 
-        <ul className="divide-y divide-[var(--line)]">
-          {items.map((item) => {
-            const pct = item.priceChangePct;
-            const hasPct = pct !== undefined && pct !== null && pct !== 0;
-            return (
-              <li
-                key={item.id}
-                className="flex flex-col gap-1.5 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
-              >
-                <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs text-[var(--mute)]">{item.happenedAt}</span>
-                    <span className="rounded border border-[var(--line)] px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-[var(--mute)]">
-                      {item.kind}
-                    </span>
-                    {hasPct && (
-                      <span
-                        className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${
-                          pct < 0
-                            ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
-                            : "border-amber-500/40 bg-amber-500/10 text-amber-300"
-                        }`}
-                      >
-                        {pct > 0 ? `+${pct}%` : `${pct}%`}
-                      </span>
-                    )}
-                    {item.kind === "deprecation" && (
-                      <span className="rounded border border-rose-500/40 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-rose-300">
-                        {item.deprecationDate ? `Sunset ${item.deprecationDate}` : "Deprecated"}
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-sm text-[var(--ink)]">{item.summary}</p>
-                </div>
-                <Link
-                  href={`/m/${item.modelSlug}`}
-                  className="touch-target-44 shrink-0 text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+        {items.length === 0 ? (
+          <div className="mt-6 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)]/50 px-6 py-10 text-center text-sm text-[var(--mute)]">
+            No changelog entries have been published yet.
+          </div>
+        ) : (
+          <ul className="divide-y divide-[var(--line)]">
+            {items.map((item) => {
+              const pct = item.priceChangePct;
+              const hasPct = pct !== undefined && pct !== null && pct !== 0;
+              return (
+                <li
+                  key={item.id}
+                  className="flex flex-col gap-1.5 py-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
                 >
-                  {item.modelName} &rarr;
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-xs text-[var(--mute)]">
+                        {item.happenedAt}
+                      </span>
+                      <span className="rounded border border-[var(--line)] px-1.5 py-0.5 text-[10px] uppercase tracking-wider text-[var(--mute)]">
+                        {item.kind}
+                      </span>
+                      {hasPct && (
+                        <span
+                          className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-medium ${
+                            pct < 0
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-300"
+                              : "border-amber-500/40 bg-amber-500/10 text-amber-300"
+                          }`}
+                        >
+                          {pct > 0 ? `+${pct}%` : `${pct}%`}
+                        </span>
+                      )}
+                      {item.kind === "deprecation" && (
+                        <span className="rounded border border-rose-500/40 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10px] font-medium text-rose-300">
+                          {item.deprecationDate ? `Sunset ${item.deprecationDate}` : "Deprecated"}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-sm text-[var(--ink)]">{item.summary}</p>
+                  </div>
+                  <Link
+                    href={`/m/${item.modelSlug}`}
+                    className="touch-target-44 shrink-0 text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+                  >
+                    {item.modelName} &rarr;
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </main>
       <Footer />
     </div>

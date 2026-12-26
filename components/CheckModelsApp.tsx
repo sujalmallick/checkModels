@@ -338,9 +338,9 @@ export function CheckModelsApp({
         ref={headerRef}
         className="sticky top-0 z-40 border-b border-[var(--line)] bg-[var(--paper)]/80 backdrop-blur-2xl backdrop-saturate-150"
       >
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-3 py-2 sm:gap-3 sm:px-6 sm:py-3 md:grid md:grid-cols-[1fr_auto_1fr] md:items-center">
           {/* Left: checkModels Logo */}
-          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4 md:justify-self-start">
             <button
               type="button"
               onClick={() => {
@@ -357,7 +357,7 @@ export function CheckModelsApp({
           {view === "explore" ? (
             <ModelToolsPillNav isAnalyticsActive onBackToList={() => setView("list")} />
           ) : (
-            <div className="hidden sm:block sm:flex-1 sm:max-w-[360px]">
+            <div className="hidden sm:block sm:w-full sm:max-w-[360px] md:w-[340px] md:justify-self-center lg:w-[360px]">
               <SearchBox
                 value={searchQuery}
                 onChange={handleSearchChange}
@@ -377,7 +377,7 @@ export function CheckModelsApp({
           )}
 
           {/* Right: GitHub Stars + Mobile Menu Button */}
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2 md:ml-0 md:justify-self-end">
             <a
               href={GITHUB_REPO_URL}
               target="_blank"

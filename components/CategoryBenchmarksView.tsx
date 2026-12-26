@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { getCompanyPalette } from "@/lib/brand";
 import type { ModelItem } from "@/lib/data/types";
@@ -22,6 +22,23 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
   const [activeSlug, setActiveSlug] = useState<string>(
     () => availableCategories[0]?.slug ?? "livebench-overall",
   );
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const count = availableCategories.length;
+    if (count < 2) return;
+    let nextIndex: number | null = null;
+    if (e.key === "ArrowRight") nextIndex = (index + 1) % count;
+    else if (e.key === "ArrowLeft") nextIndex = (index - 1 + count) % count;
+    else if (e.key === "Home") nextIndex = 0;
+    else if (e.key === "End") nextIndex = count - 1;
+    if (nextIndex === null) return;
+    e.preventDefault();
+    const nextCat = availableCategories[nextIndex];
+    if (!nextCat) return;
+    setActiveSlug(nextCat.slug);
+    tabRefs.current[nextCat.slug]?.focus();
+  };
 
   const resolvedSlug = availableCategories.some((c) => c.slug === activeSlug)
     ? activeSlug
@@ -91,17 +108,26 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
   return (
     <section aria-label="Category benchmarks" className="space-y-4">
       {/* Minimal underline category tabs */}
-      <div className="flex items-center gap-1 overflow-x-auto border-b border-[var(--line)]">
-        {availableCategories.map((cat) => {
+      <div
+        role="tablist"
+        aria-label="Benchmark categories"
+        className="flex items-center gap-1 overflow-x-auto border-b border-[var(--line)]"
+      >
+        {availableCategories.map((cat, index) => {
           const selected = cat.slug === resolvedSlug;
           return (
             <button
               key={cat.slug}
+              ref={(el) => {
+                tabRefs.current[cat.slug] = el;
+              }}
               type="button"
               role="tab"
               aria-selected={selected}
+              tabIndex={selected ? 0 : -1}
               onClick={() => setActiveSlug(cat.slug)}
-              className={`shrink-0 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors ${
+              onKeyDown={(e) => handleTabKeyDown(e, index)}
+              className={`shrink-0 border-b-2 px-3 py-2.5 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ink)] ${
                 selected
                   ? "border-[var(--ink)] text-[var(--ink)]"
                   : "border-transparent text-[var(--mute)] hover:text-[var(--ink)]"
@@ -132,7 +158,7 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
               <line x1="38" y1="200" x2="366" y2="200" stroke="var(--line)" />
               <line x1="38" y1="14" x2="38" y2="200" stroke="var(--line)" />
               <line x1="38" y1="107" x2="366" y2="107" stroke="var(--line)" strokeDasharray="3 3" />
-              <text x="42" y="26" className="fill-[#10a37f] text-[9px] font-medium">
+              <text x="42" y="26" className="fill-[#34d399] text-[9px] font-medium">
                 Best value
               </text>
               <text x="42" y="218" className="fill-[var(--mute)] font-mono text-[9px]">
@@ -174,19 +200,35 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
                 {Math.round(minScore)}
               </text>
               {scatterRows.map((row) => {
-                const px = 38 + ((Math.log10(row.blended!) - logMin) / (logMax - logMin)) * 328;
-                const py =
-                  200 - ((row.score - minScore) / Math.max(1, maxPlotScore - minScore)) * 186;
+                const cx = Math.max(
+                  42,
+                  Math.min(
+                    362,
+                    38 + ((Math.log10(row.blended!) - logMin) / (logMax - logMin)) * 328,
+                  ),
+                );
+                const cy = Math.max(
+                  18,
+                  Math.min(
+                    196,
+                    200 - ((row.score - minScore) / Math.max(1, maxPlotScore - minScore)) * 186,
+                  ),
+                );
                 const color = getCompanyPalette(row.model.companySlug).accent;
+                const label = `${row.model.name}: ${row.score.toFixed(1)}, ${formatPrice(row.blended)} per 1M`;
                 return (
-                  <Link key={row.model.slug} href={`/m/${row.model.slug}`}>
+                  <Link
+                    key={row.model.slug}
+                    href={`/m/${row.model.slug}`}
+                    aria-label={label}
+                    className="focus:outline-none focus-visible:outline-2 focus-visible:outline-[var(--ink)]"
+                  >
                     <g>
-                      <title>
-                        {`${row.model.name}: ${row.score.toFixed(1)} · ${formatPrice(row.blended)}/1M`}
-                      </title>
+                      <title>{label}</title>
+                      <circle cx={cx} cy={cy} r={12} fill="transparent" />
                       <circle
-                        cx={Math.max(42, Math.min(362, px))}
-                        cy={Math.max(18, Math.min(196, py))}
+                        cx={cx}
+                        cy={cy}
                         r={5}
                         fill={color}
                         stroke="var(--paper)"

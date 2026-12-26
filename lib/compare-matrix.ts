@@ -54,6 +54,8 @@ export function summarizeModelDelta(baseline: ModelItem, candidate: ModelItem): 
     }
   } else if (baseBlended !== null && baseBlended > 0 && candBlended === 0) {
     notes.push("Free");
+  } else if (baseBlended === 0 && candBlended !== null && candBlended > 0) {
+    notes.push(`Paid (${formatPrice(candBlended)}/1M)`);
   }
 
   const baseSpeed = baseline.speedTokensPerSec;
@@ -160,8 +162,18 @@ function escapeMdCell(value: string): string {
   return value
     .replace(/\\/g, "\\\\")
     .replace(/\|/g, "\\|")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
     .replace(/[\r\n]+/g, " ")
     .trim();
+}
+
+function escapeMdCode(value: string): string {
+  const sanitized = value.replace(/[\r\n]+/g, " ").trim();
+  const matches = sanitized.match(/`+/g);
+  const longest = matches ? Math.max(...matches.map((m) => m.length)) : 0;
+  const fence = "`".repeat(longest + 1);
+  return `${fence}${sanitized}${fence}`;
 }
 
 /**
@@ -185,7 +197,7 @@ export function formatCompareMarkdown(models: readonly ModelItem[]): string {
     ),
     row(
       "API ID",
-      models.map((m) => (m.apiId ? `\`${m.apiId}\`` : "—")),
+      models.map((m) => (m.apiId ? escapeMdCode(m.apiId) : "—")),
     ),
     row(
       "Input / Output (1M)",
@@ -210,7 +222,7 @@ export function formatCompareMarkdown(models: readonly ModelItem[]): string {
     row(
       "Intelligence Index",
       models.map((m) =>
-        m.intelligenceIndex !== null && m.intelligenceIndex !== undefined
+        typeof m.intelligenceIndex === "number" && Number.isFinite(m.intelligenceIndex)
           ? String(m.intelligenceIndex)
           : "—",
       ),
@@ -218,7 +230,7 @@ export function formatCompareMarkdown(models: readonly ModelItem[]): string {
     row(
       "Speed",
       models.map((m) =>
-        m.speedTokensPerSec !== null && m.speedTokensPerSec !== undefined
+        typeof m.speedTokensPerSec === "number" && Number.isFinite(m.speedTokensPerSec)
           ? `${Math.round(m.speedTokensPerSec)} tok/s`
           : "—",
       ),
@@ -226,7 +238,7 @@ export function formatCompareMarkdown(models: readonly ModelItem[]): string {
     row(
       "TTFT",
       models.map((m) =>
-        m.ttftSeconds !== null && m.ttftSeconds !== undefined
+        typeof m.ttftSeconds === "number" && Number.isFinite(m.ttftSeconds)
           ? `${m.ttftSeconds.toFixed(2)}s`
           : "—",
       ),

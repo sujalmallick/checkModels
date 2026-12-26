@@ -79,38 +79,51 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
 
         <UseCasePickerHelper models={allModels} initialUseCase={entry.slug} />
 
-        <div className="mt-6 divide-y divide-[var(--line)]">
-          {matchingModels.map((model) => (
-            <article
-              key={model.slug}
-              className="grid grid-cols-1 items-start gap-3 py-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto] sm:items-center sm:gap-5"
-            >
-              <div>
-                <div className="flex items-center gap-2">
-                  <CompanyLogo slug={model.companySlug} size={16} />
-                  <Link
-                    href={`/m/${model.slug}`}
-                    className="font-display text-base font-semibold hover:underline"
+        {matchingModels.length === 0 ? (
+          <div className="mt-6 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)]/50 px-6 py-10 text-center text-sm text-[var(--mute)]">
+            No models currently match this use case. Browse{" "}
+            <Link href="/?view=list&company=all" className="text-[var(--ink)] underline">
+              all models
+            </Link>{" "}
+            instead.
+          </div>
+        ) : (
+          <div className="mt-6 divide-y divide-[var(--line)]">
+            {matchingModels.map((model) => (
+              <article
+                key={model.slug}
+                className="grid grid-cols-1 items-start gap-3 py-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto] sm:items-center sm:gap-5"
+              >
+                <div className="min-w-0">
+                  <div className="flex min-w-0 flex-wrap items-center gap-2">
+                    <CompanyLogo slug={model.companySlug} size={16} />
+                    <Link
+                      href={`/m/${model.slug}`}
+                      className="font-display text-base font-semibold hover:underline"
+                    >
+                      {model.name}
+                    </Link>
+                    <span className="text-xs text-[var(--mute)]">{model.companyName}</span>
+                  </div>
+                  <p
+                    title={model.apiId ?? undefined}
+                    className="mt-0.5 truncate pl-6 font-mono text-xs text-[var(--mute)]"
                   >
-                    {model.name}
-                  </Link>
-                  <span className="text-xs text-[var(--mute)]">{model.companyName}</span>
+                    {model.apiId ?? "—"}
+                    {formatOpenWeightsInline(model.openWeights, model.license)
+                      ? ` · ${formatOpenWeightsInline(model.openWeights, model.license)}`
+                      : ""}
+                  </p>
                 </div>
-                <p className="mt-0.5 pl-6 font-mono text-xs text-[var(--mute)]">
-                  {model.apiId ?? "—"}
-                  {formatOpenWeightsInline(model.openWeights, model.license)
-                    ? ` · ${formatOpenWeightsInline(model.openWeights, model.license)}`
-                    : ""}
-                </p>
-              </div>
-              <p className="text-sm text-[var(--ink)]/90">{resolveBestFor(model)}</p>
-              <span className="font-mono text-[13px] tabular-nums sm:text-right">
-                {formatTokens(model.contextTokens)}
-              </span>
-              <PriceCell inputPerMtok={model.inputPerMtok} outputPerMtok={model.outputPerMtok} />
-            </article>
-          ))}
-        </div>
+                <p className="min-w-0 text-sm text-[var(--ink)]/90">{resolveBestFor(model)}</p>
+                <span className="font-mono text-[13px] tabular-nums sm:text-right">
+                  {formatTokens(model.contextTokens)}
+                </span>
+                <PriceCell inputPerMtok={model.inputPerMtok} outputPerMtok={model.outputPerMtok} />
+              </article>
+            ))}
+          </div>
+        )}
       </main>
       <Footer />
     </div>

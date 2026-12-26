@@ -31,7 +31,7 @@ export const COMPANY_COLORS: Record<CompanySlug, string> = {
   meta: "#0082FB",
   mistral: "#FA500F",
   xai: "#9B978E",
-  cohere: "#39594D",
+  cohere: "#5FB396",
   qwen: "#6950EF",
   "alibaba-qwen": "#7B61FF",
   perplexity: "#1FB8CD",
@@ -241,7 +241,7 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
           x={lens === "memory" || lens === "speed" ? innerRight - 8 : PAD.left + 8}
           y={lens === "memory" ? innerBottom - 10 : PAD.top + 14}
           textAnchor={lens === "memory" || lens === "speed" ? "end" : "start"}
-          className="fill-[#10a37f]/70 text-[10px] font-medium"
+          className="fill-[#34d399]/90 text-[10px] font-medium"
         >
           {quadLabel}
         </text>
@@ -768,45 +768,48 @@ export function ExploreChartSvg({
         data-testid="explore-chart-container"
         className="relative select-none rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
       >
-        {/* Inner corner axis pills (OpenRouter pattern — never clipped!) */}
-        <span className="pointer-events-none absolute left-4 top-2.5 z-10 rounded-md border border-[var(--line)] bg-[var(--paper)]/90 px-2 py-0.5 text-[10px] font-medium text-[var(--mute)] backdrop-blur-sm">
-          {yPillLabel}
-        </span>
-        <span className="pointer-events-none absolute bottom-2 right-4 z-10 rounded-md border border-[var(--line)] bg-[var(--paper)]/90 px-2 py-0.5 text-[10px] font-medium text-[var(--mute)] backdrop-blur-sm">
-          {xPillLabel}
-        </span>
-
-        {/* Crisp zoom controls */}
-        <div className="absolute right-3 top-2.5 z-10 flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--paper)]/90 p-0.5 text-xs backdrop-blur-sm">
-          {isZoomed && (
-            <span className="px-1.5 font-mono text-[10px] text-[var(--mute)]">
-              {zoomTransform.k.toFixed(1)}×
+        {/* Axis pills & zoom controls stacked cleanly above SVG (zero mobile overlap) */}
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2 px-1 pt-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded-md border border-[var(--line)] bg-[var(--paper)]/90 px-2 py-0.5 text-[10px] font-medium text-[var(--mute)]">
+              Y: {yPillLabel}
             </span>
-          )}
-          <button
-            type="button"
-            aria-label="Zoom in"
-            onClick={() => handleZoomBy(1.35)}
-            className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--ink)] hover:bg-[var(--surface)]"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            aria-label="Zoom out"
-            onClick={() => handleZoomBy(0.75)}
-            className="inline-flex h-7 w-7 items-center justify-center rounded text-[var(--ink)] hover:bg-[var(--surface)]"
-          >
-            −
-          </button>
-          <button
-            type="button"
-            aria-label="Reset zoom"
-            onClick={handleResetZoom}
-            className="rounded px-2 py-1 text-[11px] text-[var(--mute)] hover:bg-[var(--surface)] hover:text-[var(--ink)]"
-          >
-            Reset
-          </button>
+            <span className="rounded-md border border-[var(--line)] bg-[var(--paper)]/90 px-2 py-0.5 text-[10px] font-medium text-[var(--mute)]">
+              X: {xPillLabel}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--paper)]/90 p-0.5 text-xs">
+            {isZoomed && (
+              <span className="px-1.5 font-mono text-[10px] text-[var(--mute)]">
+                {zoomTransform.k.toFixed(1)}×
+              </span>
+            )}
+            <button
+              type="button"
+              aria-label="Zoom in"
+              onClick={() => handleZoomBy(1.35)}
+              className="inline-flex h-9 w-9 min-h-[36px] min-w-[36px] items-center justify-center rounded text-sm text-[var(--ink)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ink)]"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              aria-label="Zoom out"
+              onClick={() => handleZoomBy(0.75)}
+              className="inline-flex h-9 w-9 min-h-[36px] min-w-[36px] items-center justify-center rounded text-sm text-[var(--ink)] hover:bg-[var(--surface)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ink)]"
+            >
+              −
+            </button>
+            <button
+              type="button"
+              aria-label="Reset zoom"
+              onClick={handleResetZoom}
+              className="inline-flex h-9 min-h-[36px] items-center rounded px-2.5 text-[11px] text-[var(--mute)] hover:bg-[var(--surface)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ink)]"
+            >
+              Reset
+            </button>
+          </div>
         </div>
 
         <svg

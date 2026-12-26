@@ -144,6 +144,12 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
 
   const winClass = (list: number[], idx: number) =>
     list.includes(idx) ? "font-semibold text-emerald-300" : "";
+  const winBadge = (list: number[], idx: number) =>
+    list.includes(idx) ? (
+      <span className="ml-1.5 inline-block rounded border border-emerald-500/40 bg-emerald-500/10 px-1 py-0.5 align-middle font-sans text-[9px] font-semibold uppercase tracking-wide text-emerald-300">
+        Best
+      </span>
+    ) : null;
 
   return (
     <div className="space-y-8">
@@ -153,7 +159,8 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
             Compare models ({selectedModels.length}/3)
           </h1>
           <p className="mt-1 text-sm text-[var(--mute)]">
-            Pick up to three models side by side. Best values are highlighted in green.
+            Pick up to three models side by side. Winning values are marked{" "}
+            <span className="text-emerald-300">Best</span>.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -324,6 +331,7 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                       className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.cached, idx)}`}
                     >
                       {formatPrice(m.cachedInputPerMtok)}
+                      {winBadge(winners.cached, idx)}
                     </td>
                   ))}
                 </tr>
@@ -338,6 +346,7 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                       className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.blended, idx)}`}
                     >
                       {formatPrice(blendedPrices[idx] ?? null)}
+                      {winBadge(winners.blended, idx)}
                     </td>
                   ))}
                 </tr>
@@ -352,6 +361,7 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                       className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.context, idx)}`}
                     >
                       {formatTokens(m.contextTokens)}
+                      {winBadge(winners.context, idx)}
                     </td>
                   ))}
                 </tr>
@@ -366,6 +376,7 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                       className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.maxOutput, idx)}`}
                     >
                       {formatTokens(m.maxOutputTokens)}
+                      {winBadge(winners.maxOutput, idx)}
                     </td>
                   ))}
                 </tr>
@@ -382,6 +393,7 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                       {m.intelligenceIndex !== null && m.intelligenceIndex !== undefined
                         ? m.intelligenceIndex
                         : "—"}
+                      {winBadge(winners.intelligence, idx)}
                     </td>
                   ))}
                 </tr>
@@ -398,6 +410,7 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                       {m.speedTokensPerSec !== null && m.speedTokensPerSec !== undefined
                         ? `${Math.round(m.speedTokensPerSec)} tok/s`
                         : "—"}
+                      {winBadge(winners.speed, idx)}
                     </td>
                   ))}
                 </tr>
@@ -414,6 +427,7 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                       {m.ttftSeconds !== null && m.ttftSeconds !== undefined
                         ? `${m.ttftSeconds.toFixed(2)}s`
                         : "—"}
+                      {winBadge(winners.ttft, idx)}
                     </td>
                   ))}
                 </tr>
@@ -465,7 +479,14 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                             key={selectedModels[idx]!.slug}
                             className={`py-2.5 pr-4 font-mono text-xs tabular-nums ${winClass(b.winnerIndexes, idx)}`}
                           >
-                            {val ? val.scoreLabel : <span className="text-[var(--mute)]">—</span>}
+                            {val ? (
+                              <>
+                                {val.scoreLabel}
+                                {winBadge(b.winnerIndexes, idx)}
+                              </>
+                            ) : (
+                              <span className="text-[var(--mute)]">—</span>
+                            )}
                           </td>
                         ))}
                       </tr>

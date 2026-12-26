@@ -139,6 +139,12 @@ export function CompareModal({ open, models, onClose, onRemove }: CompareModalPr
 
   const winClass = (list: number[], idx: number) =>
     list.includes(idx) ? "font-semibold text-emerald-300" : "";
+  const winBadge = (list: number[], idx: number) =>
+    list.includes(idx) ? (
+      <span className="ml-1.5 inline-block rounded border border-emerald-500/40 bg-emerald-500/10 px-1 py-0.5 align-middle font-sans text-[9px] font-semibold uppercase tracking-wide text-emerald-300">
+        Best
+      </span>
+    ) : null;
 
   return (
     <div
@@ -245,6 +251,7 @@ export function CompareModal({ open, models, onClose, onRemove }: CompareModalPr
                       className={`py-2.5 pr-4 font-mono tabular-nums ${winClass(winners.cached, idx)}`}
                     >
                       {formatPrice(m.cachedInputPerMtok)}
+                      {winBadge(winners.cached, idx)}
                     </td>
                   ))}
                 </tr>
@@ -256,6 +263,7 @@ export function CompareModal({ open, models, onClose, onRemove }: CompareModalPr
                       className={`py-2.5 pr-4 font-mono tabular-nums ${winClass(winners.blended, idx)}`}
                     >
                       {formatPrice(blendedPrices[idx] ?? null)}
+                      {winBadge(winners.blended, idx)}
                     </td>
                   ))}
                 </tr>
@@ -267,6 +275,7 @@ export function CompareModal({ open, models, onClose, onRemove }: CompareModalPr
                       className={`py-2.5 pr-4 font-mono tabular-nums ${winClass(winners.context, idx)}`}
                     >
                       {formatTokens(m.contextTokens)}
+                      {winBadge(winners.context, idx)}
                     </td>
                   ))}
                 </tr>
@@ -278,6 +287,7 @@ export function CompareModal({ open, models, onClose, onRemove }: CompareModalPr
                       className={`py-2.5 pr-4 font-mono tabular-nums ${winClass(winners.maxOutput, idx)}`}
                     >
                       {formatTokens(m.maxOutputTokens)}
+                      {winBadge(winners.maxOutput, idx)}
                     </td>
                   ))}
                 </tr>

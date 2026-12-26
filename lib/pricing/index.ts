@@ -33,7 +33,7 @@ export function computeIntelligencePerDollar(
 }
 
 export function formatPrice(price: number | null): string {
-  if (price === null) return "—";
+  if (price === null || !Number.isFinite(price) || price < 0) return "—";
   if (price === 0) return "$0";
   if (price < 0.01) return `$${price.toFixed(4).replace(/0+$/, "").replace(/\.$/, "")}`;
   if (price < 1) return `$${price.toFixed(3).replace(/0+$/, "").replace(/\.$/, "")}`;
@@ -42,16 +42,16 @@ export function formatPrice(price: number | null): string {
 }
 
 export function formatTokens(tokens: number | null): string {
-  if (tokens === null) return "—";
-  if (tokens >= 1_000_000) {
-    const m = tokens / 1_000_000;
+  if (tokens === null || !Number.isFinite(tokens) || tokens < 0) return "—";
+  if (tokens >= 999_500) {
+    const m = Math.round((tokens / 1_000_000) * 10) / 10;
     return `${Number.isInteger(m) ? m : m.toFixed(1)}M`;
   }
   if (tokens >= 1_000) {
     const k = Math.round(tokens / 1_000);
     return `${k}K`;
   }
-  return `${tokens}`;
+  return `${Math.round(tokens)}`;
 }
 
 export function outputPriceLogRatio(
@@ -59,7 +59,17 @@ export function outputPriceLogRatio(
   minPrice = 0.1,
   maxPrice = 100,
 ): number {
-  if (outputPerMtok === null || outputPerMtok <= 0) return 0;
+  if (
+    outputPerMtok === null ||
+    !Number.isFinite(outputPerMtok) ||
+    outputPerMtok <= 0 ||
+    !Number.isFinite(minPrice) ||
+    !Number.isFinite(maxPrice) ||
+    minPrice <= 0 ||
+    maxPrice <= minPrice
+  ) {
+    return 0;
+  }
   const clamped = Math.min(Math.max(outputPerMtok, minPrice), maxPrice);
   const minLog = Math.log10(minPrice);
   const maxLog = Math.log10(maxPrice);

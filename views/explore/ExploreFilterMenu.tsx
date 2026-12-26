@@ -18,10 +18,21 @@ export function ExploreFilterMenu({
   children,
 }: ExploreFilterMenuProps) {
   const [open, setOpen] = useState(false);
+  const [flipRight, setFlipRight] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
+    const checkViewportFit = () => {
+      if (align === "right") {
+        setFlipRight(true);
+        return;
+      }
+      const rect = wrapRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setFlipRight(rect.left + 260 > window.innerWidth - 12);
+    };
+    checkViewportFit();
     const onDocDown = (e: PointerEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
         setOpen(false);
@@ -35,13 +46,16 @@ export function ExploreFilterMenu({
     };
     document.addEventListener("pointerdown", onDocDown);
     window.addEventListener("keydown", onKey, true);
+    window.addEventListener("resize", checkViewportFit);
     return () => {
       document.removeEventListener("pointerdown", onDocDown);
       window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("resize", checkViewportFit);
     };
-  }, [open]);
+  }, [open, align]);
 
   const isActive = activeCount > 0;
+  const resolvedRight = align === "right" || flipRight;
 
   return (
     <div ref={wrapRef} className="relative inline-flex">
@@ -78,8 +92,8 @@ export function ExploreFilterMenu({
         <div
           role="dialog"
           aria-label={label}
-          className={`absolute top-full z-[95] mt-1.5 max-w-[calc(100vw-24px)] rounded-xl border border-[rgba(244,241,234,0.2)] bg-[#1b1b19] p-3 text-xs text-[#f4f1ea] shadow-2xl ${widthClass} ${
-            align === "right" ? "right-0" : "left-0"
+          className={`absolute top-full z-[95] mt-1.5 max-h-[70vh] max-w-[calc(100vw-24px)] overflow-y-auto rounded-xl border border-[rgba(244,241,234,0.2)] bg-[#1b1b19] p-3 text-xs text-[#f4f1ea] shadow-2xl ${widthClass} ${
+            resolvedRight ? "right-0" : "left-0"
           }`}
         >
           {children(() => setOpen(false))}

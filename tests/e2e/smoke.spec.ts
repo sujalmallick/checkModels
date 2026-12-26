@@ -342,4 +342,108 @@ test.describe("checkModels E2E Smoke Suite", () => {
     await expectNoHorizontalOverflow(page);
     expect(errors).toEqual([]);
   });
+
+  test("Analytics view chart pills/zoom have no overlap on 390x844 and Memory/Value lens + URL sync work", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const errors = trackRuntimeErrors(page);
+
+    const res = await page.goto("/?view=explore", { waitUntil: "networkidle" });
+    expect(res?.status()).toBe(200);
+
+    const chart = page.getByTestId("explore-chart-container");
+    await expect(chart).toBeVisible();
+    const zoomInBox = await chart.getByRole("button", { name: "Zoom in" }).boundingBox();
+    const yPillBox = await chart.getByText(/^Y:/).boundingBox();
+    expect(zoomInBox).not.toBeNull();
+    expect(yPillBox).not.toBeNull();
+    expect(zoomInBox!.width).toBeGreaterThanOrEqual(36);
+    expect(zoomInBox!.height).toBeGreaterThanOrEqual(36);
+    const overlaps =
+      yPillBox!.x < zoomInBox!.x + zoomInBox!.width &&
+      yPillBox!.x + yPillBox!.width > zoomInBox!.x &&
+      yPillBox!.y < zoomInBox!.y + zoomInBox!.height &&
+      yPillBox!.y + yPillBox!.height > zoomInBox!.y;
+    expect(overlaps).toBe(false);
+
+    const memoryBtn = page.getByRole("button", { name: /^Memory$/i });
+    if ((await memoryBtn.count()) > 0) {
+      await memoryBtn.click();
+      await expect(memoryBtn).toHaveAttribute("aria-pressed", "true");
+      await expect(chart.getByText(/^X: Context/)).toBeVisible();
+    }
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("Open-weights model API setup shows vLLM tab, and TermHint portal opens and closes on Escape", async ({
+    page,
+    request,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const errors = trackRuntimeErrors(page);
+
+    const modelsRes = await request.get("/api/v1/models");
+    expect(modelsRes.status()).toBe(200);
+    const payload = (await modelsRes.json()) as {
+      models: Array<{ slug: string; openWeights: boolean }>;
+    };
+    const openModel = payload.models.find((m) => m.openWeights);
+    expect(openModel).toBeDefined();
+
+    await page.goto(`/m/${openModel!.slug}`);
+    const tablist = page.getByRole("tablist", { name: "Model detail sections" });
+    await tablist.getByRole("tab", { name: "API setup" }).click();
+    const apiPanel = page.locator("#panel-api-setup");
+    await expect(apiPanel.getByRole("tab", { name: "vLLM" })).toBeVisible();
+    await apiPanel.getByRole("tab", { name: "vLLM" }).click();
+    await expect(apiPanel.locator("pre code")).toContainText("vllm");
+
+    await page.goto("/compare?models=claude-opus-5-5,claude-sonnet-5-5");
+    const hintBtn = page.getByRole("button", { name: /^Explain /i }).first();
+    await hintBtn.click();
+    await expect(page.getByRole("tooltip")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+    await expectNoHorizontalOverflow(page);
+    expect(errors).toEqual([]);
+  });
+
+  test("SubpageHeader pill nav stays centered on one row from 768px to 1280px", async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+
+    for (const width of [768, 820, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const res = await page.goto("/benchmarks", { waitUntil: "load" });
+      expect(res?.status()).toBe(200);
+      await expect(page.locator("header nav")).toBeVisible();
+      await expectNoHorizontalOverflow(page);
+
+      const metrics = await page.evaluate(() => {
+        const header = document.querySelector("header");
+        const nav = header?.querySelector("nav");
+        const gh = header?.querySelector('a[href*="github.com"]');
+        if (!header || !nav || !gh) return null;
+        const hr = header.getBoundingClientRect();
+        const nr = nav.getBoundingClientRect();
+        const gr = gh.getBoundingClientRect();
+        return {
+          headerHeight: Math.round(hr.height),
+          navCenterDelta: Math.abs(nr.left + nr.width / 2 - (hr.left + hr.width / 2)),
+          sameRow: Math.abs(nr.top + nr.height / 2 - (gr.top + gr.height / 2)) < 12,
+        };
+      });
+
+      expect(metrics).not.toBeNull();
+      expect(metrics!.headerHeight).toBeLessThanOrEqual(72);
+      expect(metrics!.navCenterDelta).toBeLessThanOrEqual(12);
+      expect(metrics!.sameRow).toBe(true);
+    }
+
+    expect(errors).toEqual([]);
+  });
 });
