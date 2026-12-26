@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getV1Models } from "@/app/api/v1/models/route";
 import { GET as getStaticModelsJson } from "@/app/data/models.json/route";
 import { PUBLIC_CACHE_CONTROL } from "@/lib/api/models-payload";
@@ -17,6 +17,7 @@ describe("Phase 4 public JSON API & caching", () => {
     const res1 = await getV1Models(req1);
     expect(res1.status).toBe(200);
     expect(res1.headers.get("cache-control")).toBe(PUBLIC_CACHE_CONTROL);
+    expect(PUBLIC_CACHE_CONTROL).toBe("public, s-maxage=300, stale-while-revalidate=600");
 
     const etag = res1.headers.get("etag");
     expect(etag).toBeTruthy();
@@ -131,5 +132,25 @@ describe("Phase 4 public JSON API & caching", () => {
     );
     expect(res61.status).toBe(429);
     expect(res61.headers.get("retry-after")).toBeTruthy();
+  });
+
+  it("expires public model cache tags immediately via { expire: 0 }", async () => {
+    vi.resetModules();
+    const revalidateTagMock = vi.fn();
+    vi.doMock("next/cache", () => ({
+      revalidateTag: revalidateTagMock,
+      unstable_cache: (fn: () => unknown) => fn,
+    }));
+
+    const { IMMEDIATE_REVALIDATE_PROFILE, MODELS_PUBLIC_TAG, revalidateModelTags } =
+      await import("@/lib/cache/tags");
+    revalidateModelTags("nvidia", "nemotron-3-5-super-vl");
+
+    expect(revalidateTagMock).toHaveBeenCalledWith(MODELS_PUBLIC_TAG, IMMEDIATE_REVALIDATE_PROFILE);
+    expect(revalidateTagMock).toHaveBeenCalledWith("company:nvidia", { expire: 0 });
+    expect(revalidateTagMock).toHaveBeenCalledWith("model:nemotron-3-5-super-vl", { expire: 0 });
+
+    vi.doUnmock("next/cache");
+    vi.resetModules();
   });
 });

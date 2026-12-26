@@ -1,6 +1,6 @@
 import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
-import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
+import { IMMEDIATE_REVALIDATE_PROFILE, MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import { trackSecuritySpike } from "@/lib/logging";
 import { getClientIp, getSensitiveApiRateLimiter } from "@/lib/rate-limit";
 import { constantTimeEqualStrings } from "@/lib/sync/webhook";
@@ -45,7 +45,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    revalidateTag(MODELS_PUBLIC_TAG, "max");
+    revalidateTag(MODELS_PUBLIC_TAG, IMMEDIATE_REVALIDATE_PROFILE);
   } catch {
     // No incremental cache in unit-test environment
   }

@@ -123,6 +123,12 @@ export function ListView({
             Model Picker
           </Link>
           <Link
+            href="/benchmarks"
+            className="touch-target-44 inline-flex min-h-[34px] items-center rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+          >
+            Benchmarks
+          </Link>
+          <Link
             href="/glossary"
             className="touch-target-44 inline-flex min-h-[34px] items-center rounded-lg px-3 py-1.5 text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
           >
@@ -282,24 +288,24 @@ export function ListView({
       </div>
 
       {/* Column headers */}
-      <div className="hidden border-b border-[var(--line)] px-2 py-2.5 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)] md:grid md:grid-cols-[minmax(0,1.25fr)_minmax(0,1.45fr)_130px_185px_162px] md:items-center md:gap-4 sm:px-3">
-        <span>Model &amp; API ID</span>
-        <span>Best for</span>
-        <span className="whitespace-nowrap text-right">
-          Context window
+      <div className="hidden border-b border-[var(--line)] px-2 py-2.5 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)] lg:grid lg:grid-cols-[minmax(220px,1.5fr)_minmax(170px,1.15fr)_88px_170px_172px] lg:items-center lg:gap-4 sm:px-3">
+        <span className="whitespace-nowrap">Model &amp; API ID</span>
+        <span className="whitespace-nowrap">Best for</span>
+        <span className="inline-flex items-center justify-end whitespace-nowrap text-right">
+          Context
           <TermHint termId="context-window" />
         </span>
-        <span className="whitespace-nowrap">
+        <span className="inline-flex items-center whitespace-nowrap">
           {priceMode === "per-10k-chats" ? (
             "Est. 10K chats"
           ) : (
             <>
-              Input / Output (1M)
+              In / Out (1M)
               <TermHint termId="input-vs-output-price" />
             </>
           )}
         </span>
-        <span className="text-right">Compare</span>
+        <span className="whitespace-nowrap text-right">Compare</span>
       </div>
 
       {visibleModels.length === 0 ? (

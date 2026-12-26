@@ -101,29 +101,31 @@ export function ModelRow({
       onDoubleClick={handleRowDoubleClick}
       className="border-b border-[var(--line)] px-2 py-4 transition-colors hover:bg-[var(--surface)]/50 sm:px-3"
     >
-      <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-[minmax(0,1.25fr)_minmax(0,1.45fr)_130px_185px_162px] md:items-center md:gap-4">
+      <div className="grid grid-cols-1 items-start gap-3 lg:grid-cols-[minmax(220px,1.5fr)_minmax(170px,1.15fr)_88px_170px_172px] lg:items-center lg:gap-4">
         {/* Model name + API ID */}
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
+        <div className="min-w-0 overflow-hidden">
+          <div className="flex min-w-0 items-center gap-2">
             <CompanyLogo slug={model.companySlug} size={16} />
             <button
               type="button"
               onClick={handleNameClick}
               onDoubleClick={handleNameDoubleClick}
               title="Click for quick preview · Double-click for full page"
-              className="font-display truncate text-left text-base font-semibold tracking-tight hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              className="font-display min-w-0 truncate text-left text-base font-semibold tracking-tight hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
             >
               {model.name}
             </button>
-            {showCompany && <span className="text-xs text-[var(--mute)]">{model.companyName}</span>}
+            {showCompany && (
+              <span className="shrink-0 text-xs text-[var(--mute)]">{model.companyName}</span>
+            )}
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 pl-6 text-xs text-[var(--mute)]">
+          <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-0.5 pl-6 text-xs text-[var(--mute)]">
             {model.apiId ? (
               <button
                 type="button"
                 onClick={handleCopyApiId}
-                title="Copy API ID"
-                className="font-mono hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                title={`Copy API ID: ${model.apiId}`}
+                className="min-w-0 max-w-full truncate text-left font-mono hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
               >
                 {copied ? "Copied!" : model.apiId}
               </button>
@@ -131,17 +133,21 @@ export function ModelRow({
               <span className="font-mono">—</span>
             )}
             {formatOpenWeightsInline(model.openWeights, model.license) && (
-              <span>{formatOpenWeightsInline(model.openWeights, model.license)}</span>
+              <span className="shrink-0">
+                {formatOpenWeightsInline(model.openWeights, model.license)}
+              </span>
             )}
           </div>
         </div>
 
         {/* Best for */}
-        <p className="text-sm text-[var(--ink)]/90 sm:pr-2">{resolveBestFor(model)}</p>
+        <p className="min-w-0 text-sm leading-snug text-[var(--ink)]/90 lg:pr-2">
+          {resolveBestFor(model)}
+        </p>
 
         {/* Context */}
-        <div className="flex items-baseline justify-between md:block md:text-right">
-          <span className="text-xs text-[var(--mute)] md:hidden">Context</span>
+        <div className="flex items-baseline justify-between lg:block lg:text-right">
+          <span className="text-xs text-[var(--mute)] lg:hidden">Context</span>
           <span className="font-mono text-[13px] tabular-nums">
             {formatTokens(model.contextTokens)}
           </span>
@@ -156,7 +162,7 @@ export function ModelRow({
         />
 
         {/* Compare toggle & Full page link */}
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex items-center justify-end gap-2.5 whitespace-nowrap">
           <label className="touch-target-44 inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--mute)] hover:text-[var(--ink)]">
             <input
               type="checkbox"

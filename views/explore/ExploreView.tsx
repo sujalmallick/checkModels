@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TermHint } from "@/components/TermHint";
 import type { ChartPoint } from "@/lib/data/explore-fixture";
-import type { CompanyItem, ModelItem } from "@/lib/data/types";
-import { computeBlendedPrice } from "@/lib/pricing";
+import type { CompanyItem, CompanySlug, ModelItem } from "@/lib/data/types";
 import {
   clearExploreFilters,
   filterChartPoints,
@@ -11,12 +11,19 @@ import {
   serializeFilterStateToSearchParams,
   type ExploreFilterState,
 } from "@/lib/filters";
-import { getPlottablePoints, LENS_CONFIGS, type ExploreLens } from "./chart-math";
+import { computeBlendedPrice } from "@/lib/pricing";
+import {
+  getExcludedBreakdown,
+  getPlottablePoints,
+  LENS_CONFIGS,
+  type ExploreLens,
+} from "./chart-math";
 import { ExploreChartSvg } from "./ExploreChartSvg";
 import { ExploreFilterBar } from "./ExploreFilterBar";
+import { ExploreInsights } from "./ExploreInsights";
 import { ExploreShelf } from "./ExploreShelf";
+import { ExploreSummaryKpis } from "./ExploreSummaryKpis";
 import { ExploreTable } from "./ExploreTable";
-import { TermHint } from "@/components/TermHint";
 
 interface ExploreViewProps {
   companies: CompanyItem[];
@@ -101,14 +108,22 @@ export function ExploreView({
     [onFilterStateChange],
   );
 
+  const hasAnyScores = useMemo(
+    () => allPoints.some((p) => p.intelligenceIndex !== null),
+    [allPoints],
+  );
+  const hasAnySpeed = useMemo(
+    () => allPoints.some((p) => p.speedTokensPerSec !== null),
+    [allPoints],
+  );
+
   const [lens, setLens] = useState<ExploreLens>(() =>
-    getPlottablePoints(allPoints, "value").plotted.length < 5 ? "memory" : "value",
+    getPlottablePoints(allPoints, "value").plotted.length >= 5 ? "value" : "memory",
   );
   const [showFrontier, setShowFrontier] = useState(true);
   const [fadeNonFrontier, setFadeNonFrontier] = useState(false);
-  const [viewAsTable, setViewAsTable] = useState(false);
   const [pinnedSlugs, setPinnedSlugs] = useState<string[]>([]);
-  const [showAllNoScore, setShowAllNoScore] = useState(false);
+  const [highlightedSlug, setHighlightedSlug] = useState<string | null>(null);
 
   const filteredPoints = useMemo(
     () => filterChartPoints(allPoints, activeFilters),
@@ -121,14 +136,25 @@ export function ExploreView({
   );
 
   const availableLenses = useMemo(() => {
-    const base: ExploreLens[] = ["value", "speed", "memory"];
+    const base: ExploreLens[] = ["memory"];
+    if (hasAnyScores) base.unshift("value");
+    if (hasAnyScores && hasAnySpeed) base.splice(1, 0, "speed");
     if (hasBenchmarkCost) base.push("benchmark_cost");
     return base;
-  }, [hasBenchmarkCost]);
+  }, [hasAnyScores, hasAnySpeed, hasBenchmarkCost]);
 
-  const { plotted, noScore } = useMemo(
-    () => getPlottablePoints(filteredPoints, lens),
-    [filteredPoints, lens],
+  const effectiveLens: ExploreLens = availableLenses.includes(lens)
+    ? lens
+    : (availableLenses[0] ?? "memory");
+
+  const { plotted } = useMemo(
+    () => getPlottablePoints(filteredPoints, effectiveLens),
+    [filteredPoints, effectiveLens],
+  );
+
+  const excluded = useMemo(
+    () => getExcludedBreakdown(filteredPoints, effectiveLens),
+    [filteredPoints, effectiveLens],
   );
 
   const searchHighlightSlugs = useMemo(() => {
@@ -149,7 +175,19 @@ export function ExploreView({
     });
   }, []);
 
-  // Global Esc unpins when shelf has items (unless another widget handled Escape first)
+  const toggleCompany = useCallback(
+    (slug: CompanySlug) => {
+      const exists = activeFilters.companies.includes(slug);
+      updateFilters({
+        ...activeFilters,
+        companies: exists
+          ? activeFilters.companies.filter((c) => c !== slug)
+          : [...activeFilters.companies, slug],
+      });
+    },
+    [activeFilters, updateFilters],
+  );
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape" && !e.defaultPrevented && pinnedSlugs.length > 0) {
@@ -162,58 +200,72 @@ export function ExploreView({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [pinnedSlugs.length]);
 
+  const excludedSummaryParts: string[] = [];
+  if (excluded.missingScore > 0) excludedSummaryParts.push(`${excluded.missingScore} no score`);
+  if (excluded.missingSpeed > 0) excludedSummaryParts.push(`${excluded.missingSpeed} no speed`);
+  if (excluded.missingPrice > 0) excludedSummaryParts.push(`${excluded.missingPrice} no price`);
+  if (excluded.freeZeroPrice > 0) excludedSummaryParts.push(`${excluded.freeZeroPrice} free ($0)`);
+  if (excluded.missingContext > 0)
+    excludedSummaryParts.push(`${excluded.missingContext} no context`);
+
   return (
-    <section className="mx-auto max-w-6xl space-y-5 px-3 py-6 pb-24 sm:px-6 sm:py-8 sm:pb-24">
-      {/* Header & Controls */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+    <section className="mx-auto max-w-6xl space-y-4 px-3 py-5 pb-24 sm:px-6 sm:py-6 sm:pb-24">
+      {/* Compact header + lens controls */}
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="min-w-0">
           {onBackToList && (
             <button
               type="button"
               onClick={onBackToList}
-              className="touch-target-44 mb-2 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
+              className="mb-1 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
             >
-              &larr; Back to Model list
+              ← Back to Model list
             </button>
           )}
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ink)]">
             Model Analytics
           </h1>
-          <p className="mt-1 text-sm text-[var(--mute)]">
-            Compare overall capability (Intelligence Index
-            <TermHint termId="intelligence-index" />) against blended price
-            <TermHint termId="blended-price" />, output speed
-            <TermHint termId="tokens-per-second" />, and context window
-            <TermHint termId="context-window" />. Click any dot to pin up to 3 models.
+          <p className="mt-0.5 text-xs text-[var(--mute)] sm:text-sm">
+            Compare pricing
+            <TermHint termId="blended-price" />, context window
+            <TermHint termId="context-window" />
+            {hasAnyScores && (
+              <>
+                , and scores
+                <TermHint termId="intelligence-index" />
+              </>
+            )}
+            . Click any dot to pin up to 3 models.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-5 text-xs">
-          {/* Lens selector */}
-          <div
-            role="group"
-            aria-label="Chart lens"
-            className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5"
-          >
-            {availableLenses.map((id) => (
-              <button
-                key={id}
-                type="button"
-                aria-pressed={lens === id}
-                onClick={() => setLens(id)}
-                className={`touch-target-44 rounded-full px-3 py-1.5 transition-colors ${
-                  lens === id
-                    ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
-                    : "text-[var(--mute)] hover:text-[var(--ink)]"
-                }`}
-              >
-                {LENS_CONFIGS[id].label}
-              </button>
-            ))}
-          </div>
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          {availableLenses.length > 1 && (
+            <div
+              role="group"
+              aria-label="Chart lens"
+              className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5"
+            >
+              {availableLenses.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={effectiveLens === id}
+                  onClick={() => setLens(id)}
+                  className={`rounded-full px-3 py-1.5 transition-colors ${
+                    effectiveLens === id
+                      ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
+                      : "text-[var(--mute)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  {LENS_CONFIGS[id].label}
+                </button>
+              ))}
+            </div>
+          )}
 
-          {lens === "value" && (
-            <label className="touch-target-44 inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[var(--ink)]">
+          {effectiveLens === "value" && (
+            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-[var(--ink)]">
               <input
                 type="checkbox"
                 checked={fadeNonFrontier}
@@ -224,55 +276,53 @@ export function ExploreView({
                 className="h-3.5 w-3.5 accent-[var(--ink)]"
               />
               <span className="inline-flex items-center">
-                Focus value frontier
+                Focus frontier
                 <TermHint termId="value-frontier" />
               </span>
             </label>
           )}
-
-          <button
-            type="button"
-            aria-pressed={viewAsTable}
-            onClick={() => setViewAsTable((prev) => !prev)}
-            className={`touch-target-44 rounded-full border px-3 py-1.5 font-medium transition-colors ${
-              viewAsTable
-                ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
-                : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)]"
-            }`}
-          >
-            {viewAsTable ? "View as chart" : "View as table"}
-          </button>
         </div>
       </div>
 
-      {/* Filter Bar (Explore only) */}
+      {/* Compact single-row filter bar + presets */}
       <ExploreFilterBar
         companies={companies}
+        allPoints={allPoints}
         state={activeFilters}
         shownCount={filteredPoints.length}
         totalCount={allPoints.length}
+        hasAnyScores={hasAnyScores}
+        pinnedSlugs={pinnedSlugs}
+        onTogglePin={togglePin}
         onChange={updateFilters}
         onClear={() => updateFilters(clearExploreFilters())}
       />
 
-      {/* Loading / Error / Empty / Chart or Table */}
+      {/* 4-card KPI strip */}
+      <ExploreSummaryKpis
+        points={filteredPoints}
+        totalCount={allPoints.length}
+        onSelectModel={togglePin}
+      />
+
+      {/* Loading / Error / Empty / Chart */}
       {isLoading ? (
         <div
           role="status"
-          className="flex h-[460px] items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-sm text-[var(--mute)]"
+          className="flex h-[400px] items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] text-sm text-[var(--mute)]"
         >
-          Loading model chart data&hellip;
+          Loading model chart data…
         </div>
       ) : errorMessage ? (
         <div
           role="alert"
-          className="flex h-[240px] flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--ink)]"
+          className="flex h-[220px] flex-col items-center justify-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center text-sm text-[var(--ink)]"
         >
-          <p className="font-medium">Could not load Explore data</p>
+          <p className="font-medium">Could not load Analytics data</p>
           <p className="text-xs text-[var(--mute)]">{errorMessage}</p>
         </div>
       ) : filteredPoints.length === 0 ? (
-        <div className="flex h-[240px] flex-col items-center justify-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center">
+        <div className="flex h-[220px] flex-col items-center justify-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center">
           <p className="text-sm font-medium text-[var(--ink)]">
             No models match the current filters.
           </p>
@@ -284,38 +334,63 @@ export function ExploreView({
             Clear all filters
           </button>
         </div>
-      ) : viewAsTable ? (
-        <ExploreTable points={filteredPoints} pinnedSlugs={pinnedSlugs} onTogglePin={togglePin} />
-      ) : lens === "value" && plotted.length < 5 ? (
-        <div className="flex h-[240px] flex-col items-center justify-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center">
+      ) : effectiveLens === "value" && plotted.length < 5 ? (
+        <div className="flex h-[220px] flex-col items-center justify-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-center">
           <p className="text-sm text-[var(--mute)]">
-            {allPoints.filter((p) => p.intelligenceIndex !== null && p.blendedPerMtok !== null)
-              .length >= 5
-              ? `Only ${plotted.length} scored model${plotted.length === 1 ? "" : "s"} match the current filters.`
-              : "Intelligence scores are pending a data-source agreement."}
+            Only {plotted.length} scored model{plotted.length === 1 ? "" : "s"} match the current
+            filters.
           </p>
-          {allPoints.filter((p) => p.intelligenceIndex !== null && p.blendedPerMtok !== null)
-            .length >= 5 && (
+          <div className="flex items-center gap-4 text-xs">
+            <button
+              type="button"
+              onClick={() => setLens("memory")}
+              className="text-[var(--ink)] underline underline-offset-4"
+            >
+              Switch to Memory lens
+            </button>
             <button
               type="button"
               onClick={() => updateFilters(clearExploreFilters())}
-              className="text-xs text-[var(--ink)] underline underline-offset-4"
+              className="text-[var(--mute)] underline underline-offset-4 hover:text-[var(--ink)]"
             >
-              Clear all filters
+              Clear filters
             </button>
-          )}
+          </div>
         </div>
       ) : (
         <ExploreChartSvg
           points={plotted}
-          lens={lens}
+          lens={effectiveLens}
           pinnedSlugs={pinnedSlugs}
           searchHighlightSlugs={searchHighlightSlugs}
+          highlightedSlug={highlightedSlug}
           showFrontier={showFrontier}
           fadeNonFrontier={fadeNonFrontier}
+          selectedCompanies={activeFilters.companies}
+          onToggleCompany={toggleCompany}
           onTogglePin={togglePin}
           onUnpinAll={() => setPinnedSlugs([])}
         />
+      )}
+
+      {/* Honest 1-line excluded summary linking down to the table */}
+      {excluded.total > 0 && filteredPoints.length > 0 && (
+        <div
+          data-testid="explore-no-score-strip"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--line)] bg-[var(--surface)]/60 px-3.5 py-2 text-xs text-[var(--mute)]"
+        >
+          <span>
+            <strong className="font-medium text-[var(--ink)]">{excluded.total}</strong>{" "}
+            {excluded.total === 1 ? "model" : "models"} hidden from chart (
+            {excludedSummaryParts.join(" · ")})
+          </span>
+          <a
+            href="#explore-table-section"
+            className="shrink-0 font-medium text-[var(--ink)] underline underline-offset-4 hover:opacity-80"
+          >
+            View all in table ↓
+          </a>
+        </div>
       )}
 
       {/* Pinned compare shelf */}
@@ -325,43 +400,25 @@ export function ExploreView({
         onClearAll={() => setPinnedSlugs([])}
       />
 
-      {/* No score strip (compact plain text with toggle) */}
-      {noScore.length > 0 && (
-        <div
-          data-testid="explore-no-score-strip"
-          className="rounded-xl border border-[var(--line)] bg-[var(--surface)]/60 px-3.5 py-2.5 text-xs text-[var(--mute)]"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span>
-              <strong className="font-medium text-[var(--ink)]">
-                {noScore.length} {noScore.length === 1 ? "model" : "models"}
-              </strong>{" "}
-              without an Intelligence Index score
-              {!showAllNoScore && noScore.length <= 4
-                ? `: ${noScore.map((m) => `${m.name} (${m.companyName})`).join(" · ")}`
-                : !showAllNoScore
-                  ? ` (e.g. ${noScore
-                      .slice(0, 3)
-                      .map((m) => m.name)
-                      .join(", ")})`
-                  : ""}
-            </span>
-            {noScore.length > 4 && (
-              <button
-                type="button"
-                onClick={() => setShowAllNoScore((prev) => !prev)}
-                className="shrink-0 font-medium text-[var(--ink)] underline underline-offset-4 hover:opacity-75"
-              >
-                {showAllNoScore ? "Hide list" : `Show all (${noScore.length})`}
-              </button>
-            )}
-          </div>
-          {showAllNoScore && noScore.length > 4 && (
-            <p className="mt-2 border-t border-[var(--line)] pt-2 leading-relaxed">
-              {noScore.map((m) => `${m.name} (${m.companyName})`).join(" · ")}
-            </p>
-          )}
-        </div>
+      {/* Side-by-side Insights: Cost ranked + Lab coverage */}
+      {filteredPoints.length > 0 && (
+        <ExploreInsights
+          points={filteredPoints}
+          pinnedSlugs={pinnedSlugs}
+          selectedCompanies={activeFilters.companies}
+          onTogglePin={togglePin}
+          onToggleCompany={toggleCompany}
+        />
+      )}
+
+      {/* Synced sortable table (always visible below insights, never mutually exclusive!) */}
+      {filteredPoints.length > 0 && (
+        <ExploreTable
+          points={filteredPoints}
+          pinnedSlugs={pinnedSlugs}
+          onTogglePin={togglePin}
+          onHoverSlug={setHighlightedSlug}
+        />
       )}
     </section>
   );

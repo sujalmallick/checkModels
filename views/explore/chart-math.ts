@@ -33,7 +33,11 @@ export interface LensConfig {
   formatTickY: (v: number) => string;
 }
 
-const formatPriceTick = (v: number) => (v < 1 ? `$${v.toFixed(2).replace(/0$/, "")}` : `$${v}`);
+const formatPriceTick = (v: number) => {
+  if (v < 0.1) return `$${Number(v.toFixed(3))}`;
+  if (v < 1) return `$${Number(v.toFixed(2))}`;
+  return `$${Number(v.toFixed(1))}`;
+};
 
 export const LENS_CONFIGS: Record<ExploreLens, LensConfig> = {
   value: {
@@ -53,7 +57,7 @@ export const LENS_CONFIGS: Record<ExploreLens, LensConfig> = {
   speed: {
     id: "speed",
     label: "Speed",
-    xLabel: "Output Speed (performance_v3)",
+    xLabel: "Output Speed",
     xUnit: "tokens / sec",
     isLogX: false,
     getX: (p) => p.speedTokensPerSec,
@@ -330,6 +334,158 @@ export function findNearestNeighborInDirection(
   }
 
   return best;
+}
+
+/**
+ * Filters numeric ticks so adjacent rendered labels are separated by at least
+ * `minGapPx` pixels (prevents log-scale tick collisions on narrow screens).
+ */
+export function thinTicksByPixelGap(
+  ticks: number[],
+  scale: (value: number) => number,
+  minGapPx: number = 42,
+): number[] {
+  const sorted = [...ticks].filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  const kept: number[] = [];
+  let lastPos = -Infinity;
+  for (const tick of sorted) {
+    const pos = scale(tick);
+    if (!Number.isFinite(pos)) continue;
+    if (kept.length === 0 || Math.abs(pos - lastPos) >= minGapPx) {
+      kept.push(tick);
+      lastPos = pos;
+    }
+  }
+  return kept;
+}
+
+function fnv1aHash(str: string): number {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    hash ^= str.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+/**
+ * Deterministic horizontal jitter in [-spreadPx, +spreadPx] so models sharing
+ * discrete context tiers (128K, 200K, 1M) spread cleanly instead of stacking.
+ */
+export function computeMemoryJitterPx(slug: string, spreadPx: number = 10): number {
+  if (!slug || spreadPx <= 0) return 0;
+  const normalized = (fnv1aHash(slug) % 10_000) / 10_000;
+  return Number(((normalized * 2 - 1) * spreadPx).toFixed(2));
+}
+
+export interface ExcludedBreakdown {
+  total: number;
+  missingPrice: number;
+  freeZeroPrice: number;
+  missingContext: number;
+  missingScore: number;
+  missingSpeed: number;
+}
+
+/**
+ * Returns honest counts of models excluded from the active scatter lens so
+ * nothing disappears silently (including unpriced/$0 models in Memory).
+ */
+export function getExcludedBreakdown(points: ChartPoint[], lens: ExploreLens): ExcludedBreakdown {
+  const result: ExcludedBreakdown = {
+    total: 0,
+    missingPrice: 0,
+    freeZeroPrice: 0,
+    missingContext: 0,
+    missingScore: 0,
+    missingSpeed: 0,
+  };
+
+  for (const p of points) {
+    let excluded = false;
+    if (lens === "memory") {
+      if (p.contextTokens === null || p.contextTokens <= 0) {
+        result.missingContext += 1;
+        excluded = true;
+      } else if (p.blendedPerMtok === null) {
+        result.missingPrice += 1;
+        excluded = true;
+      } else if (p.blendedPerMtok <= 0) {
+        result.freeZeroPrice += 1;
+        excluded = true;
+      }
+    } else {
+      if (p.intelligenceIndex === null) {
+        result.missingScore += 1;
+        excluded = true;
+      } else if (lens === "value" && p.blendedPerMtok === null) {
+        result.missingPrice += 1;
+        excluded = true;
+      } else if (lens === "value" && p.blendedPerMtok !== null && p.blendedPerMtok <= 0) {
+        result.freeZeroPrice += 1;
+        excluded = true;
+      } else if (lens === "speed" && (p.speedTokensPerSec === null || p.speedTokensPerSec <= 0)) {
+        result.missingSpeed += 1;
+        excluded = true;
+      } else if (
+        lens === "benchmark_cost" &&
+        (p.benchmarkCostUsd === null || p.benchmarkCostUsd <= 0)
+      ) {
+        result.missingPrice += 1;
+        excluded = true;
+      }
+    }
+    if (excluded) result.total += 1;
+  }
+
+  return result;
+}
+
+/**
+ * LiveBench-inspired dominance ("kill zone"): returns slugs strictly dominated
+ * by `targetSlug` on the active lens (worse or equal on both axes, strictly worse on at least one).
+ */
+export function computeDominatedSlugs(
+  points: ChartPoint[],
+  targetSlug: string | null,
+  lens: ExploreLens,
+): Set<string> {
+  const dominated = new Set<string>();
+  if (!targetSlug) return dominated;
+
+  const config = LENS_CONFIGS[lens];
+  const target = points.find((p) => p.slug === targetSlug);
+  if (!target) return dominated;
+
+  const tx = config.getX(target);
+  const ty = config.getY(target);
+  if (tx === null || ty === null) return dominated;
+
+  for (const p of points) {
+    if (p.slug === targetSlug) continue;
+    const x = config.getX(p);
+    const y = config.getY(p);
+    if (x === null || y === null) continue;
+
+    if (lens === "memory") {
+      // Better = larger context (higher X) AND lower blended price (lower Y)
+      if (x <= tx && y >= ty && (x < tx || y > ty)) {
+        dominated.add(p.slug);
+      }
+    } else if (lens === "speed") {
+      // Better = faster speed (higher X) AND higher score (higher Y)
+      if (x <= tx && y <= ty && (x < tx || y < ty)) {
+        dominated.add(p.slug);
+      }
+    } else {
+      // value & benchmark_cost: better = lower cost (lower X) AND higher score (higher Y)
+      if (x >= tx && y <= ty && (x > tx || y < ty)) {
+        dominated.add(p.slug);
+      }
+    }
+  }
+
+  return dominated;
 }
 
 export interface LabelBox {

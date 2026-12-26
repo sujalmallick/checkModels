@@ -4,6 +4,7 @@ import { getModels } from "@/lib/data/repository";
 import { BENCHMARK_GUIDE, buildBreadcrumbJsonLd } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { BenchmarkLeaderboardBars } from "@/components/BenchmarkBars";
+import { CategoryBenchmarksView } from "@/components/CategoryBenchmarksView";
 import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
@@ -47,7 +48,11 @@ export default async function BenchmarksPage() {
           </p>
         </header>
 
-        <div className="divide-y divide-[var(--line)]">
+        <div className="pt-8">
+          <CategoryBenchmarksView models={models} />
+        </div>
+
+        <div className="mt-10 divide-y divide-[var(--line)] border-t border-[var(--line)]">
           {BENCHMARK_GUIDE.map((bench) => {
             const scoredModels = models.filter((m) =>
               m.scores.some((s) => s.benchmarkSlug === bench.slug),

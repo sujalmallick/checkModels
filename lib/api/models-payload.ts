@@ -4,7 +4,7 @@ import type { CompanyItem, ModelItem } from "@/lib/data/types";
 import { computeBlendedPrice } from "@/lib/pricing";
 import { filterAndSortModels } from "@/lib/query/filter-models";
 
-export const PUBLIC_CACHE_CONTROL = "public, s-maxage=3600, stale-while-revalidate=86400";
+export const PUBLIC_CACHE_CONTROL = "public, s-maxage=300, stale-while-revalidate=600";
 
 export function buildPublicModelsPayload(filters?: {
   company?: string | null;
