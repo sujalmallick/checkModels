@@ -123,7 +123,7 @@ describe("Wave 1 hardening: admin endpoints, secrets, replay & integrity", () =>
 
     const nowSec = 1_760_000_000;
     const rawBody = JSON.stringify({ event: "sync.trigger", source: "all" });
-    const shortSecret = "short-secret-12345";
+    const shortSecret = "s".repeat(18);
     const sig = signWebhookPayload(shortSecret, nowSec, rawBody);
     expect(
       verifyWebhookSignature({
