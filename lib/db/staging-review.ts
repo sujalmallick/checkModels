@@ -12,6 +12,7 @@ import {
   companies,
   models,
   prices,
+  publishSnapshots,
   scores,
   sources,
   stagingChanges,
@@ -656,6 +657,8 @@ export async function approveStagedChange(params: {
       ) {
         const [prevActivePrice] = await tx
           .select({
+            id: prices.id,
+            effectiveTo: prices.effectiveTo,
             inputPerMtok: prices.inputPerMtok,
             outputPerMtok: prices.outputPerMtok,
             cachedInputPerMtok: prices.cachedInputPerMtok,
@@ -683,18 +686,23 @@ export async function approveStagedChange(params: {
           ? parsePriceNullable(payload.cachedInputPerMtok)
           : parsePriceNullable(prevActivePrice?.cachedInputPerMtok);
 
-        await tx.insert(prices).values({
-          modelId: targetModelId,
-          inputPerMtok: nextIn !== null ? String(nextIn) : null,
-          outputPerMtok: nextOut !== null ? String(nextOut) : null,
-          cachedInputPerMtok: nextCached !== null ? String(nextCached) : null,
-          notes: "verified: admin-approved",
-          isPreferred: true,
-          effectiveFrom: now,
-          effectiveTo: null,
-          sourceId,
-        });
+        const [insertedPrice] = await tx
+          .insert(prices)
+          .values({
+            modelId: targetModelId,
+            inputPerMtok: nextIn !== null ? String(nextIn) : null,
+            outputPerMtok: nextOut !== null ? String(nextOut) : null,
+            cachedInputPerMtok: nextCached !== null ? String(nextCached) : null,
+            notes: "verified: admin-approved",
+            isPreferred: true,
+            effectiveFrom: now,
+            effectiveTo: null,
+            lastCheckedAt: now,
+            sourceId,
+          })
+          .returning({ id: prices.id });
 
+        let changelogId: number | null = null;
         if (row.entity === "price") {
           const prevIn =
             prevActivePrice?.inputPerMtok != null ? Number(prevActivePrice.inputPerMtok) : null;
@@ -704,13 +712,41 @@ export async function approveStagedChange(params: {
             prevIn !== null && prevOut !== null && nextIn !== null && nextOut !== null
               ? `$${prevIn} / $${prevOut} → $${nextIn} / $${nextOut}`
               : null;
-          await tx.insert(changelog).values({
+          const [insertedChangelog] = await tx
+            .insert(changelog)
+            .values({
+              modelId: targetModelId,
+              kind: "price",
+              summary: deltaText
+                ? `Updated pricing for ${name}: ${deltaText} (${sourcePublisher})`
+                : `Updated pricing for ${name} (${sourcePublisher})`,
+              happenedAt: now,
+            })
+            .returning({ id: changelog.id });
+          changelogId = insertedChangelog?.id ?? null;
+        }
+
+        if (insertedPrice?.id) {
+          await tx.insert(publishSnapshots).values({
+            stagingChangeId: id,
             modelId: targetModelId,
-            kind: "price",
-            summary: deltaText
-              ? `Updated pricing for ${name}: ${deltaText} (${sourcePublisher})`
-              : `Updated pricing for ${name} (${sourcePublisher})`,
-            happenedAt: now,
+            previousPriceId: prevActivePrice?.id ?? null,
+            previousEffectiveTo: prevActivePrice?.effectiveTo ?? null,
+            newPriceId: insertedPrice.id,
+            changelogId,
+            snapshotData: {
+              slug: slug ?? String(targetModelId),
+              name,
+              source: sourcePublisher,
+              previous: prevActivePrice
+                ? {
+                    inputPerMtok: prevActivePrice.inputPerMtok,
+                    outputPerMtok: prevActivePrice.outputPerMtok,
+                  }
+                : null,
+              next: { inputPerMtok: nextIn, outputPerMtok: nextOut },
+            },
+            createdBy: actorGithubId,
           });
         }
       }

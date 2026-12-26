@@ -56,6 +56,7 @@ export interface ModelItem {
   priceSourceUrl: string;
   priceSourcePublisher?: string | null;
   priceCheckedAt: string | null;
+  lastCheckedAt?: string | null;
   priceVerifiedBy?: string | null;
   priceVerifiedAt?: string | null;
   providerDocsUrl: string;
@@ -71,6 +72,7 @@ export interface ModelPriceHistoryPoint {
   id: number;
   effectiveFrom: string;
   effectiveTo: string | null;
+  lastCheckedAt?: string | null;
   inputPerMtok: number | null;
   outputPerMtok: number | null;
   cachedInputPerMtok: number | null;

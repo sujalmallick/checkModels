@@ -3,10 +3,17 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AdminAnalyticsBar } from "@/components/admin/AdminAnalyticsBar";
+import {
+  AdminOpsStatusStrip,
+  AdminSnapshotsPanel,
+  AdminSyncRunsPanel,
+} from "@/components/admin/AdminOpsPanels";
 import { StagedChangeCard, type StagedCardRow } from "@/components/admin/StagedChangeCard";
 import { Logo } from "@/components/Logo";
+import type { OperationsOverview } from "@/lib/db/rollback";
 import type { AdminAnalytics } from "@/lib/db/staging-review";
 
+type AdminTab = "queue" | "snapshots" | "sync-runs" | "audit";
 type StagingState = "pending" | "approved" | "rejected" | "all";
 type EntityFilter = "all" | "model" | "price" | "score";
 
@@ -23,6 +30,9 @@ interface AuditEntry {
 }
 
 export function AdminReviewClient({ userLogin }: { userLogin: string }) {
+  const [activeTab, setActiveTab] = useState<AdminTab>("queue");
+  const [opsOverview, setOpsOverview] = useState<OperationsOverview | null>(null);
+  const [opsLoading, setOpsLoading] = useState(true);
   const [stateFilter, setStateFilter] = useState<StagingState>("pending");
   const [entityFilter, setEntityFilter] = useState<EntityFilter>("all");
   const [selectedDate, setSelectedDate] = useState<string>(() =>
@@ -82,15 +92,31 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
     [],
   );
 
+  const loadOps = useCallback(async (signal?: AbortSignal) => {
+    setOpsLoading(true);
+    try {
+      const res = await fetch("/api/admin/ops", { cache: "no-store", signal });
+      if (res.ok && !signal?.aborted) {
+        const json = (await res.json()) as OperationsOverview;
+        setOpsOverview(json);
+      }
+    } catch {
+      // Keep existing overview on transient failure
+    } finally {
+      if (!signal?.aborted) setOpsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const controller = new AbortController();
     queueMicrotask(() => {
       if (!controller.signal.aborted) {
         void loadData(stateFilter, selectedDate, controller.signal);
+        void loadOps(controller.signal);
       }
     });
     return () => controller.abort();
-  }, [loadData, stateFilter, selectedDate]);
+  }, [loadData, loadOps, stateFilter, selectedDate]);
 
   useEffect(() => {
     if (!toast) return;
@@ -247,7 +273,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
       setToast(
         `Synced: +${r.autoPublishedModels ?? 0} auto models, +${r.autoUpdatedPrices ?? 0} auto prices, +${r.stagedPrices} prices, +${r.stagedScores} AA scores (${r.aaMatched} AA matched)`,
       );
-      await loadData(stateFilter, selectedDate);
+      await Promise.all([loadData(stateFilter, selectedDate), loadOps()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not run live sync.");
     } finally {
@@ -290,232 +316,287 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <h1 className="font-display text-2xl font-semibold tracking-tight">Staged Changes</h1>
-            <p className="mt-1 text-sm text-[var(--mute)]">
-              Review live sync proposals before publishing to the public catalog. Prices are
-              append-only and every action is recorded in the audit log.
-            </p>
-          </div>
+        <AdminOpsStatusStrip overview={opsOverview} pendingFallback={pendingVisibleRows.length} />
 
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <div
-              role="group"
-              aria-label="Filter by state"
-              className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5"
+        <div
+          role="tablist"
+          aria-label="Admin sections"
+          className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-full border border-[var(--line)] bg-[var(--surface)] p-1 text-xs"
+        >
+          {(
+            [
+              ["queue", "Queue"],
+              ["snapshots", "Snapshots & Rollback"],
+              ["sync-runs", "Sync Runs"],
+              ["audit", "Audit Log"],
+            ] as const
+          ).map(([tabKey, label]) => (
+            <button
+              key={tabKey}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tabKey}
+              onClick={() => setActiveTab(tabKey)}
+              className={`rounded-full px-3.5 py-1.5 transition-colors ${
+                activeTab === tabKey
+                  ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
+                  : "text-[var(--mute)] hover:text-[var(--ink)]"
+              }`}
             >
-              {(["pending", "approved", "rejected", "all"] as const).map((s) => (
-                <button
-                  key={s}
-                  type="button"
-                  aria-pressed={stateFilter === s}
-                  onClick={() => setStateFilter(s)}
-                  className={`rounded-full px-3 py-1.5 capitalize transition-colors ${
-                    stateFilter === s
-                      ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
-                      : "text-[var(--mute)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {s}
-                </button>
-              ))}
-            </div>
-
-            <div
-              role="group"
-              aria-label="Filter by entity"
-              className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5"
-            >
-              {(["all", "model", "price", "score"] as const).map((e) => (
-                <button
-                  key={e}
-                  type="button"
-                  aria-pressed={entityFilter === e}
-                  onClick={() => setEntityFilter(e)}
-                  className={`rounded-full px-3 py-1.5 capitalize transition-colors ${
-                    entityFilter === e
-                      ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
-                      : "text-[var(--mute)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {e}
-                </button>
-              ))}
-            </div>
-
-            {hiddenUnchangedCount > 0 && (
-              <button
-                type="button"
-                aria-pressed={hideUnchanged}
-                onClick={() => setHideUnchanged((prev) => !prev)}
-                className="px-2 py-1.5 text-[var(--mute)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
-              >
-                {hideUnchanged
-                  ? `Show ${hiddenUnchangedCount} unchanged`
-                  : `Hide ${hiddenUnchangedCount} unchanged`}
-              </button>
-            )}
-          </div>
+              {label}
+            </button>
+          ))}
         </div>
 
-        <AdminAnalyticsBar
-          analytics={analytics}
-          selectedDate={selectedDate}
-          onDateChange={setSelectedDate}
-        />
-
-        {pendingVisibleRows.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-xs">
-            <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--ink)]">
-              <input
-                type="checkbox"
-                checked={allPendingSelected}
-                onChange={toggleSelectAll}
-                className="h-3.5 w-3.5 accent-[var(--ink)]"
-              />
-              <span>
-                {selectedIds.length > 0
-                  ? `${selectedIds.length} selected`
-                  : `Select all (${pendingVisibleRows.length})`}
-              </span>
-            </label>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                disabled={batchBusy}
-                onClick={() => setConfirmBatch("approve")}
-                className="rounded-md bg-[var(--ink)] px-3 py-1.5 font-medium text-[var(--paper)] transition-opacity hover:opacity-90 disabled:opacity-50"
-              >
-                {selectedIds.length > 0
-                  ? `Approve selected (${selectedIds.length})`
-                  : `Approve all (${pendingVisibleRows.length})`}
-              </button>
-              <button
-                type="button"
-                disabled={batchBusy}
-                onClick={() => setConfirmBatch("reject")}
-                className="rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] disabled:opacity-50"
-              >
-                {selectedIds.length > 0
-                  ? `Reject selected (${selectedIds.length})`
-                  : `Reject all (${pendingVisibleRows.length})`}
-              </button>
-            </div>
-          </div>
-        )}
-
-        {confirmBatch && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs"
-          >
-            <div className="space-y-1 text-amber-100">
-              <p className="font-medium">
-                {confirmBatch === "approve" ? "Approve" : "Reject"} {targetBatchIds.length} staged
-                item{targetBatchIds.length === 1 ? "" : "s"}?
-              </p>
-              {confirmBatch === "approve" && batchIncludesAa && (
-                <p className="text-amber-200">
-                  Warning: selection includes Artificial Analysis rows. Confirm license terms before
-                  publishing.
+        {activeTab === "queue" && (
+          <>
+            <div className="flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h1 className="font-display text-2xl font-semibold tracking-tight">
+                  Staged Changes
+                </h1>
+                <p className="mt-1 text-sm text-[var(--mute)]">
+                  Review live sync proposals before publishing to the public catalog. Prices are
+                  append-only and every action is recorded in the audit log.
                 </p>
-              )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <div
+                  role="group"
+                  aria-label="Filter by state"
+                  className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5"
+                >
+                  {(["pending", "approved", "rejected", "all"] as const).map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      aria-pressed={stateFilter === s}
+                      onClick={() => setStateFilter(s)}
+                      className={`rounded-full px-3 py-1.5 capitalize transition-colors ${
+                        stateFilter === s
+                          ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
+                          : "text-[var(--mute)] hover:text-[var(--ink)]"
+                      }`}
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+
+                <div
+                  role="group"
+                  aria-label="Filter by entity"
+                  className="inline-flex rounded-full border border-[var(--line)] bg-[var(--surface)] p-0.5"
+                >
+                  {(["all", "model", "price", "score"] as const).map((e) => (
+                    <button
+                      key={e}
+                      type="button"
+                      aria-pressed={entityFilter === e}
+                      onClick={() => setEntityFilter(e)}
+                      className={`rounded-full px-3 py-1.5 capitalize transition-colors ${
+                        entityFilter === e
+                          ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
+                          : "text-[var(--mute)] hover:text-[var(--ink)]"
+                      }`}
+                    >
+                      {e}
+                    </button>
+                  ))}
+                </div>
+
+                {hiddenUnchangedCount > 0 && (
+                  <button
+                    type="button"
+                    aria-pressed={hideUnchanged}
+                    onClick={() => setHideUnchanged((prev) => !prev)}
+                    className="px-2 py-1.5 text-[var(--mute)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
+                  >
+                    {hideUnchanged
+                      ? `Show ${hiddenUnchangedCount} unchanged`
+                      : `Hide ${hiddenUnchangedCount} unchanged`}
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                disabled={batchBusy}
-                onClick={() => void handleBatchConfirm(confirmBatch)}
-                className="rounded-md bg-amber-200 px-3 py-1.5 font-medium text-[#121211] transition-opacity hover:opacity-90 disabled:opacity-50"
+
+            <AdminAnalyticsBar
+              analytics={analytics}
+              selectedDate={selectedDate}
+              onDateChange={setSelectedDate}
+            />
+
+            {pendingVisibleRows.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-xs">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[var(--ink)]">
+                  <input
+                    type="checkbox"
+                    checked={allPendingSelected}
+                    onChange={toggleSelectAll}
+                    className="h-3.5 w-3.5 accent-[var(--ink)]"
+                  />
+                  <span>
+                    {selectedIds.length > 0
+                      ? `${selectedIds.length} selected`
+                      : `Select all (${pendingVisibleRows.length})`}
+                  </span>
+                </label>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={batchBusy}
+                    onClick={() => setConfirmBatch("approve")}
+                    className="rounded-md bg-[var(--ink)] px-3 py-1.5 font-medium text-[var(--paper)] transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    {selectedIds.length > 0
+                      ? `Approve selected (${selectedIds.length})`
+                      : `Approve all (${pendingVisibleRows.length})`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={batchBusy}
+                    onClick={() => setConfirmBatch("reject")}
+                    className="rounded-md border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] disabled:opacity-50"
+                  >
+                    {selectedIds.length > 0
+                      ? `Reject selected (${selectedIds.length})`
+                      : `Reject all (${pendingVisibleRows.length})`}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {confirmBatch && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs"
               >
-                {batchBusy ? "Working…" : `Confirm ${confirmBatch}`}
-              </button>
-              <button
-                type="button"
-                disabled={batchBusy}
-                onClick={() => setConfirmBatch(null)}
-                className="rounded-md border border-amber-500/40 px-3 py-1.5 text-amber-100 hover:bg-amber-500/10"
+                <div className="space-y-1 text-amber-100">
+                  <p className="font-medium">
+                    {confirmBatch === "approve" ? "Approve" : "Reject"} {targetBatchIds.length}{" "}
+                    staged item{targetBatchIds.length === 1 ? "" : "s"}?
+                  </p>
+                  {confirmBatch === "approve" && batchIncludesAa && (
+                    <p className="text-amber-200">
+                      Warning: selection includes Artificial Analysis rows. Confirm license terms
+                      before publishing.
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={batchBusy}
+                    onClick={() => void handleBatchConfirm(confirmBatch)}
+                    className="rounded-md bg-amber-200 px-3 py-1.5 font-medium text-[#121211] transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    {batchBusy ? "Working…" : `Confirm ${confirmBatch}`}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={batchBusy}
+                    onClick={() => setConfirmBatch(null)}
+                    className="rounded-md border border-amber-500/40 px-3 py-1.5 text-amber-100 hover:bg-amber-500/10"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {error && (
+              <div
+                role="alert"
+                className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200"
               >
-                Cancel
-              </button>
-            </div>
-          </div>
+                {error}
+              </div>
+            )}
+
+            {activeTab === "queue" && loading ? (
+              <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--mute)]">
+                Loading staged changes&hellip;
+              </div>
+            ) : activeTab === "queue" && filteredRows.length === 0 ? (
+              <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--mute)]">
+                No {stateFilter === "all" ? "" : stateFilter} staged changes match this filter.
+              </div>
+            ) : activeTab === "queue" ? (
+              <div className="space-y-3">
+                {filteredRows.map((row) => (
+                  <StagedChangeCard
+                    key={row.id}
+                    row={row}
+                    selected={selectedIds.includes(row.id)}
+                    isBusy={busyId === row.id}
+                    kind={kindById[row.id] ?? ""}
+                    tier={tierById[row.id] ?? ""}
+                    onToggleSelect={toggleSelect}
+                    onKindChange={(id, kind) => setKindById((prev) => ({ ...prev, [id]: kind }))}
+                    onTierChange={(id, tier) => setTierById((prev) => ({ ...prev, [id]: tier }))}
+                    onAction={(r, action) => void handleAction(r, action)}
+                  />
+                ))}
+              </div>
+            ) : null}
+          </>
         )}
 
-        {error && (
-          <div
-            role="alert"
-            className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200"
-          >
-            {error}
-          </div>
+        {activeTab === "snapshots" && (
+          <AdminSnapshotsPanel
+            snapshots={opsOverview?.snapshots ?? []}
+            loading={opsLoading}
+            onRollbackSuccess={async (msg) => {
+              setToast(msg);
+              await Promise.all([loadData(stateFilter, selectedDate), loadOps()]);
+            }}
+          />
         )}
 
-        {loading ? (
-          <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--mute)]">
-            Loading staged changes&hellip;
-          </div>
-        ) : filteredRows.length === 0 ? (
-          <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--mute)]">
-            No {stateFilter === "all" ? "" : stateFilter} staged changes match this filter.
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {filteredRows.map((row) => (
-              <StagedChangeCard
-                key={row.id}
-                row={row}
-                selected={selectedIds.includes(row.id)}
-                isBusy={busyId === row.id}
-                kind={kindById[row.id] ?? ""}
-                tier={tierById[row.id] ?? ""}
-                onToggleSelect={toggleSelect}
-                onKindChange={(id, kind) => setKindById((prev) => ({ ...prev, [id]: kind }))}
-                onTierChange={(id, tier) => setTierById((prev) => ({ ...prev, [id]: tier }))}
-                onAction={(r, action) => void handleAction(r, action)}
-              />
-            ))}
-          </div>
+        {activeTab === "sync-runs" && (
+          <AdminSyncRunsPanel syncRuns={opsOverview?.syncRuns ?? []} loading={opsLoading} />
         )}
 
         {/* Audit Log */}
-        <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
-          <h2 className="font-display text-lg font-semibold tracking-tight">Recent Audit Log</h2>
-          {recentAudit.length === 0 ? (
-            <p className="mt-2 text-xs text-[var(--mute)]">No audit entries yet.</p>
-          ) : (
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-[var(--line)] text-[var(--mute)]">
-                  <tr>
-                    <th className="py-2 pr-4 font-medium">ID</th>
-                    <th className="py-2 pr-4 font-medium">Action</th>
-                    <th className="py-2 pr-4 font-medium">Target</th>
-                    <th className="py-2 pr-4 font-medium">Actor</th>
-                    <th className="py-2 font-medium">Time</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--line)] font-mono">
-                  {recentAudit.map((entry) => (
-                    <tr key={entry.id}>
-                      <td className="py-2 pr-4 text-[var(--mute)]">#{entry.id}</td>
-                      <td className="py-2 pr-4 text-[var(--ink)]">{entry.action}</td>
-                      <td className="py-2 pr-4 text-[var(--mute)]">
-                        {entry.targetType}:{entry.targetId}
-                      </td>
-                      <td className="py-2 pr-4 text-[var(--mute)]">{entry.actorGithubId}</td>
-                      <td className="py-2 text-[var(--mute)]">
-                        {new Date(entry.createdAt).toLocaleString()}
-                      </td>
+        {activeTab === "audit" && (
+          <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
+            <h2 className="font-display text-lg font-semibold tracking-tight">Recent Audit Log</h2>
+            {recentAudit.length === 0 ? (
+              <p className="mt-2 text-xs text-[var(--mute)]">No audit entries yet.</p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-[var(--line)] text-[var(--mute)]">
+                    <tr>
+                      <th className="py-2 pr-4 font-medium">ID</th>
+                      <th className="py-2 pr-4 font-medium">Action</th>
+                      <th className="py-2 pr-4 font-medium">Target</th>
+                      <th className="py-2 pr-4 font-medium">Actor</th>
+                      <th className="py-2 font-medium">Time</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </section>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--line)] font-mono">
+                    {recentAudit.map((entry) => (
+                      <tr key={entry.id}>
+                        <td className="py-2 pr-4 text-[var(--mute)]">#{entry.id}</td>
+                        <td className="py-2 pr-4 text-[var(--ink)]">{entry.action}</td>
+                        <td className="py-2 pr-4 text-[var(--mute)]">
+                          {entry.targetType}:{entry.targetId}
+                        </td>
+                        <td className="py-2 pr-4 text-[var(--mute)]">{entry.actorGithubId}</td>
+                        <td className="py-2 text-[var(--mute)]">
+                          {new Date(entry.createdAt).toLocaleString()}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        )}
       </main>
 
       {toast && (

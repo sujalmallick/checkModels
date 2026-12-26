@@ -1,27 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { GITHUB_REPO_URL } from "@/lib/github/stars";
-import { getSubpageNavItems } from "@/lib/navigation";
 import { Logo } from "@/components/Logo";
+import { ModelToolsPillNav } from "@/components/ModelToolsPillNav";
 
 export function SubpageHeader() {
   const pathname = usePathname();
-  const router = useRouter();
-  const navItems = getSubpageNavItems(pathname);
-
-  const handleBack = () => {
-    if (
-      typeof window !== "undefined" &&
-      window.history.length > 1 &&
-      document.referrer.startsWith(window.location.origin)
-    ) {
-      router.back();
-    } else {
-      router.push("/");
-    }
-  };
 
   return (
     <header className="sticky top-0 z-30 border-b border-[var(--line)] bg-[var(--paper)]/80 backdrop-blur-2xl backdrop-saturate-150">
@@ -33,35 +19,7 @@ export function SubpageHeader() {
           <Logo />
         </Link>
 
-        <nav
-          aria-label="Primary navigation"
-          className="order-last flex w-full flex-nowrap items-center justify-start gap-1 whitespace-nowrap rounded-full border border-[var(--line)] bg-[var(--surface)]/80 p-1 text-[11px] max-sm:overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:order-none sm:w-auto sm:text-xs"
-        >
-          <button
-            type="button"
-            onClick={handleBack}
-            className="touch-target-44 shrink-0 rounded-full px-2.5 py-1 text-[var(--mute)] transition-colors hover:text-[var(--ink)] sm:px-3"
-          >
-            &larr; Back
-          </button>
-          <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-[var(--line)]" />
-          {navItems.map((item) => {
-            const active = item.match(pathname);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`touch-target-44 shrink-0 rounded-full px-2.5 py-1 transition-colors sm:px-3 ${
-                  active
-                    ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
-                    : "text-[var(--mute)] hover:text-[var(--ink)]"
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
+        <ModelToolsPillNav pathname={pathname} />
 
         <a
           href={GITHUB_REPO_URL}

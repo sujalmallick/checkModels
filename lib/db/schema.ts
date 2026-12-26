@@ -18,6 +18,12 @@ import {
 export const benchmarkKindEnum = pgEnum("benchmark_kind", ["independent", "lab"]);
 export const changelogKindEnum = pgEnum("changelog_kind", ["price", "release", "deprecation"]);
 export const stagingStateEnum = pgEnum("staging_state", ["pending", "approved", "rejected"]);
+export const syncRunStatusEnum = pgEnum("sync_run_status", [
+  "running",
+  "succeeded",
+  "partial",
+  "failed",
+]);
 
 export const companies = pgTable("companies", {
   id: serial("id").primaryKey(),
@@ -87,6 +93,7 @@ export const prices = pgTable(
     isPreferred: boolean("is_preferred").notNull().default(true),
     effectiveFrom: timestamp("effective_from", { withTimezone: true }).notNull(),
     effectiveTo: timestamp("effective_to", { withTimezone: true }),
+    lastCheckedAt: timestamp("last_checked_at", { withTimezone: true }),
     sourceId: integer("source_id")
       .notNull()
       .references(() => sources.id, { onDelete: "restrict" }),
@@ -94,6 +101,7 @@ export const prices = pgTable(
   (table) => [
     index("prices_model_id_effective_to_idx").on(table.modelId, table.effectiveTo),
     index("prices_effective_from_idx").on(table.effectiveFrom),
+    index("prices_model_effective_from_idx").on(table.modelId, table.effectiveFrom),
     uniqueIndex("prices_active_model_unique_idx")
       .on(table.modelId)
       .where(sql`${table.effectiveTo} IS NULL`),
@@ -135,6 +143,7 @@ export const scores = pgTable(
     index("scores_model_id_idx").on(table.modelId),
     index("scores_benchmark_id_idx").on(table.benchmarkId),
     index("scores_preferred_measured_idx").on(table.isPreferred, table.measuredAt, table.id),
+    index("scores_model_measured_idx").on(table.modelId, table.measuredAt),
     uniqueIndex("scores_preferred_model_benchmark_unique_idx")
       .on(table.modelId, table.benchmarkId)
       .where(sql`${table.isPreferred} = true`),
@@ -177,6 +186,7 @@ export const changelog = pgTable(
   (table) => [
     index("changelog_happened_at_idx").on(table.happenedAt),
     index("changelog_model_kind_idx").on(table.modelId, table.kind),
+    index("changelog_model_happened_idx").on(table.modelId, table.happenedAt),
   ],
 );
 
@@ -224,6 +234,35 @@ export const publishSnapshots = pgTable(
   (table) => [
     index("publish_snapshots_model_id_idx").on(table.modelId),
     index("publish_snapshots_staging_id_idx").on(table.stagingChangeId),
+    index("publish_snapshots_created_at_idx").on(table.createdAt),
+  ],
+);
+
+export const syncRuns = pgTable(
+  "sync_runs",
+  {
+    id: serial("id").primaryKey(),
+    source: text("source").notNull(),
+    trigger: text("trigger").notNull(),
+    status: syncRunStatusEnum("status").notNull().default("running"),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull().defaultNow(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    durationMs: integer("duration_ms"),
+    autoPublishedModels: integer("auto_published_models").notNull().default(0),
+    autoUpdatedPrices: integer("auto_updated_prices").notNull().default(0),
+    autoFilledSpecs: integer("auto_filled_specs").notNull().default(0),
+    stagedModels: integer("staged_models").notNull().default(0),
+    stagedPrices: integer("staged_prices").notNull().default(0),
+    stagedScores: integer("staged_scores").notNull().default(0),
+    droppedRows: integer("dropped_rows").notNull().default(0),
+    unmatchedCount: integer("unmatched_count").notNull().default(0),
+    snapshotRef: text("snapshot_ref"),
+    warnings: jsonb("warnings").$type<string[]>().notNull().default([]),
+    errorMessage: text("error_message"),
+  },
+  (table) => [
+    index("sync_runs_source_started_at_idx").on(table.source, table.startedAt),
+    index("sync_runs_started_at_idx").on(table.startedAt),
   ],
 );
 

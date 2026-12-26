@@ -50,11 +50,8 @@ export async function generateMetadata({ params }: ModelPageProps): Promise<Meta
 
 export default async function ModelDetailPage({ params }: ModelPageProps) {
   const { model: slug } = await params;
-  const [model, allModels, priceHistory] = await Promise.all([
-    getModel(slug),
-    getModels(),
-    getModelPriceHistory(slug),
-  ]);
+  const [allModels, priceHistory] = await Promise.all([getModels(), getModelPriceHistory(slug)]);
+  const model = allModels.find((m) => m.slug === slug);
   if (!model) notFound();
 
   const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
@@ -182,6 +179,11 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                         <span className="font-mono text-[var(--ink)]">{formatPrice(blended)}</span>
                       </p>
                       <p className="text-[11px] text-[var(--mute)]">{pricingSourceNote}</p>
+                      {model.lastCheckedAt && (
+                        <p className="font-mono text-[10px] text-[var(--mute)]">
+                          Last checked {model.lastCheckedAt}
+                        </p>
+                      )}
                     </div>
                   </div>
 
@@ -341,17 +343,33 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
             "price-history": (
               <div aria-labelledby="pricing-heading">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 id="pricing-heading" className="font-display text-xl font-semibold">
-                    Price history (per 1M tokens)
-                  </h2>
-                  <a
-                    href={model.priceSourceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
-                  >
-                    Primary pricing source ↗
-                  </a>
+                  <div>
+                    <h2 id="pricing-heading" className="font-display text-xl font-semibold">
+                      Price history (per 1M tokens)
+                    </h2>
+                    {model.lastCheckedAt && (
+                      <p className="mt-1 font-mono text-[11px] text-[var(--mute)]">
+                        Last checked {model.lastCheckedAt}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-xs">
+                    <a
+                      href={`/api/v1/models/${model.slug}/history`}
+                      download={`${model.slug}-history.json`}
+                      className="text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+                    >
+                      Download JSON
+                    </a>
+                    <a
+                      href={model.priceSourceUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+                    >
+                      Primary pricing source ↗
+                    </a>
+                  </div>
                 </div>
 
                 <div className="mt-4 space-y-4">
