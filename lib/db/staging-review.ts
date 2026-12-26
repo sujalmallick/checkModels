@@ -3,7 +3,7 @@ import { and, count, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { drizzle as drizzleHttp } from "drizzle-orm/neon-http";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import { revalidateTag } from "next/cache";
-import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
+import { IMMEDIATE_REVALIDATE_PROFILE, MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import * as schema from "@/lib/db/schema";
 import {
   auditLog,
@@ -74,7 +74,7 @@ export function createStagingReviewPool(): Pool {
 
 export function revalidatePublicModelsCache(): void {
   try {
-    revalidateTag(MODELS_PUBLIC_TAG, "max");
+    revalidateTag(MODELS_PUBLIC_TAG, IMMEDIATE_REVALIDATE_PROFILE);
   } catch {
     // No incremental cache in CLI or unit-test environment
   }

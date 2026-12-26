@@ -1,8 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
-import { revalidateTag } from "next/cache";
 import { z } from "zod";
-import { MODELS_PUBLIC_TAG, revalidateModelTags } from "@/lib/cache/tags";
+import { revalidateModelTags } from "@/lib/cache/tags";
 import { createWriteDbClient } from "@/lib/db";
 import {
   auditLog,
@@ -424,7 +423,6 @@ export async function processWebhookPayload(
   if (shouldRevalidate) {
     try {
       revalidateModelTags(companySlugForCache, slug);
-      revalidateTag(MODELS_PUBLIC_TAG, "max");
       revalidated = true;
     } catch {
       // No incremental cache in unit-test environment

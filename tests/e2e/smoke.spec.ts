@@ -179,7 +179,7 @@ test.describe("checkModels E2E Smoke Suite", () => {
     await page.setViewportSize({ width: 375, height: 812 });
     const errors = trackRuntimeErrors(page);
 
-    const response = await page.goto("/?view=list&company=all");
+    const response = await page.goto("/?view=list&company=all", { waitUntil: "networkidle" });
     expect(response?.status()).toBe(200);
 
     await expect(page.getByRole("heading", { name: "All Labs" })).toBeVisible();
@@ -194,7 +194,7 @@ test.describe("checkModels E2E Smoke Suite", () => {
     await page.setViewportSize({ width: 1280, height: 800 });
     const errors = trackRuntimeErrors(page);
 
-    const response = await page.goto("/?view=list&company=all");
+    const response = await page.goto("/?view=list&company=all", { waitUntil: "networkidle" });
     expect(response?.status()).toBe(200);
 
     const firstRow = page.locator("article").first();

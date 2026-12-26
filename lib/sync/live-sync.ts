@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidateTag } from "next/cache";
 import { z } from "zod";
-import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
+import { IMMEDIATE_REVALIDATE_PROFILE, MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import { createWriteDbClient, type DbClient } from "@/lib/db";
 import {
   auditLog,
@@ -1523,7 +1523,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
     recordedDeprecations > 0
   ) {
     try {
-      revalidateTag(MODELS_PUBLIC_TAG, "max");
+      revalidateTag(MODELS_PUBLIC_TAG, IMMEDIATE_REVALIDATE_PROFILE);
       revalidated = true;
     } catch {
       // No incremental cache in unit-test environment

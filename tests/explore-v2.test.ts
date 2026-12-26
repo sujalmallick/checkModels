@@ -15,12 +15,16 @@ import {
 import { parseQuery } from "@/lib/query";
 import {
   buildDelaunayIndex,
+  computeDominatedSlugs,
+  computeMemoryJitterPx,
   computeValueFrontier,
   createChartScales,
   findNearestNeighborInDirection,
   findNearestPoint,
+  getExcludedBreakdown,
   getPlottablePoints,
   selectRendererMode,
+  thinTicksByPixelGap,
   type PlottedPoint,
 } from "@/views/explore/chart-math";
 
@@ -315,5 +319,54 @@ describe("Explore V2 shared filter state & parseQuery", () => {
       "cheap-output",
       "expensive-output-low-blended",
     ]);
+  });
+});
+
+describe("Analytics redesign math helpers", () => {
+  it("thins log ticks by minimum pixel gap", () => {
+    const linearScale = (v: number) => v * 10;
+    expect(thinTicksByPixelGap([1, 2, 3, 6, 10, 11, 20], linearScale, 40)).toEqual([1, 6, 10, 20]);
+  });
+
+  it("produces deterministic bounded horizontal jitter for Memory context columns", () => {
+    const a1 = computeMemoryJitterPx("claude-opus-5-6", 10);
+    const a2 = computeMemoryJitterPx("claude-opus-5-6", 10);
+    expect(a1).toBe(a2);
+    expect(Math.abs(a1)).toBeLessThanOrEqual(10);
+  });
+
+  it("computes strictly dominated slugs on value and memory lenses", () => {
+    const base = getExploreFixturePoints()[0]!;
+    const pts = [
+      { ...base, slug: "target", blendedPerMtok: 2, intelligenceIndex: 60, contextTokens: 200_000 },
+      { ...base, slug: "worse", blendedPerMtok: 5, intelligenceIndex: 55, contextTokens: 128_000 },
+      {
+        ...base,
+        slug: "better",
+        blendedPerMtok: 1,
+        intelligenceIndex: 65,
+        contextTokens: 1_000_000,
+      },
+    ];
+    expect(Array.from(computeDominatedSlugs(pts, "target", "value"))).toEqual(["worse"]);
+    expect(Array.from(computeDominatedSlugs(pts, "target", "memory"))).toEqual(["worse"]);
+  });
+
+  it("reports honest excluded counts for Memory lens (missing price, free, missing context)", () => {
+    const base = getExploreFixturePoints()[0]!;
+    const pts = [
+      { ...base, slug: "ok", contextTokens: 128_000, blendedPerMtok: 1.5 },
+      { ...base, slug: "free", contextTokens: 128_000, blendedPerMtok: 0 },
+      { ...base, slug: "no-price", contextTokens: 128_000, blendedPerMtok: null },
+      { ...base, slug: "no-ctx", contextTokens: null, blendedPerMtok: 1.5 },
+    ];
+    expect(getExcludedBreakdown(pts, "memory")).toEqual({
+      total: 3,
+      missingPrice: 1,
+      freeZeroPrice: 1,
+      missingContext: 1,
+      missingScore: 0,
+      missingSpeed: 0,
+    });
   });
 });

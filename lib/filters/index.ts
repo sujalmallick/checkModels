@@ -34,6 +34,11 @@ export const VALID_COMPANIES = new Set<CompanySlug>([
   "minimax",
   "microsoft",
   "amazon",
+  "nvidia",
+  "tencent",
+  "xiaomi",
+  "thinkingmachines",
+  "liquid",
 ]);
 
 const VALID_INPUT_TYPES = new Set(["text", "image", "audio", "video"]);
