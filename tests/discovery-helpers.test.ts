@@ -50,18 +50,9 @@ describe("recommendModels 3-question picker", () => {
 });
 
 describe("getSubpageNavItems", () => {
-  it("hides Benchmarks, Compare, and Changelog on glossary and use-case picker pages", () => {
-    for (const path of ["/glossary", "/use/coding-agents", "/use/long-context"]) {
-      const labels = getSubpageNavItems(path).map((item) => item.label);
-      expect(labels).toEqual(["Model Picker", "Glossary"]);
-    }
-  });
-
-  it("keeps Benchmarks, Compare, and Changelog on model and other subpages", () => {
-    for (const path of ["/m/claude-sonnet-4", "/benchmarks", "/compare", "/changelog"]) {
-      const labels = getSubpageNavItems(path).map((item) => item.label);
-      expect(labels).toEqual(["Benchmarks", "Compare", "Changelog"]);
-    }
+  it("returns the consistent 4-item Model tools nav across all pages", () => {
+    const labels = getSubpageNavItems().map((item) => item.label);
+    expect(labels).toEqual(["Model Picker", "Benchmarks", "Glossary", "Analytics"]);
   });
 });
 

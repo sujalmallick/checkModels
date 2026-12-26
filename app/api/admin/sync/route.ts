@@ -38,7 +38,7 @@ export async function POST(request: Request) {
   }
 
   try {
-    const result = await syncLiveModels();
+    const result = await syncLiveModels({ trigger: "admin" });
     return NextResponse.json(
       { ok: true, result },
       { status: 200, headers: { "Cache-Control": "no-store" } },

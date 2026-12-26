@@ -107,6 +107,7 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
           outputPerMtok: prices.outputPerMtok,
           cachedInputPerMtok: prices.cachedInputPerMtok,
           effectiveFrom: prices.effectiveFrom,
+          lastCheckedAt: prices.lastCheckedAt,
           notes: prices.notes,
           sourceUrl: sources.url,
           sourcePublisher: sources.publisher,
@@ -210,6 +211,9 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "https://checkmodels.dev",
         priceSourcePublisher: price?.sourcePublisher ?? null,
         priceCheckedAt: resolvePriceCheckedAt(price, modelMeta),
+        lastCheckedAt: price?.lastCheckedAt
+          ? price.lastCheckedAt.toISOString().slice(0, 10)
+          : resolvePriceCheckedAt(price, modelMeta),
         providerDocsUrl: modelMeta?.providerDocsUrl ?? comp?.website ?? "https://checkmodels.dev",
         cardBg: palette.cardBg,
         cardSpine: palette.cardSpine,
@@ -347,13 +351,7 @@ export async function fetchModelPriceHistoryFromDb(
 
   const { db, client } = createDbClient();
   try {
-    const [modelRow] = await db
-      .select({ id: models.id })
-      .from(models)
-      .where(eq(models.slug, slug))
-      .limit(1);
-    if (!modelRow) return [];
-
+    // Single INNER JOIN avoids 2-step round-trip during SSG builds
     const rows = await db
       .select({
         id: prices.id,
@@ -362,12 +360,14 @@ export async function fetchModelPriceHistoryFromDb(
         cachedInputPerMtok: prices.cachedInputPerMtok,
         effectiveFrom: prices.effectiveFrom,
         effectiveTo: prices.effectiveTo,
+        lastCheckedAt: prices.lastCheckedAt,
         sourceUrl: sources.url,
         sourcePublisher: sources.publisher,
       })
       .from(prices)
+      .innerJoin(models, eq(prices.modelId, models.id))
       .innerJoin(sources, eq(prices.sourceId, sources.id))
-      .where(eq(prices.modelId, modelRow.id))
+      .where(eq(models.slug, slug))
       .orderBy(asc(prices.effectiveFrom));
 
     return rows.map((r) => {
@@ -378,6 +378,7 @@ export async function fetchModelPriceHistoryFromDb(
         id: r.id,
         effectiveFrom: r.effectiveFrom.toISOString().slice(0, 10),
         effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString().slice(0, 10) : null,
+        lastCheckedAt: r.lastCheckedAt ? r.lastCheckedAt.toISOString().slice(0, 10) : null,
         inputPerMtok: inp,
         outputPerMtok: out,
         cachedInputPerMtok: cached,

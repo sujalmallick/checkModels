@@ -44,7 +44,6 @@ export function ExploreView({
   initialPoints,
   isLoading = false,
   errorMessage = null,
-  onBackToList,
 }: ExploreViewProps) {
   const allPoints = useMemo(() => {
     if (initialPoints) return initialPoints;
@@ -213,15 +212,6 @@ export function ExploreView({
       {/* Compact header + lens controls */}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="min-w-0">
-          {onBackToList && (
-            <button
-              type="button"
-              onClick={onBackToList}
-              className="mb-1 text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)]"
-            >
-              ← Back to Model list
-            </button>
-          )}
           <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--ink)]">
             Model Analytics
           </h1>

@@ -9,6 +9,7 @@ import {
   companies,
   models,
   prices,
+  publishSnapshots,
   sources,
   stagingChanges,
 } from "@/lib/db/schema";
@@ -159,7 +160,7 @@ export async function processWebhookPayload(
   payload: WebhookPayload,
 ): Promise<WebhookProcessResult> {
   if (payload.event === "sync.trigger") {
-    const result = await syncLiveModels({ source: payload.source });
+    const result = await syncLiveModels({ source: payload.source, trigger: "webhook" });
     return { event: "sync.trigger", ...result };
   }
 
@@ -316,6 +317,8 @@ export async function processWebhookPayload(
       if (hasIn || hasOut || hasCached) {
         const [activePrice] = await tx
           .select({
+            id: prices.id,
+            effectiveTo: prices.effectiveTo,
             inputPerMtok: prices.inputPerMtok,
             outputPerMtok: prices.outputPerMtok,
             cachedInputPerMtok: prices.cachedInputPerMtok,
@@ -362,7 +365,7 @@ export async function processWebhookPayload(
               .set({ effectiveTo: now })
               .where(and(eq(prices.modelId, existingModel.id), isNull(prices.effectiveTo)));
 
-            await tx.insert(prices).values({
+            const insertPriceRes = tx.insert(prices).values({
               modelId: existingModel.id,
               inputPerMtok: nextIn !== null ? String(nextIn) : null,
               outputPerMtok: nextOut !== null ? String(nextOut) : null,
@@ -371,8 +374,18 @@ export async function processWebhookPayload(
               isPreferred: true,
               effectiveFrom: now,
               effectiveTo: null,
+              lastCheckedAt: now,
               sourceId,
             });
+            const insertedPriceRows =
+              typeof (insertPriceRes as { returning?: unknown }).returning === "function"
+                ? await (
+                    insertPriceRes as {
+                      returning: (cols: { id: typeof prices.id }) => Promise<Array<{ id: number }>>;
+                    }
+                  ).returning({ id: prices.id })
+                : (await insertPriceRes, [] as Array<{ id: number }>);
+            const newPriceId = insertedPriceRows[0]?.id ?? null;
 
             const deltaText =
               currentPair?.inputPerMtok != null &&
@@ -382,12 +395,42 @@ export async function processWebhookPayload(
                 ? `: $${currentPair.inputPerMtok} / $${currentPair.outputPerMtok} → $${nextPair.inputPerMtok} / $${nextPair.outputPerMtok}`
                 : "";
 
-            await tx.insert(changelog).values({
+            const insertChangelogRes = tx.insert(changelog).values({
               modelId: existingModel.id,
               kind: "price",
               summary: `Webhook updated pricing for ${existingModel.name}${deltaText} (${safePublisher})`,
               happenedAt: now,
             });
+            const insertedChangelogRows =
+              typeof (insertChangelogRes as { returning?: unknown }).returning === "function"
+                ? await (
+                    insertChangelogRes as {
+                      returning: (cols: {
+                        id: typeof changelog.id;
+                      }) => Promise<Array<{ id: number }>>;
+                    }
+                  ).returning({ id: changelog.id })
+                : (await insertChangelogRes, [] as Array<{ id: number }>);
+            const changelogId = insertedChangelogRows[0]?.id ?? null;
+
+            if (newPriceId) {
+              await tx.insert(publishSnapshots).values({
+                stagingChangeId: null,
+                modelId: existingModel.id,
+                previousPriceId: activePrice?.id ?? null,
+                previousEffectiveTo: activePrice?.effectiveTo ?? null,
+                newPriceId,
+                changelogId,
+                snapshotData: {
+                  slug,
+                  name: existingModel.name,
+                  source: safePublisher,
+                  previous: currentPair,
+                  next: nextPair,
+                },
+                createdBy: "webhook-sync",
+              });
+            }
 
             await tx.insert(auditLog).values({
               actorGithubId: "webhook-sync",

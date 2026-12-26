@@ -45,7 +45,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const result = await syncLiveModels();
+    const result = await syncLiveModels({ trigger: "cron" });
     return NextResponse.json({ ok: true, ...result }, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
     if (err instanceof SyncAlreadyRunningError) {

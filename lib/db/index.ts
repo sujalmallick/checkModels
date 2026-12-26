@@ -5,6 +5,37 @@ import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import * as schema from "./schema";
 
+const STATEMENT_TIMEOUT_MS = 15_000;
+const sharedPostgresClients = new Map<
+  string,
+  {
+    db: ReturnType<typeof drizzlePostgres<typeof schema>>;
+    client: { end: () => Promise<void> };
+  }
+>();
+
+function getSharedPostgresClient(url: string) {
+  const existing = sharedPostgresClients.get(url);
+  if (existing) return existing;
+
+  const pgClient = postgres(url, {
+    max: 3,
+    idle_timeout: 20,
+    connect_timeout: 15,
+    connection: {
+      statement_timeout: STATEMENT_TIMEOUT_MS,
+    },
+  });
+  const db = drizzlePostgres(pgClient, { schema });
+  const entry = {
+    db,
+    // Shared singleton persists across requests; callers invoke end() as a safe no-op
+    client: { end: async () => {} },
+  };
+  sharedPostgresClients.set(url, entry);
+  return entry;
+}
+
 export function createDbClient(connectionString?: string) {
   const url = connectionString ?? process.env.DATABASE_URL;
   if (!url) {
@@ -24,14 +55,7 @@ export function createDbClient(connectionString?: string) {
     };
   }
 
-  const client = postgres(url, {
-    max: 3,
-    idle_timeout: 20,
-    connect_timeout: 30,
-  });
-
-  const db = drizzlePostgres(client, { schema });
-  return { db, client };
+  return getSharedPostgresClient(url);
 }
 
 /**
@@ -47,7 +71,11 @@ export function createWriteDbClient(connectionString?: string) {
   }
 
   if (url.includes(".neon.tech")) {
-    const pool = new Pool({ connectionString: url });
+    const pool = new Pool({
+      connectionString: url,
+      connectionTimeoutMillis: STATEMENT_TIMEOUT_MS,
+      options: `-c statement_timeout=${STATEMENT_TIMEOUT_MS}`,
+    });
     const db = drizzleNeonServerless(pool, { schema }) as unknown as ReturnType<
       typeof drizzlePostgres<typeof schema>
     >;
@@ -57,14 +85,7 @@ export function createWriteDbClient(connectionString?: string) {
     };
   }
 
-  const client = postgres(url, {
-    max: 3,
-    idle_timeout: 20,
-    connect_timeout: 30,
-  });
-
-  const db = drizzlePostgres(client, { schema });
-  return { db, client };
+  return getSharedPostgresClient(url);
 }
 
 export type DbClient = ReturnType<typeof createDbClient>["db"];

@@ -1212,10 +1212,12 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       // Constant number of SELECTs regardless of 10+ models (sources x3, models, scores, companies, prices, stagingChanges, changelog = 9)
       expect(selectCalls).toBe(9);
 
-      // Closing existing active prices MUST run before inserting new prices, with one batch call each
+      // Closing existing active prices MUST run before inserting new prices, with one batch call each,
+      // followed by a batch lastCheckedAt refresh for unchanged active prices.
       expect(writeSequence).toEqual([
         "update:prices",
         "insert:prices",
+        "update:prices",
         "insert:changelog",
         "insert:auditLog",
         "insert:stagingChanges",

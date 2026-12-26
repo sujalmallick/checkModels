@@ -17,6 +17,7 @@ import { parseQuery } from "@/lib/query";
 import { filterAndSortModels } from "@/lib/query/filter-models";
 import type { SearchProvider } from "@/lib/search";
 import { Logo } from "@/components/Logo";
+import { ModelToolsPillNav } from "@/components/ModelToolsPillNav";
 import { Footer } from "@/components/Footer";
 import { SearchBox } from "@/components/SearchBox";
 import { OrbitStage } from "@/views/orbit/OrbitStage";
@@ -352,24 +353,28 @@ export function CheckModelsApp({
             </button>
           </div>
 
-          {/* Center: Search (desktop/tablet >=640px) */}
-          <div className="hidden sm:block sm:flex-1 sm:max-w-[360px]">
-            <SearchBox
-              value={searchQuery}
-              onChange={handleSearchChange}
-              parsedQuery={parsedQuery}
-              suggestions={filteredModels}
-              onSelectModel={(slug) => setSelectedSlug(slug)}
-              onHiddenSlash={
-                mobileMenuOpen
-                  ? undefined
-                  : () => {
-                      setMobileMenuOpen(true);
-                      setMobileSearchFocusSignal((n) => n + 1);
-                    }
-              }
-            />
-          </div>
+          {/* Center: Consistent Model tools pill nav on Analytics, Search on Orbit/List */}
+          {view === "explore" ? (
+            <ModelToolsPillNav isAnalyticsActive onBackToList={() => setView("list")} />
+          ) : (
+            <div className="hidden sm:block sm:flex-1 sm:max-w-[360px]">
+              <SearchBox
+                value={searchQuery}
+                onChange={handleSearchChange}
+                parsedQuery={parsedQuery}
+                suggestions={filteredModels}
+                onSelectModel={(slug) => setSelectedSlug(slug)}
+                onHiddenSlash={
+                  mobileMenuOpen
+                    ? undefined
+                    : () => {
+                        setMobileMenuOpen(true);
+                        setMobileSearchFocusSignal((n) => n + 1);
+                      }
+                }
+              />
+            </div>
+          )}
 
           {/* Right: GitHub Stars + Mobile Menu Button */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">

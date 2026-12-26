@@ -3,6 +3,7 @@ import { revalidateTag } from "next/cache";
 import { z } from "zod";
 import { IMMEDIATE_REVALIDATE_PROFILE, MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import { createWriteDbClient, type DbClient } from "@/lib/db";
+import { recordSyncRun } from "@/lib/db/rollback";
 import {
   auditLog,
   benchmarks,
@@ -10,6 +11,7 @@ import {
   companies,
   models,
   prices,
+  publishSnapshots,
   scores,
   sources,
   stagingChanges,
@@ -834,23 +836,37 @@ export function selectTrackedOpenRouterModels(
  */
 export interface SyncLiveModelsOptions {
   source?: "all" | "openrouter" | "artificialanalysis";
+  trigger?: string;
 }
 
 export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promise<LiveSyncResult> {
   const sourceMode = options.source ?? "all";
+  const trigger = options.trigger ?? "manual";
   const now = new Date();
   const warnings: string[] = [];
 
   let orModels: OpenRouterModel[] = [];
   let droppedOpenRouter = 0;
 
-  if (sourceMode === "all" || sourceMode === "openrouter") {
-    const orResult = await fetchOpenRouterModels();
-    orModels = orResult.models;
-    droppedOpenRouter = orResult.droppedCount;
-    if (droppedOpenRouter > 0) {
-      warnings.push(`OpenRouter skipped ${droppedOpenRouter} malformed rows`);
+  try {
+    if (sourceMode === "all" || sourceMode === "openrouter") {
+      const orResult = await fetchOpenRouterModels();
+      orModels = orResult.models;
+      droppedOpenRouter = orResult.droppedCount;
+      if (droppedOpenRouter > 0) {
+        warnings.push(`OpenRouter skipped ${droppedOpenRouter} malformed rows`);
+      }
     }
+  } catch (err) {
+    await recordSyncRun({
+      source: sourceMode,
+      trigger,
+      status: "failed",
+      startedAt: now,
+      finishedAt: new Date(),
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
   }
 
   let aaModels: AaModel[] = [];
@@ -1006,7 +1022,9 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
         txDb.select({ id: companies.id, slug: companies.slug }).from(companies),
         txDb
           .select({
+            id: prices.id,
             modelId: prices.modelId,
+            effectiveTo: prices.effectiveTo,
             inputPerMtok: prices.inputPerMtok,
             outputPerMtok: prices.outputPerMtok,
             cachedInputPerMtok: prices.cachedInputPerMtok,
@@ -1035,6 +1053,8 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
       const activePriceByModelId = new Map<
         number,
         {
+          id?: number;
+          effectiveTo?: Date | null;
           inputPerMtok: string | null;
           outputPerMtok: string | null;
           cachedInputPerMtok: string | null;
@@ -1043,6 +1063,8 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
       for (const row of existingActivePrices) {
         if (!activePriceByModelId.has(row.modelId)) {
           activePriceByModelId.set(row.modelId, {
+            id: row.id,
+            effectiveTo: row.effectiveTo,
             inputPerMtok: row.inputPerMtok,
             outputPerMtok: row.outputPerMtok,
             cachedInputPerMtok: row.cachedInputPerMtok,
@@ -1072,6 +1094,18 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
       const pendingStagingInserts: Array<typeof stagingChanges.$inferInsert> = [];
       const newPriceInserts: Array<typeof prices.$inferInsert> = [];
       const priceCloseModelIds: number[] = [];
+      const unchangedPriceModelIds: number[] = [];
+      const pendingSnapshotMetaByModelId = new Map<
+        number,
+        {
+          previousPriceId: number | null;
+          previousEffectiveTo: Date | null;
+          slug: string;
+          name: string;
+          previous: { inputPerMtok: number | null; outputPerMtok: number | null } | null;
+          next: { inputPerMtok: number | null; outputPerMtok: number | null };
+        }
+      >();
       const changelogInserts: Array<typeof changelog.$inferInsert> = [];
       const auditLogInserts: Array<typeof auditLog.$inferInsert> = [];
 
@@ -1360,6 +1394,10 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             !areNullablePricesEqual(activePrice.outputPerMtok, outputPerMtok) ||
             !areNullablePricesEqual(activePrice.cachedInputPerMtok, cachedInputPerMtok);
 
+          if (!changed) {
+            unchangedPriceModelIds.push(existingModelId);
+          }
+
           if (changed) {
             const currentPair = activePrice
               ? {
@@ -1389,7 +1427,17 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
                 isPreferred: true,
                 effectiveFrom: now,
                 effectiveTo: null,
+                lastCheckedAt: now,
                 sourceId: orSourceId,
+              });
+
+              pendingSnapshotMetaByModelId.set(existingModelId, {
+                previousPriceId: activePrice?.id ?? null,
+                previousEffectiveTo: activePrice?.effectiveTo ?? null,
+                slug,
+                name: displayName,
+                previous: currentPair,
+                next: nextPair,
               });
 
               const deltaText =
@@ -1524,7 +1572,49 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
           .where(and(inArray(prices.modelId, priceCloseModelIds), isNull(prices.effectiveTo)));
       }
       if (newPriceInserts.length > 0) {
-        await txDb.insert(prices).values(newPriceInserts);
+        const insertPricesQuery = txDb.insert(prices).values(newPriceInserts);
+        const insertedPrices =
+          typeof (insertPricesQuery as { returning?: unknown }).returning === "function"
+            ? await (
+                insertPricesQuery as {
+                  returning: (cols: {
+                    id: typeof prices.id;
+                    modelId: typeof prices.modelId;
+                  }) => Promise<Array<{ id: number; modelId: number }>>;
+                }
+              ).returning({ id: prices.id, modelId: prices.modelId })
+            : (await insertPricesQuery, [] as Array<{ id: number; modelId: number }>);
+
+        const snapshotInserts: Array<typeof publishSnapshots.$inferInsert> = [];
+        for (const inserted of insertedPrices) {
+          const meta = pendingSnapshotMetaByModelId.get(inserted.modelId);
+          if (!meta) continue;
+          snapshotInserts.push({
+            stagingChangeId: null,
+            modelId: inserted.modelId,
+            previousPriceId: meta.previousPriceId,
+            previousEffectiveTo: meta.previousEffectiveTo,
+            newPriceId: inserted.id,
+            changelogId: null,
+            snapshotData: {
+              slug: meta.slug,
+              name: meta.name,
+              source: "OpenRouter",
+              previous: meta.previous,
+              next: meta.next,
+            },
+            createdBy: "auto-sync",
+          });
+        }
+        if (snapshotInserts.length > 0) {
+          await txDb.insert(publishSnapshots).values(snapshotInserts);
+        }
+      }
+      if (unchangedPriceModelIds.length > 0) {
+        await txDb
+          .update(prices)
+          .set({ lastCheckedAt: now })
+          .where(and(inArray(prices.modelId, unchangedPriceModelIds), isNull(prices.effectiveTo)));
       }
       if (changelogInserts.length > 0) {
         await txDb.insert(changelog).values(changelogInserts);
@@ -1536,9 +1626,37 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
         await txDb.insert(stagingChanges).values(pendingStagingInserts);
       }
     });
+  } catch (err) {
+    await recordSyncRun({
+      source: sourceMode,
+      trigger,
+      status: "failed",
+      startedAt: now,
+      finishedAt: new Date(),
+      droppedRows: droppedOpenRouter + droppedAa,
+      warnings,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    });
+    throw err;
   } finally {
     await client.end();
   }
+
+  await recordSyncRun({
+    source: sourceMode,
+    trigger,
+    status: warnings.length > 0 ? "partial" : "succeeded",
+    startedAt: now,
+    finishedAt: new Date(),
+    autoPublishedModels,
+    autoUpdatedPrices,
+    autoFilledSpecs,
+    stagedModels,
+    stagedPrices,
+    stagedScores,
+    droppedRows: droppedOpenRouter + droppedAa,
+    warnings,
+  });
 
   let revalidated = false;
   if (
