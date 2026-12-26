@@ -185,10 +185,20 @@ describe("live-sync payload validation", () => {
     }
   });
 
-  it("requires valid REVALIDATE_SECRET on POST /api/revalidate", async () => {
+  it("requires valid REVALIDATE_SECRET (>= 32 chars) on POST /api/revalidate", async () => {
     const prev = process.env.REVALIDATE_SECRET;
-    process.env.REVALIDATE_SECRET = "test-revalidate-secret";
     try {
+      process.env.REVALIDATE_SECRET = "too-short-secret";
+      const shortRes = await revalidatePost(
+        new Request("http://localhost:3000/api/revalidate", {
+          method: "POST",
+          headers: { authorization: "Bearer too-short-secret" },
+        }),
+      );
+      expect(shortRes.status).toBe(401);
+
+      const strongSecret = "test-revalidate-secret-value-1234567890";
+      process.env.REVALIDATE_SECRET = strongSecret;
       const badReq = new Request("http://localhost:3000/api/revalidate", {
         method: "POST",
         headers: { authorization: "Bearer wrong" },
@@ -198,7 +208,7 @@ describe("live-sync payload validation", () => {
 
       const okReq = new Request("http://localhost:3000/api/revalidate", {
         method: "POST",
-        headers: { authorization: "Bearer test-revalidate-secret" },
+        headers: { authorization: `Bearer ${strongSecret}` },
       });
       const okRes = await revalidatePost(okReq);
       expect(okRes.status).toBe(200);

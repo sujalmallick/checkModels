@@ -1,4 +1,5 @@
 import type { ModelItem } from "@/lib/data/types";
+import { resolveOllamaEntry, sanitizeModelId } from "@/lib/ollama";
 
 export type WorkloadPresetId = "chat" | "coding" | "bulk";
 
@@ -346,24 +347,6 @@ export function formatUsd(value: number | null): string {
  * Strip ASCII C0 control characters (\u0000-\u001F) and DEL (\u007F).
  * Kept inline so client components never transitively import node:net.
  */
-function stripControlChars(input: string): string {
-  let result = "";
-  for (let i = 0; i < input.length; i += 1) {
-    const code = input.charCodeAt(i);
-    if (code >= 0x20 && code !== 0x7f) {
-      result += input[i];
-    }
-  }
-  return result;
-}
-
-function sanitizeModelId(raw: string): string {
-  const cleaned = stripControlChars(raw)
-    .replace(/[\r\n\t\u0085\u2028\u2029]/g, "")
-    .trim();
-  return cleaned;
-}
-
 function escapePosixSingleQuotes(value: string): string {
   return value.replace(/'/g, "'\\''");
 }
@@ -442,7 +425,7 @@ function resolveProviderApiConfig(
 }
 
 export function buildApiSnippets(
-  model: Pick<ModelItem, "apiId" | "slug" | "companySlug" | "openWeights">,
+  model: Pick<ModelItem, "apiId" | "slug" | "companySlug" | "openWeights"> & { name?: string },
 ): ApiSnippets {
   const cleanId =
     sanitizeModelId(model.apiId ?? model.slug) || sanitizeModelId(model.slug) || "model";
@@ -541,9 +524,14 @@ export function buildApiSnippets(
   }
 
   if (model.openWeights) {
-    const safeShellId = escapePosixSingleQuotes(cleanId);
-    const ollama = `ollama run '${safeShellId}'`;
-    return { modelId: cleanId, curl, typescript, python, ollama };
+    const entry = resolveOllamaEntry({
+      slug: sanitizeModelId(model.slug),
+      name: model.name ?? model.slug,
+      openWeights: model.openWeights,
+    });
+    if (entry?.command) {
+      return { modelId: cleanId, curl, typescript, python, ollama: entry.command };
+    }
   }
 
   return { modelId: cleanId, curl, typescript, python };

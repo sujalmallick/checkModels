@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { IMMEDIATE_REVALIDATE_PROFILE, MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import { createWriteDbClient } from "@/lib/db";
 import { benchmarks, models, scores, sources } from "@/lib/db/schema";
@@ -11,13 +11,21 @@ import {
 } from "@/lib/sync/livebench-sync";
 import { revalidateTag } from "next/cache";
 
+const LIVEBENCH_SYNC_ADVISORY_LOCK_KEY = 724_910_385;
 const dryRun = process.argv.includes("--dry-run");
 
 async function main() {
   const snapshot = await fetchLatestLiveBenchSnapshot();
+  for (const w of snapshot.warnings) {
+    console.warn(`Warning: ${w}`);
+  }
   console.log(
     `Fetched LiveBench snapshot ${snapshot.snapshotDate}: ${snapshot.rows.length} rows, ${snapshot.categories.length} categories, ${snapshot.droppedValues} invalid cells dropped.`,
   );
+
+  if (snapshot.rows.length === 0) {
+    throw new Error("LiveBench drift guard: fetched snapshot contained 0 valid rows.");
+  }
 
   const { db, client } = createWriteDbClient();
   try {
@@ -54,6 +62,12 @@ async function main() {
       `Matched ${matchedRows.length} unique models from ${rawMatched.length}/${snapshot.rows.length} rows (${unmatched.length} unmatched).`,
     );
 
+    if (matchedRows.length === 0) {
+      throw new Error(
+        "LiveBench drift guard: 0 catalog models matched the upstream snapshot; aborting writes.",
+      );
+    }
+
     if (dryRun) {
       console.log("Dry run — no database writes performed.");
       if (matchedRows.length > 0) {
@@ -68,7 +82,27 @@ async function main() {
     const measuredAt = new Date(`${snapshot.snapshotDate}T00:00:00.000Z`);
 
     await db.transaction(async (tx) => {
-      // Ensure LiveBench source exists
+      const lockRes = await tx.execute(
+        sql`SELECT pg_try_advisory_xact_lock(${LIVEBENCH_SYNC_ADVISORY_LOCK_KEY}) AS locked`,
+      );
+      const lockRows = Array.isArray(lockRes)
+        ? lockRes
+        : ((lockRes as { rows?: Array<{ locked?: boolean }> }).rows ?? []);
+      if (lockRows[0]?.locked === false) {
+        throw new Error("Another LiveBench sync is already running.");
+      }
+
+      // Ensure LiveBench source exists (race-safe)
+      await tx
+        .insert(sources)
+        .values({
+          url: LIVEBENCH_SOURCE_URL,
+          publisher: LIVEBENCH_PUBLISHER,
+          title: `LiveBench public snapshot ${snapshot.snapshotDate} (Apache-2.0)`,
+          fetchedAt: measuredAt,
+        })
+        .onConflictDoNothing();
+
       const [existingSource] = await tx
         .select({ id: sources.id })
         .from(sources)
@@ -76,93 +110,110 @@ async function main() {
           and(eq(sources.url, LIVEBENCH_SOURCE_URL), eq(sources.publisher, LIVEBENCH_PUBLISHER)),
         )
         .limit(1);
+      if (!existingSource) {
+        throw new Error("Failed to resolve LiveBench source row.");
+      }
+      const sourceId = existingSource.id;
 
-      let sourceId = existingSource?.id;
-      if (!sourceId) {
-        const [inserted] = await tx
-          .insert(sources)
-          .values({
-            url: LIVEBENCH_SOURCE_URL,
+      // Ensure category benchmarks exist (race-safe)
+      const catSlugs = snapshot.categories.map((c) => c.slug);
+      await tx
+        .insert(benchmarks)
+        .values(
+          snapshot.categories.map((cat) => ({
+            slug: cat.slug,
+            name: `LiveBench · ${cat.label}`,
             publisher: LIVEBENCH_PUBLISHER,
-            title: `LiveBench public snapshot ${snapshot.snapshotDate} (Apache-2.0)`,
-            fetchedAt: measuredAt,
-          })
-          .returning({ id: sources.id });
-        sourceId = inserted!.id;
+            kind: "independent" as const,
+            url: LIVEBENCH_SOURCE_URL,
+            description: cat.description,
+          })),
+        )
+        .onConflictDoNothing({ target: benchmarks.slug });
+
+      const benchRows = await tx
+        .select({ id: benchmarks.id, slug: benchmarks.slug })
+        .from(benchmarks)
+        .where(inArray(benchmarks.slug, catSlugs));
+      const benchIdBySlug = new Map(benchRows.map((b) => [b.slug, b.id]));
+      const benchIds = Array.from(benchIdBySlug.values());
+      const modelIds = matchedRows.map((r) => r.modelId);
+
+      // Batch-prefetch existing preferred scores (avoids N+1 queries)
+      const existingScores =
+        modelIds.length > 0 && benchIds.length > 0
+          ? await tx
+              .select({
+                id: scores.id,
+                modelId: scores.modelId,
+                benchmarkId: scores.benchmarkId,
+                valueNum: scores.valueNum,
+                measuredAt: scores.measuredAt,
+              })
+              .from(scores)
+              .where(
+                and(
+                  inArray(scores.modelId, modelIds),
+                  inArray(scores.benchmarkId, benchIds),
+                  eq(scores.isPreferred, true),
+                ),
+              )
+          : [];
+
+      const existingByKey = new Map<string, (typeof existingScores)[number]>();
+      for (const s of existingScores) {
+        existingByKey.set(`${s.modelId}:${s.benchmarkId}`, s);
       }
 
-      // Ensure category benchmarks exist
-      const benchIdBySlug = new Map<string, number>();
-      for (const cat of snapshot.categories) {
-        const [existingBench] = await tx
-          .select({ id: benchmarks.id })
-          .from(benchmarks)
-          .where(eq(benchmarks.slug, cat.slug))
-          .limit(1);
-        if (existingBench) {
-          benchIdBySlug.set(cat.slug, existingBench.id);
-        } else {
-          const [inserted] = await tx
-            .insert(benchmarks)
-            .values({
-              slug: cat.slug,
-              name: `LiveBench · ${cat.label}`,
-              publisher: LIVEBENCH_PUBLISHER,
-              kind: "independent",
-              url: LIVEBENCH_SOURCE_URL,
-              description: cat.description,
-            })
-            .returning({ id: benchmarks.id });
-          benchIdBySlug.set(cat.slug, inserted!.id);
-        }
-      }
+      const idsToSupersede: number[] = [];
+      const rowsToInsert: Array<typeof scores.$inferInsert> = [];
+      let unchanged = 0;
 
-      // Upsert preferred scores idempotently
-      let written = 0;
+      // Preserve score history: flip old rows to isPreferred=false and insert new preferred rows
       for (const row of matchedRows) {
         for (const [benchSlug, scoreVal] of Object.entries(row.scoresBySlug)) {
           const benchmarkId = benchIdBySlug.get(benchSlug);
           if (!benchmarkId) continue;
 
-          const [existingScore] = await tx
-            .select({ id: scores.id })
-            .from(scores)
-            .where(
-              and(
-                eq(scores.modelId, row.modelId),
-                eq(scores.benchmarkId, benchmarkId),
-                eq(scores.isPreferred, true),
-              ),
-            )
-            .limit(1);
-
-          if (existingScore) {
-            await tx
-              .update(scores)
-              .set({
-                valueNum: scoreVal.toFixed(2),
-                valueText: `${scoreVal.toFixed(1)}`,
-                unit: "score (0–100)",
-                measuredAt,
-                sourceId,
-              })
-              .where(eq(scores.id, existingScore.id));
-          } else {
-            await tx.insert(scores).values({
-              modelId: row.modelId,
-              benchmarkId,
-              valueNum: scoreVal.toFixed(2),
-              valueText: `${scoreVal.toFixed(1)}`,
-              unit: "score (0–100)",
-              isPreferred: true,
-              measuredAt,
-              sourceId,
-            });
+          const formattedNum = scoreVal.toFixed(2);
+          const existing = existingByKey.get(`${row.modelId}:${benchmarkId}`);
+          if (existing) {
+            const sameVal =
+              existing.valueNum !== null && Number(existing.valueNum).toFixed(2) === formattedNum;
+            const sameDate =
+              existing.measuredAt.toISOString().slice(0, 10) === snapshot.snapshotDate;
+            if (sameVal && sameDate) {
+              unchanged += 1;
+              continue;
+            }
+            idsToSupersede.push(existing.id);
           }
-          written += 1;
+
+          rowsToInsert.push({
+            modelId: row.modelId,
+            benchmarkId,
+            valueNum: formattedNum,
+            valueText: `${scoreVal.toFixed(1)}`,
+            unit: "score (0–100)",
+            isPreferred: true,
+            measuredAt,
+            sourceId,
+          });
         }
       }
-      console.log(`Upserted ${written} LiveBench category scores.`);
+
+      if (idsToSupersede.length > 0) {
+        await tx
+          .update(scores)
+          .set({ isPreferred: false })
+          .where(inArray(scores.id, idsToSupersede));
+      }
+      if (rowsToInsert.length > 0) {
+        await tx.insert(scores).values(rowsToInsert);
+      }
+      console.log(
+        `LiveBench sync complete: inserted ${rowsToInsert.length} scores (superseded ${idsToSupersede.length} prior preferred rows, ${unchanged} unchanged).`,
+      );
     });
 
     try {

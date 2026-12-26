@@ -645,6 +645,10 @@ export async function approveStagedChange(params: {
         throw new StagingReviewError(`Target model not found for staged score #${id}.`, 400);
       }
 
+      if (row.entity === "price" && !targetModelId) {
+        throw new StagingReviewError(`Target model not found for staged price #${id}.`, 400);
+      }
+
       if (
         targetModelId &&
         (row.entity === "model" || row.entity === "price") &&

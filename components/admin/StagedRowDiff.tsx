@@ -13,6 +13,12 @@ function fmtPrice(val: unknown): string {
   return `$${num}`;
 }
 
+function fmtMeasuredDate(val: unknown): string {
+  if (val === null || val === undefined || String(val).trim() === "") return "—";
+  const d = new Date(String(val));
+  return Number.isFinite(d.getTime()) ? d.toISOString().slice(0, 10) : String(val);
+}
+
 function fmtTokens(val: unknown): string {
   if (val === null || val === undefined) return "—";
   const num = Number(val);
@@ -134,9 +140,7 @@ export function StagedRowDiff({ entity, payload, live }: StagedRowDiffProps) {
                   <td className="px-3 py-2 font-sans text-[var(--mute)]">Measured date</td>
                   <td className="px-3 py-2 text-[var(--mute)]">—</td>
                   <td className="px-3 py-2 text-[var(--ink)]">
-                    {payload.measuredAt
-                      ? new Date(String(payload.measuredAt)).toISOString().slice(0, 10)
-                      : "—"}
+                    {fmtMeasuredDate(payload.measuredAt)}
                   </td>
                 </tr>
               </>

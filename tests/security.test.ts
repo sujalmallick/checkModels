@@ -120,8 +120,10 @@ describe("Security baseline & hostile input tests", () => {
 
   it("extracts client IP safely without trusting spoofed leftmost x-forwarded-for or off-Vercel headers", () => {
     const prevVercel = process.env.VERCEL;
+    const prevTrust = process.env.TRUST_PROXY_HEADERS;
     try {
       delete process.env.VERCEL;
+      delete process.env.TRUST_PROXY_HEADERS;
       const reqOffVercel = new Request("http://localhost:3000/api/v1/models", {
         headers: {
           "x-forwarded-for": "1.2.3.4, 5.6.7.8",
@@ -129,6 +131,9 @@ describe("Security baseline & hostile input tests", () => {
           "x-vercel-forwarded-for": "203.0.113.5",
         },
       });
+      expect(getClientIp(reqOffVercel)).toBe("5.6.7.8");
+
+      process.env.TRUST_PROXY_HEADERS = "1";
       expect(getClientIp(reqOffVercel)).toBe("9.9.9.9");
 
       process.env.VERCEL = "1";
@@ -136,12 +141,19 @@ describe("Security baseline & hostile input tests", () => {
     } finally {
       if (prevVercel === undefined) delete process.env.VERCEL;
       else process.env.VERCEL = prevVercel;
+      if (prevTrust === undefined) delete process.env.TRUST_PROXY_HEADERS;
+      else process.env.TRUST_PROXY_HEADERS = prevTrust;
     }
 
     const reqWithXffOnly = new Request("http://localhost:3000/api/v1/models", {
       headers: { "x-forwarded-for": "1.2.3.4, 198.51.100.2" },
     });
     expect(getClientIp(reqWithXffOnly)).toBe("198.51.100.2");
+
+    const reqInvalidIp = new Request("http://localhost:3000/api/v1/models", {
+      headers: { "x-forwarded-for": "not-an-ip-address" },
+    });
+    expect(getClientIp(reqInvalidIp)).toBe("127.0.0.1");
   });
 
   it("prunes expired buckets in MemoryRateLimiter to bound memory", async () => {
@@ -156,14 +168,14 @@ describe("Security baseline & hostile input tests", () => {
     for (let i = 0; i < 20; i++) {
       const res = await getCronSync(
         new Request("http://localhost:3000/api/cron/sync", {
-          headers: { "x-real-ip": "198.51.100.42" },
+          headers: { "x-forwarded-for": "198.51.100.42" },
         }),
       );
       expect(res.status).toBe(401);
     }
     const blocked = await getCronSync(
       new Request("http://localhost:3000/api/cron/sync", {
-        headers: { "x-real-ip": "198.51.100.42" },
+        headers: { "x-forwarded-for": "198.51.100.42" },
       }),
     );
     expect(blocked.status).toBe(429);
@@ -226,14 +238,14 @@ describe("Security baseline & hostile input tests", () => {
     for (let i = 0; i < 20; i++) {
       const res = await getAuthGithub(
         new Request("http://localhost:3000/api/auth/github", {
-          headers: { "x-real-ip": "198.51.100.77" },
+          headers: { "x-forwarded-for": "198.51.100.77" },
         }),
       );
       expect(res.status).toBe(503);
     }
     const blockedGithub = await getAuthGithub(
       new Request("http://localhost:3000/api/auth/github", {
-        headers: { "x-real-ip": "198.51.100.77" },
+        headers: { "x-forwarded-for": "198.51.100.77" },
       }),
     );
     expect(blockedGithub.status).toBe(429);
@@ -243,14 +255,14 @@ describe("Security baseline & hostile input tests", () => {
     for (let i = 0; i < 20; i++) {
       const res = await getAuthGithubCallback(
         new Request("http://localhost:3000/api/auth/github/callback", {
-          headers: { "x-real-ip": "198.51.100.78" },
+          headers: { "x-forwarded-for": "198.51.100.78" },
         }),
       );
       expect(res.status).toBe(503);
     }
     const blockedCallback = await getAuthGithubCallback(
       new Request("http://localhost:3000/api/auth/github/callback", {
-        headers: { "x-real-ip": "198.51.100.78" },
+        headers: { "x-forwarded-for": "198.51.100.78" },
       }),
     );
     expect(blockedCallback.status).toBe(429);
@@ -261,7 +273,7 @@ describe("Security baseline & hostile input tests", () => {
       const res = await postAuthLogout(
         new Request("http://localhost:3000/api/auth/logout", {
           method: "POST",
-          headers: { "x-real-ip": "198.51.100.79" },
+          headers: { "x-forwarded-for": "198.51.100.79" },
         }),
       );
       expect(res.status).toBe(403);
@@ -269,7 +281,7 @@ describe("Security baseline & hostile input tests", () => {
     const blockedLogout = await postAuthLogout(
       new Request("http://localhost:3000/api/auth/logout", {
         method: "POST",
-        headers: { "x-real-ip": "198.51.100.79" },
+        headers: { "x-forwarded-for": "198.51.100.79" },
       }),
     );
     expect(blockedLogout.status).toBe(429);

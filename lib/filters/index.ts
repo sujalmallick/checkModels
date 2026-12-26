@@ -58,7 +58,9 @@ export const DEFAULT_EXPLORE_FILTER_STATE: ExploreFilterState = {
 
 function parseNullableNumber(raw: string | null): number | null {
   if (!raw) return null;
-  const n = Number(raw);
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const n = Number(trimmed);
   return Number.isFinite(n) && n >= 0 ? n : null;
 }
 
@@ -135,61 +137,17 @@ export function serializeFilterStateToSearchParams(
 }
 
 /**
- * Applies structured tokens from SearchBox (parseQuery) into ExploreFilterState
- * so SearchBox and the Explore Filter Bar share one source of truth without
- * permanently latching SearchBox-owned tokens when the query is edited or cleared.
+ * Stores the SearchBox query string in ExploreFilterState without mutating or
+ * clobbering manual ExploreFilterBar fields. `filterChartPoints()` evaluates
+ * structured `parseQuery(state.search)` tokens alongside manual filters.
  */
 export function applySearchQueryToFilterState(
   prev: ExploreFilterState,
   rawQuery: string,
 ): ExploreFilterState {
-  const prevParsed = parseQuery(prev.search);
-  const nextParsed = parseQuery(rawQuery);
-
-  let openWeights: OpenWeightsFilter = prev.openWeights;
-  if (nextParsed.openWeights === true) {
-    openWeights = "open";
-  } else if (nextParsed.openWeights === false) {
-    openWeights = "closed";
-  } else if (
-    (prevParsed.openWeights === true && prev.openWeights === "open") ||
-    (prevParsed.openWeights === false && prev.openWeights === "closed")
-  ) {
-    openWeights = "any";
-  }
-
-  let maxPrice: number | null = prev.maxPrice;
-  if (nextParsed.maxOutputPrice !== null) {
-    maxPrice = nextParsed.maxOutputPrice;
-  } else if (prevParsed.maxOutputPrice !== null && prev.maxPrice === prevParsed.maxOutputPrice) {
-    maxPrice = null;
-  }
-
-  let minContext: number | null = prev.minContext;
-  if (nextParsed.minContextTokens !== null) {
-    minContext = nextParsed.minContextTokens;
-  } else if (
-    prevParsed.minContextTokens !== null &&
-    prev.minContext === prevParsed.minContextTokens
-  ) {
-    minContext = null;
-  }
-
-  let inputTypes = prev.inputTypes;
-  if (prevParsed.modality && prevParsed.modality !== nextParsed.modality) {
-    inputTypes = inputTypes.filter((m) => m !== prevParsed.modality);
-  }
-  if (nextParsed.modality && !inputTypes.includes(nextParsed.modality)) {
-    inputTypes = [...inputTypes, nextParsed.modality];
-  }
-
   return {
     ...prev,
     search: rawQuery,
-    openWeights,
-    maxPrice,
-    minContext,
-    inputTypes,
   };
 }
 

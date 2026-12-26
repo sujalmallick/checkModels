@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import { logError } from "@/lib/logging";
 
 export interface RateLimitResult {
@@ -15,9 +16,12 @@ const DEFAULT_LIMIT = 60;
 const SENSITIVE_LIMIT = 20;
 const DEFAULT_WINDOW_MS = 60_000;
 const MAX_MEMORY_BUCKETS = 5000;
+const PRUNE_COOLDOWN_MS = 10_000;
+const MAX_RATE_LIMIT_KEY_LENGTH = 128;
 
 export class MemoryRateLimiter implements RateLimiter {
   private readonly buckets = new Map<string, { count: number; resetAt: number }>();
+  private lastPruneAt = 0;
 
   constructor(
     private readonly limit = DEFAULT_LIMIT,
@@ -25,15 +29,11 @@ export class MemoryRateLimiter implements RateLimiter {
   ) {}
 
   private pruneExpired(now: number) {
+    this.lastPruneAt = now;
     for (const [k, v] of this.buckets.entries()) {
       if (now >= v.resetAt) {
         this.buckets.delete(k);
       }
-    }
-    while (this.buckets.size >= MAX_MEMORY_BUCKETS) {
-      const oldestKey = this.buckets.keys().next().value;
-      if (oldestKey === undefined) break;
-      this.buckets.delete(oldestKey);
     }
   }
 
@@ -41,22 +41,38 @@ export class MemoryRateLimiter implements RateLimiter {
     return this.buckets.size;
   }
 
-  async check(key: string): Promise<RateLimitResult> {
+  async check(rawKey: string): Promise<RateLimitResult> {
+    const key = rawKey.slice(0, MAX_RATE_LIMIT_KEY_LENGTH);
     const now = Date.now();
-    if (this.buckets.size >= 1000) {
+    if (
+      this.buckets.size >= 1000 &&
+      (this.lastPruneAt === 0 || now - this.lastPruneAt >= PRUNE_COOLDOWN_MS)
+    ) {
       this.pruneExpired(now);
     }
 
     const existing = this.buckets.get(key);
 
     if (!existing || now >= existing.resetAt) {
+      if (!existing && this.buckets.size >= MAX_MEMORY_BUCKETS) {
+        // Re-prune once before rejecting new keys so active buckets cannot be evicted by IP flooding
+        this.pruneExpired(now);
+        if (this.buckets.size >= MAX_MEMORY_BUCKETS) {
+          return {
+            allowed: false,
+            limit: this.limit,
+            remaining: 0,
+            resetSeconds: Math.max(Math.ceil(this.windowMs / 1000), 1),
+          };
+        }
+      }
       const resetAt = now + this.windowMs;
       this.buckets.set(key, { count: 1, resetAt });
       return {
         allowed: true,
         limit: this.limit,
         remaining: Math.max(this.limit - 1, 0),
-        resetSeconds: Math.ceil(this.windowMs / 1000),
+        resetSeconds: Math.max(Math.ceil(this.windowMs / 1000), 1),
       };
     }
 
@@ -185,17 +201,26 @@ export function resetMemoryRateLimiterForTests() {
 }
 
 /**
- * Extracts client IP safely, preferring edge-verified headers over
- * client-spoofable leftmost x-forwarded-for values.
+ * Extracts client IP safely, validating IP syntax and preferring edge-verified
+ * headers over client-spoofable values.
  */
+function normalizeValidIp(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 45) return null;
+  return isIP(trimmed) ? trimmed : null;
+}
+
 export function getClientIp(request: Request): string {
   if (process.env.VERCEL === "1") {
-    const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+    const vercelIp = normalizeValidIp(request.headers.get("x-vercel-forwarded-for")?.split(",")[0]);
     if (vercelIp) return vercelIp;
   }
 
-  const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
+  if (process.env.TRUST_PROXY_HEADERS === "1") {
+    const realIp = normalizeValidIp(request.headers.get("x-real-ip") ?? undefined);
+    if (realIp) return realIp;
+  }
 
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
@@ -203,7 +228,7 @@ export function getClientIp(request: Request): string {
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
-    const rightmost = parts[parts.length - 1];
+    const rightmost = normalizeValidIp(parts[parts.length - 1]);
     if (rightmost) return rightmost;
   }
 

@@ -65,8 +65,16 @@ export function areNullablePricesEqual(
 }
 
 export function isSafeAutoPriceChange(
-  current: { inputPerMtok: number | null; outputPerMtok: number | null } | null,
-  next: { inputPerMtok: number | null; outputPerMtok: number | null },
+  current: {
+    inputPerMtok: number | null;
+    outputPerMtok: number | null;
+    cachedInputPerMtok?: number | null;
+  } | null,
+  next: {
+    inputPerMtok: number | null;
+    outputPerMtok: number | null;
+    cachedInputPerMtok?: number | null;
+  },
 ): boolean {
   const nextIn = next.inputPerMtok;
   const nextOut = next.outputPerMtok;
@@ -77,11 +85,25 @@ export function isSafeAutoPriceChange(
       return false;
     }
   }
+  if (
+    next.cachedInputPerMtok !== undefined &&
+    next.cachedInputPerMtok !== null &&
+    (!Number.isFinite(next.cachedInputPerMtok) || next.cachedInputPerMtok < 0)
+  ) {
+    return false;
+  }
 
-  // Never silently wipe an existing non-null price field to null
+  // Never silently wipe an existing non-null price field (including cached input) to null
   if (current) {
     if (current.inputPerMtok !== null && nextIn === null) return false;
     if (current.outputPerMtok !== null && nextOut === null) return false;
+    if (
+      current.cachedInputPerMtok !== undefined &&
+      current.cachedInputPerMtok !== null &&
+      next.cachedInputPerMtok === null
+    ) {
+      return false;
+    }
   }
 
   if (nextIn === 0 && nextOut === 0) {
@@ -1343,13 +1365,16 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
               ? {
                   inputPerMtok: parseNullablePriceNumber(activePrice.inputPerMtok),
                   outputPerMtok: parseNullablePriceNumber(activePrice.outputPerMtok),
+                  cachedInputPerMtok: parseNullablePriceNumber(activePrice.cachedInputPerMtok),
                 }
               : null;
             const nextInNum = parseNullablePriceNumber(inputPerMtok);
             const nextOutNum = parseNullablePriceNumber(outputPerMtok);
+            const nextCachedNum = parseNullablePriceNumber(cachedInputPerMtok);
             const nextPair = {
               inputPerMtok: nextInNum,
               outputPerMtok: nextOutNum,
+              cachedInputPerMtok: nextCachedNum,
             };
 
             if (isSafeAutoPriceChange(currentPair, nextPair)) {

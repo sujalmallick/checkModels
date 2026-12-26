@@ -60,11 +60,10 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
   try {
     const rows = await db.select().from(companies).orderBy(asc(companies.sortOrder));
     if (rows.length === 0) {
-      if (lastGoodCompanies) return lastGoodCompanies;
       throw new DatabaseUnavailableError("Companies table is empty.");
     }
 
-    const result = rows.map((row) => {
+    return rows.map((row) => {
       const slug = row.slug as CompanySlug;
       const meta = FALLBACK_COMPANY_META.get(slug);
       const palette = getCompanyPalette(slug);
@@ -80,13 +79,11 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
         sortOrder: row.sortOrder,
       };
     });
-    lastGoodCompanies = result;
-    return result;
   } catch (err) {
+    if (err instanceof DatabaseUnavailableError) throw err;
     logError("repository_fetch_companies_failed", {
       message: err instanceof Error ? err.message : String(err),
     });
-    if (lastGoodCompanies) return lastGoodCompanies;
     throw new DatabaseUnavailableError();
   } finally {
     await client.end();
@@ -140,7 +137,6 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
     ]);
 
     if (modelRows.length === 0) {
-      if (lastGoodModels) return lastGoodModels;
       throw new DatabaseUnavailableError("Models table is empty.");
     }
 
@@ -170,7 +166,7 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
       scoresByModelId.set(s.modelId, list);
     }
 
-    const result = modelRows.map((row) => {
+    return modelRows.map((row) => {
       const comp = companyById.get(row.companyId);
       const compSlug = (comp?.slug ?? "openai") as CompanySlug;
       const compMeta = FALLBACK_COMPANY_META.get(compSlug);
@@ -222,13 +218,11 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         scores: modelScores,
       };
     });
-    lastGoodModels = result;
-    return result;
   } catch (err) {
+    if (err instanceof DatabaseUnavailableError) throw err;
     logError("repository_fetch_models_failed", {
       message: err instanceof Error ? err.message : String(err),
     });
-    if (lastGoodModels) return lastGoodModels;
     throw new DatabaseUnavailableError();
   } finally {
     await client.end();
@@ -288,12 +282,34 @@ async function withPublicCache<T>(
   }
 }
 
-export function getCompanies(): Promise<CompanyItem[]> {
-  return withPublicCache(fetchCompaniesFromDb, ["repository:companies"], [MODELS_PUBLIC_TAG]);
+export async function getCompanies(): Promise<CompanyItem[]> {
+  try {
+    const result = await withPublicCache(
+      fetchCompaniesFromDb,
+      ["repository:companies"],
+      [MODELS_PUBLIC_TAG],
+    );
+    lastGoodCompanies = result;
+    return result;
+  } catch (err) {
+    if (lastGoodCompanies) return lastGoodCompanies;
+    throw err;
+  }
 }
 
-export function getModels(): Promise<ModelItem[]> {
-  return withPublicCache(fetchModelsFromDb, ["repository:models"], [MODELS_PUBLIC_TAG]);
+export async function getModels(): Promise<ModelItem[]> {
+  try {
+    const result = await withPublicCache(
+      fetchModelsFromDb,
+      ["repository:models"],
+      [MODELS_PUBLIC_TAG],
+    );
+    lastGoodModels = result;
+    return result;
+  } catch (err) {
+    if (lastGoodModels) return lastGoodModels;
+    throw err;
+  }
 }
 
 export async function getModel(slug: string): Promise<ModelItem | null> {

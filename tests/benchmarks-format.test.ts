@@ -311,4 +311,14 @@ describe("expandBenchmarkScores", () => {
       kind: "independent",
     });
   });
+
+  it("returns negative numericValue for 'down' deltas so regressions never win max comparisons", () => {
+    const downScore = makeScore({
+      valueText: "Lab-reported: GDPval v2 down 6.2 pts with 22% fewer output tokens",
+    });
+    const expanded = expandBenchmarkScores([downScore]);
+    expect(expanded).toHaveLength(1);
+    expect(expanded[0]?.scoreLabel).toBe("-6.2 pts");
+    expect(expanded[0]?.numericValue).toBe(-6.2);
+  });
 });

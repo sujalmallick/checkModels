@@ -3,13 +3,17 @@ import { NextResponse } from "next/server";
 import { IMMEDIATE_REVALIDATE_PROFILE, MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import { trackSecuritySpike } from "@/lib/logging";
 import { getClientIp, getSensitiveApiRateLimiter } from "@/lib/rate-limit";
-import { constantTimeEqualStrings } from "@/lib/sync/webhook";
+import {
+  MIN_WEBHOOK_SECRET_LENGTH,
+  constantTimeEqualStrings,
+  isStrongSecret,
+} from "@/lib/sync/webhook";
 
 export const dynamic = "force-dynamic";
 
 function isAuthorized(request: Request): boolean {
   const secret = process.env.REVALIDATE_SECRET?.trim();
-  if (!secret || /replace[-_ ]?with|changeme|placeholder/i.test(secret)) return false;
+  if (!isStrongSecret(secret, MIN_WEBHOOK_SECRET_LENGTH)) return false;
 
   const authHeader = request.headers.get("authorization") ?? "";
   return constantTimeEqualStrings(authHeader, `Bearer ${secret}`);

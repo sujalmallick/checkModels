@@ -174,6 +174,8 @@ export function getStaticChangelogItems(): ChangelogItem[] {
   return entries.sort((a, b) => b.happenedAt.localeCompare(a.happenedAt));
 }
 
+let lastGoodChangelog: ChangelogItem[] | null = null;
+
 async function fetchChangelogItemsFromDb(): Promise<ChangelogItem[]> {
   const url = process.env.DATABASE_URL;
   if (!url || url.includes("replace-with")) {
@@ -261,7 +263,7 @@ async function fetchChangelogItemsFromDb(): Promise<ChangelogItem[]> {
     logError("changelog_fetch_failed", {
       message: err instanceof Error ? err.message : String(err),
     });
-    return getStaticChangelogItems();
+    throw err;
   } finally {
     await client.end();
   }
@@ -273,15 +275,23 @@ export async function getChangelogItems(): Promise<ChangelogItem[]> {
       tags: [MODELS_PUBLIC_TAG],
       revalidate: 300,
     });
-    return await cached();
+    const result = await cached();
+    lastGoodChangelog = result;
+    return result;
   } catch (err) {
     if (err instanceof Error && err.message.includes("incrementalCache missing")) {
-      return fetchChangelogItemsFromDb();
+      try {
+        const result = await fetchChangelogItemsFromDb();
+        lastGoodChangelog = result;
+        return result;
+      } catch {
+        return lastGoodChangelog ?? getStaticChangelogItems();
+      }
     }
     logError("changelog_cache_failed", {
       message: err instanceof Error ? err.message : String(err),
     });
-    return getStaticChangelogItems();
+    return lastGoodChangelog ?? getStaticChangelogItems();
   }
 }
 

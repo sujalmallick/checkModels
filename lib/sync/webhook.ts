@@ -115,7 +115,7 @@ export function verifyWebhookSignature(params: {
   if (!secret) {
     return { ok: false, reason: "missing_secret" };
   }
-  if (/replace[-_ ]?with|changeme|placeholder/i.test(secret)) {
+  if (!isStrongSecret(secret, MIN_WEBHOOK_SECRET_LENGTH)) {
     return { ok: false, reason: "weak_secret" };
   }
   if (!params.signatureHeader || !params.timestampHeader) {
@@ -197,11 +197,31 @@ export async function processWebhookPayload(
             title: `${safePublisher} webhook update`,
             fetchedAt: now,
           })
+          .onConflictDoNothing()
           .returning({ id: sources.id });
         sourceId = insertedSource?.id ?? null;
+        if (!sourceId) {
+          const reselected = await tx
+            .select({ id: sources.id })
+            .from(sources)
+            .where(and(eq(sources.url, safeUrl.toString()), eq(sources.publisher, safePublisher)))
+            .limit(1);
+          sourceId = reselected[0]?.id ?? null;
+        }
       }
       if (!sourceId) {
         throw new Error("Unable to resolve source row for webhook update.");
+      }
+
+      // Serialize concurrent updates for the same model slug when running against Postgres
+      if (typeof (tx as unknown as { execute?: unknown }).execute === "function") {
+        const lockKey = createHash("sha256")
+          .update(`webhook-model:${slug}`)
+          .digest()
+          .readInt32BE(0);
+        await (tx as unknown as { execute: (q: unknown) => Promise<unknown> }).execute(
+          sql`SELECT pg_advisory_xact_lock(${lockKey})`,
+        );
       }
 
       const [existingModel] = await tx
@@ -327,9 +347,14 @@ export async function processWebhookPayload(
             ? {
                 inputPerMtok: parseNullablePriceNumber(activePrice.inputPerMtok),
                 outputPerMtok: parseNullablePriceNumber(activePrice.outputPerMtok),
+                cachedInputPerMtok: parseNullablePriceNumber(activePrice.cachedInputPerMtok),
               }
             : null;
-          const nextPair = { inputPerMtok: nextIn, outputPerMtok: nextOut };
+          const nextPair = {
+            inputPerMtok: nextIn,
+            outputPerMtok: nextOut,
+            cachedInputPerMtok: nextCached,
+          };
 
           if (isSafeAutoPriceChange(currentPair, nextPair)) {
             await tx
@@ -396,10 +421,7 @@ export async function processWebhookPayload(
                   name: existingModel.name,
                   inputPerMtok: nextIn !== null ? String(nextIn) : null,
                   outputPerMtok: nextOut !== null ? String(nextOut) : null,
-                  cachedInputPerMtok:
-                    payload.model.cachedInputPerMtok != null
-                      ? String(payload.model.cachedInputPerMtok)
-                      : null,
+                  cachedInputPerMtok: nextCached !== null ? String(nextCached) : null,
                   reason: "webhook_price_jump_guardrail",
                   sourceUrl: safeUrl.toString(),
                   sourcePublisher: safePublisher,
@@ -409,7 +431,9 @@ export async function processWebhookPayload(
                 confidence: "0.750",
                 state: "pending",
               });
-              action = "staged_price";
+              if (action === "no_change") {
+                action = "staged_price";
+              }
             }
           }
         }

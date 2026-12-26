@@ -158,17 +158,38 @@ describe("Explore V2 shared filter state & parseQuery", () => {
     expect(serialized.get("scored")).toBe("1");
   });
 
-  it("integrates parseQuery tokens into ExploreFilterState", () => {
+  it("decouples SearchBox parseQuery tokens from manual ExploreFilterState fields", () => {
     const base = clearExploreFilters();
     const updated = applySearchQueryToFilterState(base, "open weights under $4 1m vision");
-    expect(updated.openWeights).toBe("open");
-    expect(updated.maxPrice).toBe(4);
-    expect(updated.minContext).toBe(1_000_000);
-    expect(updated.inputTypes).toContain("image");
+    expect(updated.search).toBe("open weights under $4 1m vision");
+    expect(updated.openWeights).toBe("any");
+    expect(updated.maxPrice).toBeNull();
+    expect(updated.minContext).toBeNull();
+    expect(updated.inputTypes).toEqual([]);
 
-    const q = parseQuery("open weights under $4");
+    const q = parseQuery("open weights under $4 1m vision");
     expect(q.openWeights).toBe(true);
     expect(q.maxOutputPrice).toBe(4);
+    expect(q.minContextTokens).toBe(1_000_000);
+    expect(q.modality).toBe("image");
+
+    // Whitespace URL params parse as null rather than 0
+    const whitespace = parseFilterStateFromSearchParams(
+      new URLSearchParams("maxPrice=%20&minScore=%20&minContext=%20"),
+    );
+    expect(whitespace.maxPrice).toBeNull();
+    expect(whitespace.minScore).toBeNull();
+    expect(whitespace.minContext).toBeNull();
+
+    // parseQuery handles <= / < without requiring \b before < and skips /1m as context
+    expect(parseQuery("<=2").maxOutputPrice).toBe(2);
+    expect(parseQuery("< $2").maxOutputPrice).toBe(2);
+    const perMtok = parseQuery("under $5/1m");
+    expect(perMtok.maxOutputPrice).toBe(5);
+    expect(perMtok.minContextTokens).toBeNull();
+    const perMtokSpace = parseQuery("under $5 per 1m tokens");
+    expect(perMtokSpace.maxOutputPrice).toBe(5);
+    expect(perMtokSpace.minContextTokens).toBeNull();
   });
 
   it("filters ChartPoint list by openWeights, company, and hasScore", () => {
@@ -255,39 +276,29 @@ describe("Explore V2 shared filter state & parseQuery", () => {
     expect(explicitRefResult.map((p) => p.slug)).toEqual(["nov-model"]);
   });
 
-  it("unlatches SearchBox-owned tokens when edited or cleared while preserving manual filters", () => {
-    const initial = clearExploreFilters();
-    const withTokens = applySearchQueryToFilterState(initial, "open weights under $4 1m vision");
-    expect(withTokens.openWeights).toBe("open");
-    expect(withTokens.maxPrice).toBe(4);
-    expect(withTokens.minContext).toBe(1_000_000);
-    expect(withTokens.inputTypes).toEqual(["image"]);
-
-    const edited = applySearchQueryToFilterState(withTokens, "under $2");
-    expect(edited.openWeights).toBe("any");
-    expect(edited.maxPrice).toBe(2);
-    expect(edited.minContext).toBeNull();
-    expect(edited.inputTypes).toEqual([]);
-
-    const cleared = applySearchQueryToFilterState(edited, "");
-    expect(cleared).toEqual(clearExploreFilters());
-
-    // Manual ExploreFilterBar filters must survive SearchBox text entry & clear
+  it("preserves manual filters when SearchBox tokens match or are cleared", () => {
     const manual = {
       ...clearExploreFilters(),
       openWeights: "open" as const,
-      maxPrice: 5,
-      inputTypes: ["audio"],
+      maxPrice: 4,
+      inputTypes: ["image"],
     };
-    const typedText = applySearchQueryToFilterState(manual, "claude");
-    expect(typedText.openWeights).toBe("open");
-    expect(typedText.maxPrice).toBe(5);
-    expect(typedText.inputTypes).toEqual(["audio"]);
+    const withMatchingTokens = applySearchQueryToFilterState(
+      manual,
+      "open weights under $4 1m vision",
+    );
+    expect(withMatchingTokens.openWeights).toBe("open");
+    expect(withMatchingTokens.maxPrice).toBe(4);
+    expect(withMatchingTokens.inputTypes).toEqual(["image"]);
 
-    const clearedText = applySearchQueryToFilterState(typedText, "");
-    expect(clearedText.openWeights).toBe("open");
-    expect(clearedText.maxPrice).toBe(5);
-    expect(clearedText.inputTypes).toEqual(["audio"]);
+    const edited = applySearchQueryToFilterState(withMatchingTokens, "under $2");
+    expect(edited.openWeights).toBe("open");
+    expect(edited.maxPrice).toBe(4);
+    expect(edited.minContext).toBeNull();
+    expect(edited.inputTypes).toEqual(["image"]);
+
+    const cleared = applySearchQueryToFilterState(edited, "");
+    expect(cleared).toEqual(manual);
   });
 
   it("filters SearchBox maxOutputPrice consistently in Analytics while keeping blended maxPrice dropdown", () => {

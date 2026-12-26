@@ -543,10 +543,10 @@ describe("buildApiSnippets", () => {
     expect(snippets.curl).toContain("OPENROUTER_API_KEY");
     expect(snippets.typescript).toContain("https://openrouter.ai/api/v1");
     expect(snippets.python).toContain("https://openrouter.ai/api/v1");
-    expect(snippets.ollama).toBe("ollama run 'meta-llama/llama-4-maverick'");
+    expect(snippets.ollama).toBe("ollama run llama4:maverick");
   });
 
-  it("falls back to slug when apiId is null and strips control characters + escapes single quotes", () => {
+  it("falls back to slug when apiId is null and omits unverified ollama commands", () => {
     const dirty = makeModel({
       slug: "custom-model",
       companySlug: "meta",
@@ -558,7 +558,7 @@ describe("buildApiSnippets", () => {
     expect(snippets.modelId).not.toMatch(/[\u0000-\u001F\u007F]/);
     expect(snippets.curl).not.toContain("\u0000");
     expect(snippets.curl).toContain("'\\''");
-    expect(snippets.ollama).toBe("ollama run 'bad'\\'' && rm -rf /'");
+    expect(snippets.ollama).toBeUndefined();
 
     const fallback = makeModel({
       slug: "qwen3-235b",
@@ -568,6 +568,6 @@ describe("buildApiSnippets", () => {
     });
     const fallbackSnippets = buildApiSnippets(fallback);
     expect(fallbackSnippets.modelId).toBe("qwen3-235b");
-    expect(fallbackSnippets.ollama).toBe("ollama run 'qwen3-235b'");
+    expect(fallbackSnippets.ollama).toBe("ollama run qwen3");
   });
 });

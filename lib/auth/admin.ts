@@ -21,7 +21,7 @@ export interface AdminAuthConfig {
 function isConfiguredValue(val: string | undefined): val is string {
   if (!val) return false;
   const trimmed = val.trim();
-  return trimmed.length > 0 && !trimmed.includes("replace-with");
+  return trimmed.length > 0 && !/replace[-_ ]?with|changeme|placeholder|example/i.test(trimmed);
 }
 
 /**
