@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { getModels } from "@/lib/data/repository";
 import { BENCHMARK_GUIDE, buildBreadcrumbJsonLd } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
@@ -77,28 +76,11 @@ export default async function BenchmarksPage() {
 
                 <BenchmarkLeaderboardBars benchmarkSlug={bench.slug} models={models} />
 
-                {scoredModels.length > 0 && (
-                  <ul className="space-y-1 pt-2 text-xs">
-                    {scoredModels.map((model) => {
-                      const score = model.scores.find((s) => s.benchmarkSlug === bench.slug);
-                      if (!score) return null;
-                      return (
-                        <li key={model.slug} className="flex flex-wrap items-baseline gap-3">
-                          <Link
-                            href={`/m/${model.slug}`}
-                            className="font-medium underline underline-offset-2 hover:text-[var(--ink)]"
-                          >
-                            {model.name}
-                          </Link>
-                          <span className="font-mono tabular-nums">{score.valueText}</span>
-                          <span className="text-[var(--mute)]">
-                            {score.kind === "lab" ? "Lab-reported" : "Independent"} ·{" "}
-                            {score.measuredAt}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                {scoredModels.length > 8 && (
+                  <p className="pt-1 text-xs text-[var(--mute)]">
+                    Showing top 8 of {scoredModels.length} scored models. Open any model page for
+                    full source notes and measurement dates.
+                  </p>
                 )}
               </section>
             );

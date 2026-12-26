@@ -114,16 +114,24 @@ export function findDropInAlternatives(
     const aIntel =
       a.model.intelligenceIndex !== null && Number.isFinite(a.model.intelligenceIndex)
         ? a.model.intelligenceIndex
-        : -Infinity;
+        : null;
     const bIntel =
       b.model.intelligenceIndex !== null && Number.isFinite(b.model.intelligenceIndex)
         ? b.model.intelligenceIndex
-        : -Infinity;
-    if (bIntel !== aIntel) return bIntel - aIntel;
+        : null;
+    if (aIntel !== null || bIntel !== null) {
+      if (aIntel === null) return 1;
+      if (bIntel === null) return -1;
+      if (bIntel !== aIntel) return bIntel - aIntel;
+    }
 
-    const aSavings = a.savingsPct ?? -Infinity;
-    const bSavings = b.savingsPct ?? -Infinity;
-    if (bSavings !== aSavings) return bSavings - aSavings;
+    const aSavings = a.savingsPct !== null && Number.isFinite(a.savingsPct) ? a.savingsPct : null;
+    const bSavings = b.savingsPct !== null && Number.isFinite(b.savingsPct) ? b.savingsPct : null;
+    if (aSavings !== null || bSavings !== null) {
+      if (aSavings === null) return 1;
+      if (bSavings === null) return -1;
+      if (bSavings !== aSavings) return bSavings - aSavings;
+    }
 
     const dateCmp = (b.model.releasedAt ?? "").localeCompare(a.model.releasedAt ?? "");
     if (dateCmp !== 0) return dateCmp;

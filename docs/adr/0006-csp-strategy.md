@@ -1,4 +1,4 @@
-# ADR 0005: Content-Security-Policy (CSP) Strategy
+# ADR 0006: Content-Security-Policy (CSP) Strategy
 
 - **Status**: Proposed (awaiting Vercel Preview prototype verification)
 - **Date**: 2026-12-13

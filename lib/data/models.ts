@@ -12,8 +12,8 @@ export const USE_PICKER_PRESETS: UsePickerPreset[] = [
   {
     id: "cheap-volume",
     label: "Cheapest high-volume",
-    description: "Output $2/1M or less for fast pipelines",
-    query: "under $2",
+    description: "Output $2.50/1M or less for fast pipelines",
+    query: "under $2.5",
   },
   {
     id: "open-weights",
@@ -36,7 +36,7 @@ export const COMPANIES: CompanyItem[] = [
     website: "https://www.anthropic.com",
     blurb: "Safety-focused lab known for reliable coding, writing, and agentic tool use.",
     guide:
-      "Start with Claude Sonnet 4 for most coding and agent workflows—it balances speed, cost, and tool accuracy. Step up to Claude Opus 4 only for the hardest architecture or research tasks, and use Haiku 3.5 for high-volume routing or classification.",
+      "Start with the balanced mid-tier (Sonnet) for most coding and agent workflows—it balances speed, cost, and tool accuracy. Step up to the flagship tier (Opus) only for the hardest architecture or research tasks, and use the lightweight tier (Haiku) for high-volume routing or classification.",
     accentColor: "#d97757",
     surfaceBg: "#f2e6dc",
     surfaceInk: "#141414",
@@ -48,7 +48,7 @@ export const COMPANIES: CompanyItem[] = [
     website: "https://openai.com",
     blurb: "Broad multimodal lineup spanning fast general models and deep reasoning.",
     guide:
-      "Use GPT-4.1 for dependable instruction following and 1M context coding. Pick o3 when multi-step reasoning matters more than latency, or GPT-4.1 mini when you need low cost at scale.",
+      "Use the general flagship tier for dependable instruction following and coding. Pick a reasoning-focused tier when multi-step planning matters more than latency, or a mini/nano tier when you need low cost at scale.",
     accentColor: "#10a37f",
     surfaceBg: "#141414",
     surfaceInk: "#f4f1ea",
@@ -60,7 +60,7 @@ export const COMPANIES: CompanyItem[] = [
     website: "https://ai.google.dev",
     blurb: "Native multimodal models with million-token context and low per-token pricing.",
     guide:
-      "Gemini 2.5 Pro is the go-to for huge context windows across code, PDFs, and video. Choose Gemini 2.5 Flash when you want sub-second responses at a fraction of flagship cost.",
+      "Choose the Pro tier for long-context analysis across codebases, PDFs, audio, and video. Choose the Flash tier when you want low-latency responses at a fraction of flagship cost.",
     accentColor: "#1d4fd6",
     surfaceBg: "#1d4fd6",
     surfaceInk: "#f4f1ea",
@@ -72,7 +72,7 @@ export const COMPANIES: CompanyItem[] = [
     website: "https://www.deepseek.com",
     blurb: "Open-weights frontier reasoning and coding models at disruptive API prices.",
     guide:
-      "DeepSeek R1 excels at math, logic, and step-by-step reasoning with open weights. DeepSeek V3 is a strong, ultra-cheap general chat and coding workhorse.",
+      "Pick DeepSeek's reasoning tier for math, logic, and step-by-step analysis with open weights. Use its general chat/coding tier as a low-cost workhorse for everyday API or self-hosted workloads.",
     accentColor: "#3b5bdb",
     surfaceBg: "#ecebe6",
     surfaceInk: "#141414",
@@ -84,7 +84,7 @@ export const COMPANIES: CompanyItem[] = [
     website: "https://llama.meta.com",
     blurb: "Widely supported open-weights Llama family hosted by dozens of inference providers.",
     guide:
-      "Llama 4 Maverick fits multimodal open-weights workloads with strong price-performance across third-party hosts.",
+      "Choose larger Llama variants for multimodal and complex open-weights workloads across third-party hosts, or smaller dense variants for affordable local and edge deployment.",
     accentColor: "#0668e1",
     surfaceBg: "#efe6d4",
     surfaceInk: "#141414",
@@ -96,7 +96,7 @@ export const COMPANIES: CompanyItem[] = [
     website: "https://mistral.ai",
     blurb: "European lab offering compact open-weights and enterprise API models.",
     guide:
-      "Mistral Small 3.1 is built for fast, low-cost local or API deployment with vision support.",
+      "Start with Mistral's small open-weights tier for fast, affordable local or API deployment, and step up to flagship or coding-specialized tiers for heavier reasoning and enterprise tasks.",
     accentColor: "#f26b1d",
     surfaceBg: "#f26b1d",
     surfaceInk: "#141414",
@@ -107,7 +107,8 @@ export const COMPANIES: CompanyItem[] = [
     name: "xAI",
     website: "https://x.ai",
     blurb: "Reasoning and general models tuned for coding, math, and real-time search.",
-    guide: "Grok 3 pairs a 131K context window with strong reasoning and fast API throughput.",
+    guide:
+      "Pick flagship Grok models for deep reasoning and fast API throughput, or lighter fast variants when latency and cost matter most.",
     accentColor: "#141414",
     surfaceBg: "#b9b7b2",
     surfaceInk: "#141414",
@@ -119,7 +120,7 @@ export const COMPANIES: CompanyItem[] = [
     website: "https://cohere.com",
     blurb: "Enterprise-focused models optimized for RAG, citations, and multilingual tasks.",
     guide:
-      "Command A is tailored for grounded enterprise RAG and tool-use workflows with 256K context.",
+      "Use Cohere's flagship Command tier for grounded enterprise RAG, citations, and tool-use workflows with long context.",
     accentColor: "#39594d",
     surfaceBg: "#1f4a3a",
     surfaceInk: "#efe6d4",
@@ -131,7 +132,7 @@ export const COMPANIES: CompanyItem[] = [
     website: "https://qwenlm.github.io",
     blurb: "Alibaba's open-weights model family spanning dense coding models to 235B MoE.",
     guide:
-      "Qwen3 235B leads open-weights reasoning and multilingual tasks, while Qwen 2.5 Coder 32B fits on a single workstation GPU.",
+      "Pick large MoE Qwen models for frontier open-weights reasoning and multilingual tasks, or smaller dense Coder/Instruct variants to fit on a single workstation GPU.",
     accentColor: "#6950EF",
     surfaceBg: "#6950EF",
     surfaceInk: "#FFFFFF",
@@ -142,7 +143,8 @@ export const COMPANIES: CompanyItem[] = [
     name: "Perplexity",
     website: "https://www.perplexity.ai",
     blurb: "Search-grounded API models with live web citations.",
-    guide: "Sonar Pro handles multi-step grounded web research with built-in citations.",
+    guide:
+      "Use Sonar Pro tiers for multi-step web research with built-in citations, or standard Sonar for fast grounded Q&A.",
     accentColor: "#1FB8CD",
     surfaceBg: "#112A2E",
     surfaceInk: "#F0FDFA",

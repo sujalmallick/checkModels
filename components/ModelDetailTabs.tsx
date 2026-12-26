@@ -51,7 +51,7 @@ export function ModelDetailTabs({ panels }: ModelDetailTabsProps) {
       <div
         role="tablist"
         aria-label="Model detail sections"
-        className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-[var(--line)] text-xs"
+        className="flex flex-nowrap items-center gap-x-5 overflow-x-auto border-b border-[var(--line)] text-xs"
       >
         {MODEL_DETAIL_TABS.map((tab, index) => {
           const isActive = activeTab === tab.id;

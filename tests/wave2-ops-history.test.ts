@@ -228,7 +228,7 @@ describe("Wave 2: GET /api/v1/models/[slug]/history", () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
 
     // Simulate DB outage -> 503 with Retry-After
-    vi.spyOn(dbModule, "createDbClient").mockReturnValueOnce({
+    vi.spyOn(dbModule, "createDbClient").mockReturnValue({
       db: {
         select: () => ({
           from: () => ({
@@ -256,7 +256,7 @@ describe("Wave 2: GET /api/v1/models/[slug]/history", () => {
     expect(res503.headers.get("Cache-Control")).toBe("no-store");
 
     // Simulate populated DB with AA rows + public LiveBench row
-    vi.spyOn(dbModule, "createDbClient").mockReturnValueOnce({
+    vi.spyOn(dbModule, "createDbClient").mockReturnValue({
       db: {
         select: () => ({
           from: (table: unknown) => {
@@ -386,7 +386,17 @@ describe("Wave 2: GET /api/v1/models/[slug]/history", () => {
     expect(json.events.map((e) => e.summary)).toEqual(["Updated pricing"]);
     expect(json.prices[0]?.lastCheckedAt).toBe("2026-12-26T00:00:00.000Z");
 
-    // 304 Not Modified when matching ETag (mock DB call again)
+    // 304 Not Modified when matching ETag
+    const res304 = await getModelHistory(
+      new Request("http://localhost:3000/api/v1/models/claude-opus-5-5/history", {
+        headers: {
+          "x-forwarded-for": "198.51.100.205",
+          "if-none-match": etag ?? "",
+        },
+      }),
+      { params: Promise.resolve({ slug: "claude-opus-5-5" }) },
+    );
+    expect(res304.status).toBe(304);
     void companies;
     errSpy.mockRestore();
   });

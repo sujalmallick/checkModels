@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
+import { estimateLocalMemory } from "@/lib/hardware-fit";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { formatAccessLabel } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -109,10 +110,8 @@ export function ModelDetailDrawer({
   if (!model) return null;
 
   const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
-  const ramEstimateGb =
-    model.openWeights && model.parameterCountB !== null
-      ? Math.round(model.parameterCountB * 0.5 + 2)
-      : null;
+  const memoryTiers = model.openWeights ? estimateLocalMemory(model.parameterCountB) : null;
+  const q4Tier = memoryTiers?.find((tier) => tier.id === "q4") ?? null;
 
   const handleCopyApi = async () => {
     if (!model.apiId) return;
@@ -179,7 +178,8 @@ export function ModelDetailDrawer({
             <button
               type="button"
               onClick={handleCopyApi}
-              className="rounded-full border border-[var(--line)] px-3.5 py-2 font-mono text-xs hover:border-[var(--ink)]"
+              title={model.apiId}
+              className="max-w-full truncate rounded-full border border-[var(--line)] px-3.5 py-2 font-mono text-xs hover:border-[var(--ink)]"
             >
               {copied ? "Copied API ID" : model.apiId}
             </button>
@@ -237,8 +237,8 @@ export function ModelDetailDrawer({
           <div className="mt-4 border-b border-[var(--line)] pb-4 text-xs">
             <p className="font-medium text-[var(--ink)]">Can I run it locally?</p>
             <p className="mt-1 text-[var(--mute)]">
-              {ramEstimateGb !== null
-                ? `Rough 4-bit estimate: ~${ramEstimateGb} GB unified/VRAM (4 bits/weight + ~2 GB overhead).`
+              {q4Tier !== null
+                ? `Rough 4-bit estimate: ~${q4Tier.gb} GB unified/VRAM (${q4Tier.fit}; weights + ~2 GB overhead).`
                 : "Parameter count not published; cannot estimate memory."}
             </p>
           </div>

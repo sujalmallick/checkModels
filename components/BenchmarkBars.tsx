@@ -159,7 +159,7 @@ export function ModelBenchmarkGraph({ model, allModels }: ModelBenchmarkGraphPro
                 <h3 className="font-display text-sm font-semibold text-[var(--ink)]">
                   Top Scored {model.companyName} Alternatives
                 </h3>
-                <span className="text-[11px] text-[var(--mute)]">AA Intelligence Index (v3.0)</span>
+                <span className="text-[11px] text-[var(--mute)]">AA Intelligence Index</span>
               </div>
               <div className="space-y-2.5">
                 {sameCompanyPeers.map((peer) => {
