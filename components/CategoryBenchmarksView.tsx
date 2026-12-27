@@ -118,12 +118,14 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
           return (
             <button
               key={cat.slug}
+              id={`bench-tab-${cat.slug}`}
               ref={(el) => {
                 tabRefs.current[cat.slug] = el;
               }}
               type="button"
               role="tab"
               aria-selected={selected}
+              aria-controls={`bench-panel-${cat.slug}`}
               tabIndex={selected ? 0 : -1}
               onClick={() => setActiveSlug(cat.slug)}
               onKeyDown={(e) => handleTabKeyDown(e, index)}
@@ -142,7 +144,12 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
       {activeCategory && <p className="text-xs text-[var(--mute)]">{activeCategory.description}</p>}
 
       {/* 2-panel minimal view: Score vs Cost scatter + Ranked horizontal bars */}
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+      <div
+        id={`bench-panel-${resolvedSlug}`}
+        role="tabpanel"
+        aria-labelledby={`bench-tab-${resolvedSlug}`}
+        className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2"
+      >
         <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
           <div className="mb-2 flex items-center justify-between text-xs">
             <h3 className="font-display font-semibold text-[var(--ink)]">Score vs. blended cost</h3>
@@ -153,7 +160,12 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
               Not enough priced models for scatter plot in this category.
             </p>
           ) : (
-            <svg viewBox="0 0 380 230" className="block w-full" aria-label="Score vs cost scatter">
+            <svg
+              viewBox="0 0 380 230"
+              role="group"
+              className="block w-full"
+              aria-label="Score vs cost scatter"
+            >
               <rect x="38" y="14" width="110" height="72" fill="rgba(16,163,127,0.08)" />
               <line x1="38" y1="200" x2="366" y2="200" stroke="var(--line)" />
               <line x1="38" y1="14" x2="38" y2="200" stroke="var(--line)" />

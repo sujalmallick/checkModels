@@ -4,9 +4,18 @@ export function scrubObject(value: unknown, seen = new WeakSet<object>()): unkno
   if (value === null || value === undefined) return value;
   if (typeof value === "string") {
     return value
-      .replace(/(bearer\s+)[a-z0-9._-]+/gi, "$1[REDACTED]")
-      .replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+(@)/gi, "$1[REDACTED]$2")
-      .replace(/\b(gh[pousr]_[A-Za-z0-9_]{16,})\b/g, "[REDACTED_GH_TOKEN]");
+      .replace(/(bearer\s+)[a-z0-9._~+/=:-]+/gi, "$1[REDACTED]")
+      .replace(/((?:postgres(?:ql)?|rediss?):\/\/[^:\s/]+:)[^@\s]+(@)/gi, "$1[REDACTED]$2")
+      .replace(
+        /\b(gh[pousr]_[A-Za-z0-9_]{16,}|github_pat_[A-Za-z0-9_]{20,})\b/g,
+        "[REDACTED_GH_TOKEN]",
+      );
+  }
+  if (value instanceof Error) {
+    return {
+      name: value.name,
+      message: scrubObject(value.message, seen),
+    };
   }
   if (typeof value === "object") {
     if (seen.has(value)) return "[Circular]";

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
 export default function NotFound() {
@@ -46,6 +47,7 @@ export default function NotFound() {
           </Link>
         </div>
       </main>
+      <Footer />
     </div>
   );
 }

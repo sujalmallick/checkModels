@@ -82,7 +82,17 @@ describe("Security baseline & hostile input tests", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
     expect(res.headers.get("content-security-policy")).toContain("https://va.vercel-scripts.com");
+    expect(res.headers.get("content-security-policy")).not.toContain("'unsafe-eval'");
     expect(res.headers.get("strict-transport-security")).toContain("max-age=31536000");
+
+    // Development mode allows 'unsafe-eval' for React callstack reconstruction only
+    vi.stubEnv("NODE_ENV", "development");
+    const devRes = proxy(req);
+    expect(devRes.headers.get("content-security-policy")).toContain("'unsafe-eval'");
+
+    vi.stubEnv("NODE_ENV", "production");
+    const prodRes = proxy(req);
+    expect(prodRes.headers.get("content-security-policy")).not.toContain("'unsafe-eval'");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(res.headers.get("x-frame-options")).toBe("DENY");
     expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");

@@ -55,7 +55,9 @@ export function UseCasePickerHelper({ models, initialUseCase }: UseCasePickerHel
   );
 
   const compareHref =
-    picks.length > 0 ? `/compare?models=${picks.map((m) => m.slug).join(",")}` : "/compare";
+    picks.length > 0
+      ? `/compare?models=${picks.map((m) => encodeURIComponent(m.slug)).join(",")}`
+      : "/compare";
 
   return (
     <section
