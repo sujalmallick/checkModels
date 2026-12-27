@@ -157,16 +157,33 @@ let sharedSensitiveLimiter: RateLimiter | null = null;
 let sharedAdminLimiter: RateLimiter | null = null;
 let sharedAuthLimiter: RateLimiter | null = null;
 
+export function getUpstashRedisConfig(): { url: string; token: string } | null {
+  const isValid = (
+    url: string | undefined,
+    token: string | undefined,
+  ): { url: string; token: string } | null => {
+    const u = url?.trim();
+    const t = token?.trim();
+    if (!u || !t || u.includes("replace-with") || t.includes("replace-with")) {
+      return null;
+    }
+    return { url: u.replace(/\/+$/, ""), token: t };
+  };
+  return (
+    isValid(process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN) ??
+    isValid(process.env.KV_REST_API_URL, process.env.KV_REST_API_TOKEN)
+  );
+}
+
 function createLimiter(limit: number, prefix: string): RateLimiter {
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-  if (url && token && !url.includes("replace-with") && !token.includes("replace-with")) {
-    return new UpstashRateLimiter(url.replace(/\/+$/, ""), token, limit, 60, prefix);
+  const upstash = getUpstashRedisConfig();
+  if (upstash) {
+    return new UpstashRateLimiter(upstash.url, upstash.token, limit, 60, prefix);
   }
   if (process.env.NODE_ENV === "production") {
     logError("upstash_rate_limiter_missing_in_production", {
       message:
-        "CRITICAL: UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN is missing in production; falling back to per-instance memory limiter.",
+        "CRITICAL: UPSTASH_REDIS_REST_URL/TOKEN (or KV_REST_API_URL/TOKEN) is missing in production; falling back to per-instance memory limiter.",
     });
   }
   return new MemoryRateLimiter(limit, DEFAULT_WINDOW_MS);
