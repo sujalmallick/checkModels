@@ -84,5 +84,5 @@
 ## Data & Security Notes
 
 - **Read-only public runtime** — Public pages and `/api/v1/models` never write to the database.
-- **No auto-publishing** — Sync jobs write exclusively to `staging_changes` until reviewed via `npm run review` (requires `DATABASE_WRITE_URL`).
+- **Hybrid publishing with guardrails** — Sync jobs (`scripts/sync-live.ts`, `scripts/sync-livebench.ts`, `/api/cron/sync`, `/api/webhooks/sync`) auto-publish safe updates (within `MAX_AUTO_PRICE_RATIO` and non-`$0` flips) with rollback snapshots and `audit_log` entries, while large price jumps, `$0` transitions, and risky changes stage into `staging_changes` for human review in `/admin` or `npm run review` (requires `DATABASE_WRITE_URL`).
 - **Source attribution** — Pricing and benchmark entries record their source URL and check date; unverified values are clearly labeled rather than stamped with today's date.

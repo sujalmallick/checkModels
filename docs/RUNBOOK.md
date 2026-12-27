@@ -9,9 +9,9 @@
 
 ## 2. Ingestion Job Fails
 
-1. Check GitHub Actions `.github/workflows/ingest.yml` logs.
-2. Old published data remains live because ingestion only writes to `staging_changes` and fails closed on Zod validation or SSRF/HTTP errors.
-3. Fix the source adapter or schema, then trigger a manual `workflow_dispatch` run.
+1. Check `/admin` → **Sync Runs** (backed by the `sync_runs` ledger) and CI/workflow logs (`.github/workflows/ci.yml`, `.github/workflows/security.yml`, Vercel logs for `/api/cron/sync` and `/api/webhooks/sync`).
+2. Old published data remains live because sync jobs fail closed on Zod validation, drift guards, advisory lock contention, or SSRF/HTTP errors.
+3. Fix the source adapter or schema, then re-run `scripts/sync-live.ts` / `scripts/sync-livebench.ts` or trigger `/admin` **Sync live APIs**.
 
 ## 3. Database Outage
 

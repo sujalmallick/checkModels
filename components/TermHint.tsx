@@ -91,16 +91,20 @@ export function TermHint({ termId, label }: TermHintProps) {
       }
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeAll();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        closeAll();
+      }
     };
     const onReposition = () => updatePosition();
     document.addEventListener("pointerdown", onDocDown);
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     window.addEventListener("resize", onReposition);
     window.addEventListener("scroll", onReposition, true);
     return () => {
       document.removeEventListener("pointerdown", onDocDown);
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("resize", onReposition);
       window.removeEventListener("scroll", onReposition, true);
     };

@@ -49,13 +49,13 @@ export function GlossaryCard({
 
   if (compact) {
     return (
-      <div
+      <article
         id={item.id}
         className="group scroll-mt-36 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 transition-colors hover:border-[var(--ink)]/30 target:border-[var(--ink)] target:ring-1 target:ring-[var(--ink)]/30 sm:scroll-mt-24"
       >
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div className="flex min-w-0 flex-wrap items-baseline gap-2">
-            <dt className="font-display text-sm font-semibold text-[var(--ink)]">{item.term}</dt>
+            <h3 className="font-display text-sm font-semibold text-[var(--ink)]">{item.term}</h3>
             {showCategory && (
               <span className="text-[10px] uppercase tracking-wider text-[var(--mute)]">
                 {getGlossaryCategoryLabel(item.category)}
@@ -71,13 +71,13 @@ export function GlossaryCard({
             {copied ? "Copied" : "#"}
           </button>
         </div>
-        <dd className="mt-1 text-xs leading-relaxed text-[var(--mute)]">{item.short}</dd>
-      </div>
+        <p className="mt-1 text-xs leading-relaxed text-[var(--mute)]">{item.short}</p>
+      </article>
     );
   }
 
   return (
-    <div
+    <article
       id={item.id}
       className="group flex scroll-mt-36 flex-col rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 transition-colors hover:border-[var(--ink)]/25 target:border-[var(--ink)] target:ring-1 target:ring-[var(--ink)]/30 sm:scroll-mt-24"
     >
@@ -88,7 +88,7 @@ export function GlossaryCard({
               {getGlossaryCategoryLabel(item.category)}
             </p>
           )}
-          <dt className="font-display text-base font-semibold text-[var(--ink)]">{item.term}</dt>
+          <h3 className="font-display text-base font-semibold text-[var(--ink)]">{item.term}</h3>
         </div>
         <button
           type="button"
@@ -101,16 +101,16 @@ export function GlossaryCard({
         </button>
       </div>
 
-      <dd className="mt-1.5 text-sm font-medium text-[var(--ink)]/95">{item.short}</dd>
-      <dd className="mt-1.5 pb-3.5 text-xs leading-relaxed text-[var(--mute)]">{item.detail}</dd>
+      <p className="mt-1.5 text-sm font-medium text-[var(--ink)]/95">{item.short}</p>
+      <p className="mt-1.5 pb-3.5 text-xs leading-relaxed text-[var(--mute)]">{item.detail}</p>
 
       <div className="mt-auto space-y-2.5 border-t border-dashed border-[var(--line)] pt-2.5">
-        <dd className="text-xs leading-relaxed text-[var(--ink)]/90">
+        <p className="text-xs leading-relaxed text-[var(--ink)]/90">
           <span className="font-medium text-[var(--mute)]">Example: </span>
           {item.example}
-        </dd>
+        </p>
         {relatedEntries.length > 0 && (
-          <dd className="flex flex-wrap items-center gap-1.5 text-[11px]">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
             <span className="text-[var(--mute)]">See also:</span>
             {relatedEntries.map((rel) => (
               <a
@@ -122,9 +122,9 @@ export function GlossaryCard({
                 {rel.term}
               </a>
             ))}
-          </dd>
+          </div>
         )}
       </div>
-    </div>
+    </article>
   );
 }
