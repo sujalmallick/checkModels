@@ -87,7 +87,12 @@ function samePriceValue(a: unknown, b: unknown): boolean {
 }
 
 export function createStagingReviewPool(): Pool {
-  return new Pool({ connectionString: getWriteUrl() });
+  return new Pool({
+    connectionString: getWriteUrl(),
+    max: 3,
+    connectionTimeoutMillis: 15_000,
+    options: "-c statement_timeout=15000",
+  });
 }
 
 export function revalidatePublicModelsCache(): void {

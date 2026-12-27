@@ -30,6 +30,15 @@ const IPV4_PRIVATE_RANGES = [
   /^100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./,
 ];
 
+function isBlockedIpv4MappedHex(normalized: string): boolean {
+  const hexMatch = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(normalized);
+  if (!hexMatch) return false;
+  const hi = Number.parseInt(hexMatch[1]!, 16);
+  const lo = Number.parseInt(hexMatch[2]!, 16);
+  const ip = `${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`;
+  return IPV4_PRIVATE_RANGES.some((re) => re.test(ip));
+}
+
 export function isBlockedIp(ip: string): boolean {
   const normalized = ip
     .trim()
@@ -43,13 +52,20 @@ export function isBlockedIp(ip: string): boolean {
     return (
       normalized === "::1" ||
       normalized === "::" ||
-      normalized.startsWith("fe80:") ||
+      /^0+:0+:0+:0+:0+:0+:0+:[01]$/.test(normalized) ||
+      /^fe[89ab][0-9a-f]:/.test(normalized) ||
       normalized.startsWith("fc") ||
       normalized.startsWith("fd") ||
+      normalized.startsWith("ff") ||
+      normalized.startsWith("64:ff9b:") ||
       normalized.startsWith("::ffff:127.") ||
       normalized.startsWith("::ffff:10.") ||
       normalized.startsWith("::ffff:192.168.") ||
-      normalized.startsWith("::ffff:169.254.")
+      normalized.startsWith("::ffff:169.254.") ||
+      normalized.startsWith("::ffff:0.") ||
+      /^::ffff:172\.(1[6-9]|2\d|3[0-1])\./.test(normalized) ||
+      /^::ffff:100\.(6[4-9]|[7-9]\d|1[0-1]\d|12[0-7])\./.test(normalized) ||
+      isBlockedIpv4MappedHex(normalized)
     );
   }
   return false;
@@ -63,7 +79,7 @@ export function validateIngestionUrl(
   try {
     parsed = new URL(rawUrl);
   } catch {
-    throw new Error(`Invalid URL: ${rawUrl}`);
+    throw new Error("Invalid sourceUrl.");
   }
 
   if (parsed.protocol !== "https:") {

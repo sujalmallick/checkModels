@@ -162,7 +162,7 @@ export function ModelRow({
         />
 
         {/* Compare toggle & Full page link */}
-        <div className="flex items-center justify-end gap-2.5 whitespace-nowrap">
+        <div className="flex items-center justify-end gap-4 whitespace-nowrap">
           <label className="touch-target-44 inline-flex cursor-pointer items-center gap-1.5 text-xs text-[var(--mute)] hover:text-[var(--ink)]">
             <input
               type="checkbox"

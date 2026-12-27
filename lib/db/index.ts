@@ -6,6 +6,15 @@ import postgres from "postgres";
 import * as schema from "./schema";
 
 const STATEMENT_TIMEOUT_MS = 15_000;
+
+export function isNeonHostname(urlString: string): boolean {
+  try {
+    const { hostname } = new URL(urlString);
+    return hostname.toLowerCase().endsWith(".neon.tech");
+  } catch {
+    return false;
+  }
+}
 const sharedPostgresClients = new Map<
   string,
   {
@@ -44,7 +53,7 @@ export function createDbClient(connectionString?: string) {
 
   // Use Neon's HTTPS (port 443) driver for *.neon.tech URLs so queries work
   // even when outbound TCP port 5432 is firewalled.
-  if (url.includes(".neon.tech")) {
+  if (isNeonHostname(url)) {
     const sql = neon(url);
     const db = drizzleNeonHttp(sql, { schema }) as unknown as ReturnType<
       typeof drizzlePostgres<typeof schema>
@@ -70,7 +79,7 @@ export function createWriteDbClient(connectionString?: string) {
     );
   }
 
-  if (url.includes(".neon.tech")) {
+  if (isNeonHostname(url)) {
     const pool = new Pool({
       connectionString: url,
       connectionTimeoutMillis: STATEMENT_TIMEOUT_MS,
