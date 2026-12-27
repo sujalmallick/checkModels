@@ -446,4 +446,31 @@ test.describe("checkModels E2E Smoke Suite", () => {
 
     expect(errors).toEqual([]);
   });
+
+  test("Wave 5: mobile 2x2 tool grid has 44px buttons, /c/anthropic has copy API ID, and /m/claude-opus-5-5 shows Est. 10K chats", async ({
+    page,
+  }) => {
+    const errors = trackRuntimeErrors(page);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/?view=list&company=all", { waitUntil: "load" });
+    const toolNav = page.getByRole("navigation", { name: "Model tools" });
+    const pickerBox = await toolNav.getByRole("link", { name: "Model Picker" }).boundingBox();
+    const glossaryBox = await toolNav.getByRole("link", { name: "Glossary" }).boundingBox();
+    expect(pickerBox).not.toBeNull();
+    expect(glossaryBox).not.toBeNull();
+    expect(pickerBox!.height).toBeGreaterThanOrEqual(44);
+    expect(glossaryBox!.y).toBeGreaterThanOrEqual(pickerBox!.y + pickerBox!.height);
+    await expectNoHorizontalOverflow(page);
+
+    await page.goto("/c/anthropic", { waitUntil: "load" });
+    await expect(page.getByRole("button", { name: /^Copy API ID /i }).first()).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    await page.goto("/m/claude-opus-5-5", { waitUntil: "load" });
+    await expect(page.getByText(/Est\. 10K chats:/i)).toBeVisible();
+    await expectNoHorizontalOverflow(page);
+
+    expect(errors).toEqual([]);
+  });
 });

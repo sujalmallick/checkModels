@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getModel, getModelPriceHistory, getModels } from "@/lib/data/repository";
+import { estimateWorkloadCost, formatUsd, WORKLOAD_PRESETS } from "@/lib/calculator";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { estimateLocalMemory } from "@/lib/hardware-fit";
 import { formatAccessLabel, resolveBestFor } from "@/lib/model-display";
@@ -55,6 +56,11 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
   if (!model) notFound();
 
   const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
+  const chatEstimate = estimateWorkloadCost(model, WORKLOAD_PRESETS.chat);
+  const chat10kUsd =
+    chatEstimate.hasPricing && chatEstimate.perRequestUsd !== null
+      ? chatEstimate.perRequestUsd * 10_000
+      : null;
   const localMemoryTiers = model.openWeights ? estimateLocalMemory(model.parameterCountB) : null;
 
   const inputModalitiesLabel =
@@ -178,8 +184,18 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                         Blended (3:1):{" "}
                         <span className="font-mono text-[var(--ink)]">{formatPrice(blended)}</span>
                       </p>
-                      <p className="text-[11px] text-[var(--mute)]">{pricingSourceNote}</p>
-                      {model.lastCheckedAt && (
+                      {chat10kUsd !== null && (
+                        <p className="text-xs text-[var(--mute)]">
+                          Est. 10K chats:{" "}
+                          <span className="font-mono text-[var(--ink)]">
+                            {formatUsd(chat10kUsd)}
+                          </span>
+                        </p>
+                      )}
+                      <p className="text-[11px] text-[var(--mute)]">
+                        {pricingSourceNote.replace(/^Price checked\s+/i, "Price effective ")}
+                      </p>
+                      {model.lastCheckedAt && model.lastCheckedAt !== model.priceCheckedAt && (
                         <p className="font-mono text-[10px] text-[var(--mute)]">
                           Last checked {model.lastCheckedAt}
                         </p>
@@ -357,7 +373,8 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                     <a
                       href={`/api/v1/models/${model.slug}/history`}
                       download={`${model.slug}-history.json`}
-                      className="text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+                      title="Download JSON containing prices, benchmarks, and changelog events"
+                      className="touch-target-44 inline-flex items-center text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
                     >
                       Download JSON
                     </a>

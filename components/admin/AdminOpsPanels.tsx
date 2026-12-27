@@ -28,19 +28,23 @@ function fmtPricePair(val: unknown): string {
 
 export function AdminOpsStatusStrip({
   overview,
-  pendingFallback,
+  opsError = null,
 }: {
   overview: OperationsOverview | null;
-  pendingFallback: number;
+  opsError?: string | null;
 }) {
   const last = overview?.lastSync ?? null;
-  const pending = overview?.pendingCount ?? pendingFallback;
+  const pending = overview ? String(overview.pendingCount) : "—";
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 text-xs">
       <div className="flex flex-wrap items-center gap-3">
         <span className="font-medium uppercase tracking-wider text-[var(--mute)]">Operations</span>
-        {last ? (
+        {opsError ? (
+          <span role="alert" className="text-amber-200">
+            {opsError}
+          </span>
+        ) : last ? (
           <span className="inline-flex items-center gap-2">
             <span
               className={`rounded-full border px-2 py-0.5 text-[11px] font-medium capitalize ${STATUS_STYLE[last.status]}`}

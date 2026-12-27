@@ -119,21 +119,21 @@ export function ListView({
         >
           <Link
             href="/use/coding-agents"
-            className="touch-target-44 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
           >
             <ModelToolIcon id="picker" />
             <span>Model Picker</span>
           </Link>
           <Link
             href="/benchmarks"
-            className="touch-target-44 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
           >
             <ModelToolIcon id="benchmarks" />
             <span>Benchmarks</span>
           </Link>
           <Link
             href="/glossary"
-            className="touch-target-44 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
+            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
           >
             <ModelToolIcon id="glossary" />
             <span>Glossary</span>
@@ -144,7 +144,7 @@ export function ListView({
               <button
                 type="button"
                 onClick={onOpenAnalytics}
-                className="touch-target-44 inline-flex min-h-[36px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
+                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
               >
                 <ModelToolIcon id="analytics" />
                 <span>Analytics</span>
@@ -307,13 +307,25 @@ export function ListView({
         <div className="space-y-3 py-12 text-center">
           <p className="text-sm text-[var(--mute)]">No models match your current filter.</p>
           {isSearching && onClearSearch && (
-            <button
-              type="button"
-              onClick={onClearSearch}
-              className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] px-4 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
-            >
-              Clear search
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              {presets.slice(0, 3).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => onSelectPreset(preset.query)}
+                  className="inline-flex min-h-[36px] items-center rounded-full border border-dashed border-[var(--line)] px-3 text-xs text-[var(--mute)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
+                >
+                  Try {preset.label}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={onClearSearch}
+                className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] px-4 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              >
+                Clear search
+              </button>
+            </div>
           )}
         </div>
       ) : (
@@ -360,9 +372,25 @@ export function ListView({
       )}
 
       {lastUpdatedLabel && (
-        <div className="mt-8 flex items-center justify-between border-t border-[var(--line)] pt-4 text-xs text-[var(--mute)]">
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-4 text-xs text-[var(--mute)]">
           <span data-testid="list-last-updated" className="font-mono">
             {lastUpdatedLabel}
+          </span>
+          <span className="flex flex-wrap items-center gap-2">
+            <span>Sources:</span>
+            <Link
+              href="/benchmarks"
+              className="underline decoration-[var(--line)] underline-offset-2 hover:text-[var(--ink)]"
+            >
+              LiveBench
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link
+              href="/changelog"
+              className="underline decoration-[var(--line)] underline-offset-2 hover:text-[var(--ink)]"
+            >
+              Changelog
+            </Link>
           </span>
         </div>
       )}

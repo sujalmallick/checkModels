@@ -118,13 +118,19 @@ export function ModelPriceHistoryChart({ history }: ModelPriceHistoryChartProps)
 
         {numericPoints.map((p, i) => {
           const cx = xAt(i);
+          const pointSummary = `${p.effectiveFrom}: ${formatPrice(p.inputPerMtok)} in / ${formatPrice(p.outputPerMtok)} out per 1M`;
           return (
             <g key={p.id}>
+              <title>{pointSummary}</title>
               {p.outputPerMtok !== null && (
-                <circle cx={cx} cy={yAt(p.outputPerMtok)} r="3.5" fill="var(--ink)" />
+                <circle cx={cx} cy={yAt(p.outputPerMtok)} r="3.5" fill="var(--ink)">
+                  <title>{pointSummary}</title>
+                </circle>
               )}
               {p.inputPerMtok !== null && (
-                <circle cx={cx} cy={yAt(p.inputPerMtok)} r="2.75" fill="var(--mute)" />
+                <circle cx={cx} cy={yAt(p.inputPerMtok)} r="2.75" fill="var(--mute)">
+                  <title>{pointSummary}</title>
+                </circle>
               )}
               {(i === 0 || i === numericPoints.length - 1 || numericPoints.length <= 5) && (
                 <text

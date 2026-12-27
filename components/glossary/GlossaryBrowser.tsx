@@ -110,7 +110,7 @@ export function GlossaryBrowser({ categories, terms }: GlossaryBrowserProps) {
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Filter glossary terms"
               placeholder="Search terms..."
-              className="h-9 w-full rounded-lg border border-[var(--line)] bg-transparent pl-9 pr-14 text-sm text-[var(--ink)] placeholder:text-[var(--mute)]/70 transition-colors focus:border-[var(--ink)]/50 focus:outline-none"
+              className="h-11 w-full rounded-lg border border-[var(--line)] bg-transparent pl-9 pr-14 text-sm text-[var(--ink)] placeholder:text-[var(--mute)]/70 transition-colors focus:border-[var(--ink)]/50 focus:outline-none sm:h-9"
             />
             {query && (
               <button
@@ -169,7 +169,7 @@ export function GlossaryBrowser({ categories, terms }: GlossaryBrowserProps) {
               type="button"
               aria-pressed={activeCategory === "all"}
               onClick={() => setActiveCategory("all")}
-              className={`-mb-px shrink-0 border-b-2 pb-2.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+              className={`-mb-px min-h-[44px] shrink-0 border-b-2 px-1 pb-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-0 sm:px-0 sm:pb-2.5 ${
                 activeCategory === "all"
                   ? "border-[var(--ink)] font-medium text-[var(--ink)]"
                   : "border-transparent text-[var(--mute)] hover:text-[var(--ink)]"
@@ -185,7 +185,7 @@ export function GlossaryBrowser({ categories, terms }: GlossaryBrowserProps) {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setActiveCategory(cat.id)}
-                  className={`-mb-px shrink-0 border-b-2 pb-2.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                  className={`-mb-px min-h-[44px] shrink-0 border-b-2 px-1 pb-2 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-0 sm:px-0 sm:pb-2.5 ${
                     active
                       ? "border-[var(--ink)] font-medium text-[var(--ink)]"
                       : "border-transparent text-[var(--mute)] hover:text-[var(--ink)]"

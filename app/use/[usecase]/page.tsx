@@ -7,6 +7,7 @@ import { formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
 import { buildBreadcrumbJsonLd, USE_CASE_PAGES } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
+import { CopyApiIdButton } from "@/components/CopyApiIdButton";
 import { Footer } from "@/components/Footer";
 import { PriceCell } from "@/components/PriceCell";
 import { SubpageHeader } from "@/components/SubpageHeader";
@@ -105,15 +106,12 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
                     </Link>
                     <span className="text-xs text-[var(--mute)]">{model.companyName}</span>
                   </div>
-                  <p
-                    title={model.apiId ?? undefined}
-                    className="mt-0.5 truncate pl-6 font-mono text-xs text-[var(--mute)]"
-                  >
-                    {model.apiId ?? "—"}
-                    {formatOpenWeightsInline(model.openWeights, model.license)
-                      ? ` · ${formatOpenWeightsInline(model.openWeights, model.license)}`
-                      : ""}
-                  </p>
+                  <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 pl-6 text-xs text-[var(--mute)]">
+                    <CopyApiIdButton apiId={model.apiId} compact />
+                    {formatOpenWeightsInline(model.openWeights, model.license) && (
+                      <span>· {formatOpenWeightsInline(model.openWeights, model.license)}</span>
+                    )}
+                  </div>
                 </div>
                 <p className="min-w-0 text-sm text-[var(--ink)]/90">{resolveBestFor(model)}</p>
                 <span className="font-mono text-[13px] tabular-nums sm:text-right">

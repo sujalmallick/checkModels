@@ -52,7 +52,7 @@ export function ModelToolsPillNav({
               item.id === "analytics"
                 ? isAnalyticsActive
                 : !isAnalyticsActive && item.match(pathname);
-            const cls = `touch-target-44 inline-flex min-h-[34px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-0 sm:gap-1 sm:rounded-full sm:px-2 sm:py-0.5 ${
+            const cls = `inline-flex min-h-[44px] shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[30px] sm:gap-1 sm:rounded-full sm:px-2 sm:py-0.5 ${
               active
                 ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
                 : "text-[var(--mute)] hover:bg-[var(--paper)] hover:text-[var(--ink)] sm:hover:bg-transparent"
