@@ -1,24 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getChangelogItems } from "@/lib/changelog";
-import { buildBreadcrumbJsonLd } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildSubpageMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
 export const revalidate = 300;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildSubpageMetadata({
   title: "Changelog — Launches, Price Changes & Deprecations | checkModels",
   description:
     "Chronological log of AI model releases, API price changes, and deprecations tracked by checkModels.",
-  alternates: {
-    canonical: "/changelog",
-    types: {
-      "application/rss+xml": "/rss.xml",
-    },
+  path: "/changelog",
+  alternatesTypes: {
+    "application/rss+xml": "/rss.xml",
   },
-};
+});
 
 export default async function ChangelogPage() {
   const items = await getChangelogItems();

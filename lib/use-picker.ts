@@ -29,8 +29,18 @@ function scoreForTask(model: ModelItem, task: PickerTask): number {
   const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
 
   let score = 0;
-  if (typeof model.intelligenceIndex === "number" && Number.isFinite(model.intelligenceIndex)) {
+  if (
+    task !== "cheap-bulk" &&
+    typeof model.intelligenceIndex === "number" &&
+    Number.isFinite(model.intelligenceIndex)
+  ) {
     score += model.intelligenceIndex * 0.6;
+  } else if (
+    task === "cheap-bulk" &&
+    typeof model.intelligenceIndex === "number" &&
+    Number.isFinite(model.intelligenceIndex)
+  ) {
+    score += model.intelligenceIndex * 0.25;
   }
 
   const ctx =
@@ -46,13 +56,13 @@ function scoreForTask(model: ModelItem, task: PickerTask): number {
     ) {
       score += 25;
     }
-    if (/code|coding|agent|swe|reason|opus|sonnet|gpt|deepseek/i.test(text)) score += 15;
+    if (/\b(?:code|coding|agent|agentic|swe|reason(?:ing)?|developer)\b/i.test(text)) score += 15;
   } else if (task === "long-docs") {
     if (ctx >= 1_000_000) score += 35;
     else if (ctx >= 200_000) score += 18;
     if (/context|document|research|summary/i.test(text)) score += 10;
   } else if (task === "cheap-bulk") {
-    if (blended !== null) score += Math.max(0, 40 - blended * 12);
+    if (blended !== null) score += Math.max(0, 60 - blended * 18);
     if (/fast|flash|mini|nano|haiku|volume|lite/i.test(text)) score += 15;
   } else {
     if (/everyday|general|chat|writing|balanced/i.test(text)) score += 18;
@@ -63,7 +73,9 @@ function scoreForTask(model: ModelItem, task: PickerTask): number {
 }
 
 export function recommendModels(models: ModelItem[], input: UseCasePickerInput): ModelItem[] {
-  let pool = models.filter(isActiveModel);
+  let pool = models.filter(
+    (m) => isActiveModel(m) && m.modalitiesOut.some((out) => out.trim().toLowerCase() === "text"),
+  );
 
   if (input.privacy === "open") {
     pool = pool.filter((m) => m.openWeights);
@@ -82,7 +94,11 @@ export function recommendModels(models: ModelItem[], input: UseCasePickerInput):
   }
 
   return [...pool]
-    .sort((a, b) => scoreForTask(b, input.task) - scoreForTask(a, input.task))
+    .sort((a, b) => {
+      const diff = scoreForTask(b, input.task) - scoreForTask(a, input.task);
+      if (diff !== 0) return diff;
+      return a.slug.localeCompare(b.slug);
+    })
     .slice(0, 3);
 }
 

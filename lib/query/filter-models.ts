@@ -19,7 +19,7 @@ export interface FilterModelsOptions {
   allowAaMetrics?: boolean;
 }
 
-const REASONING_RE = /reason|think|o3|o4|opus|r1|mai/i;
+const REASONING_RE = /\b(?:reason(?:ing)?|think(?:ing)?|o3|o4|opus|r1|mai)\b/i;
 
 function matchesTextTerms(model: ModelItem, terms: string[]): boolean {
   const haystack =
@@ -63,8 +63,8 @@ export function filterAndSortModels(
   }
 
   if (parsed.modality !== null) {
-    const mod = parsed.modality;
-    result = result.filter((m) => m.modalitiesIn.includes(mod));
+    const mod = parsed.modality.trim().toLowerCase();
+    result = result.filter((m) => m.modalitiesIn.some((x) => x.trim().toLowerCase() === mod));
   }
 
   if (parsed.capability === "reasoning") {

@@ -170,7 +170,10 @@ function escapeMdCell(value: string): string {
 }
 
 function escapeMdCode(value: string): string {
-  const sanitized = value.replace(/[\r\n]+/g, " ").trim();
+  const sanitized = value
+    .replace(/[\r\n]+/g, " ")
+    .replace(/\|/g, "\\|")
+    .trim();
   const matches = sanitized.match(/`+/g);
   const longest = matches ? Math.max(...matches.map((m) => m.length)) : 0;
   const fence = "`".repeat(longest + 1);
@@ -188,6 +191,8 @@ export function formatCompareMarkdown(models: readonly ModelItem[]): string {
 
   const row = (label: string, vals: string[]) =>
     `| ${escapeMdCell(label)} | ${vals.map(escapeMdCell).join(" | ")} |`;
+  const rawRow = (label: string, vals: string[]) =>
+    `| ${escapeMdCell(label)} | ${vals.join(" | ")} |`;
 
   const lines: string[] = [
     header,
@@ -196,7 +201,7 @@ export function formatCompareMarkdown(models: readonly ModelItem[]): string {
       "Company",
       models.map((m) => m.companyName),
     ),
-    row(
+    rawRow(
       "API ID",
       models.map((m) => (m.apiId ? escapeMdCode(m.apiId) : "—")),
     ),

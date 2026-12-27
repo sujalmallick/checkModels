@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getCompanies, getModelsByCompany } from "@/lib/data/repository";
 import { formatTokens } from "@/lib/pricing";
 import { formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
-import { buildBreadcrumbJsonLd, buildCompanySeoMetadata } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildCompanySeoMetadata, buildSubpageMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { CopyApiIdButton } from "@/components/CopyApiIdButton";
@@ -29,10 +29,12 @@ export async function generateMetadata({ params }: CompanyPageProps): Promise<Me
   const company = allCompanies.find((c) => c.slug === slug);
   if (!company) return { title: "Company not found | checkModels" };
   const companyModels = await getModelsByCompany(company.slug);
-  return {
-    ...buildCompanySeoMetadata(company, companyModels.length),
-    alternates: { canonical: `/c/${company.slug}` },
-  };
+  const { title, description } = buildCompanySeoMetadata(company, companyModels.length);
+  return buildSubpageMetadata({
+    title,
+    description,
+    path: `/c/${company.slug}`,
+  });
 }
 
 export default async function CompanyPage({ params }: CompanyPageProps) {

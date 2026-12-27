@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getModels } from "@/lib/data/repository";
-import { buildBreadcrumbJsonLd } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildSubpageMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { ComparePageClient } from "@/components/ComparePageClient";
 import { Footer } from "@/components/Footer";
@@ -10,14 +10,12 @@ import { SubpageHeader } from "@/components/SubpageHeader";
 
 export const revalidate = 300;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildSubpageMetadata({
   title: "Compare AI Models Side by Side | checkModels",
   description:
     "Compare up to three AI models side by side across pricing, 3:1 blended cost, context window, modalities, and open-weights access.",
-  alternates: {
-    canonical: "/compare",
-  },
-};
+  path: "/compare",
+});
 
 export default async function ComparePage() {
   const models = await getModels();

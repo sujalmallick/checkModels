@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getModels } from "@/lib/data/repository";
-import { BENCHMARK_GUIDE, buildBreadcrumbJsonLd } from "@/lib/seo";
+import { BENCHMARK_GUIDE, buildBreadcrumbJsonLd, buildSubpageMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { BenchmarkLeaderboardBars } from "@/components/BenchmarkBars";
 import { CategoryBenchmarksView } from "@/components/CategoryBenchmarksView";
@@ -9,14 +9,12 @@ import { SubpageHeader } from "@/components/SubpageHeader";
 
 export const revalidate = 300;
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildSubpageMetadata({
   title: "Benchmarks Explained | checkModels",
   description:
     "Plain-English guide to AI model benchmarks, who runs them, and how lab-reported scores differ from independent evaluations.",
-  alternates: {
-    canonical: "/benchmarks",
-  },
-};
+  path: "/benchmarks",
+});
 
 export default async function BenchmarksPage() {
   const models = await getModels();
@@ -54,7 +52,7 @@ export default async function BenchmarksPage() {
         <div className="mt-10 divide-y divide-[var(--line)] border-t border-[var(--line)]">
           {BENCHMARK_GUIDE.map((bench) => {
             const scoredModels = models.filter((m) =>
-              m.scores.some((s) => s.benchmarkSlug === bench.slug),
+              m.scores.some((s) => s.benchmarkSlug === bench.slug && s.valueNum !== null),
             );
 
             return (
@@ -64,7 +62,7 @@ export default async function BenchmarksPage() {
                   <a
                     href={bench.url}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
                   >
                     {bench.publisher} ↗

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { MODELS_PUBLIC_TAG, modelTag } from "@/lib/cache/tags";
 import { stripAaNoteSegments } from "@/lib/api/models-payload";
 import { MODELS } from "@/lib/data/models";
-import { DatabaseUnavailableError } from "@/lib/data/repository";
+import { DatabaseUnavailableError, getModel } from "@/lib/data/repository";
 import { createDbClient } from "@/lib/db";
 import { benchmarks, changelog, companies, models, prices, scores, sources } from "@/lib/db/schema";
 import { logError } from "@/lib/logging";
@@ -361,18 +361,51 @@ export async function fetchPublicModelHistory(params: {
   }
 }
 
+const MAX_HISTORY_CACHE_LIMIT = 200;
+
+function sliceCachedHistory(
+  payload: PublicModelHistoryPayload,
+  limit: number,
+): PublicModelHistoryPayload {
+  const pricesOut = payload.prices.slice(0, limit);
+  const scoresOut = payload.scores.slice(0, limit);
+  const eventsOut = payload.events.slice(0, limit);
+  return {
+    ...payload,
+    prices: pricesOut,
+    scores: scoresOut,
+    events: eventsOut,
+    truncated: {
+      prices: payload.truncated.prices || payload.prices.length > limit,
+      scores: payload.truncated.scores || payload.scores.length > limit,
+      events: payload.truncated.events || payload.events.length > limit,
+    },
+  };
+}
+
 export async function getCachedPublicModelHistory(params: {
   slug: string;
   type: "all" | "prices" | "scores" | "events";
   limit: number;
 }): Promise<PublicModelHistoryPayload | null> {
+  // Verify slug exists in the public catalog before creating an unstable_cache entry
+  // so random non-existent slugs cannot pollute the Data Cache.
+  const existing = await getModel(params.slug);
+  if (!existing) return null;
+
   try {
     const cached = unstable_cache(
-      () => fetchPublicModelHistory(params),
-      [`api:v1:model-history:${params.slug}:${params.type}:${params.limit}`],
+      () =>
+        fetchPublicModelHistory({
+          slug: params.slug,
+          type: params.type,
+          limit: MAX_HISTORY_CACHE_LIMIT,
+        }),
+      [`api:v1:model-history:${params.slug}:${params.type}`],
       { tags: [MODELS_PUBLIC_TAG, modelTag(params.slug)], revalidate: 300 },
     );
-    return await cached();
+    const full = await cached();
+    return full ? sliceCachedHistory(full, params.limit) : null;
   } catch (err) {
     if (err instanceof Error && err.message.includes("incrementalCache missing")) {
       return fetchPublicModelHistory(params);

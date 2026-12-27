@@ -33,15 +33,18 @@ export function parseQuery(raw: string): ParsedQuery {
   let maxOutputPrice: number | null = null;
   const priceMatch =
     working.match(
-      /(?:\b(?:under|below)|<=?)\s*\$?(-?\d+(?:\.\d+)?)(?:\s*(?:\/|\bper\b)\s*1m)?\b/i,
-    ) ?? working.match(/\$(\d+(?:\.\d+)?)(?:\s*(?:\/|\bper\b)\s*1m)?\s*(?:or\s+less|max)\b/i);
+      /(?:\b(?:under|below)|<=?)\s*\$?(-?\d+(?:\.\d+)?)(?:\s*(?:\/|\bper\b)\s*1m)?(?:\s+tokens?)?\b/i,
+    ) ??
+    working.match(
+      /\$(\d+(?:\.\d+)?)(?:\s*(?:\/|\bper\b)\s*1m)?(?:\s+tokens?)?\s*(?:or\s+less|max)\b/i,
+    );
   if (priceMatch && priceMatch[1]) {
     const parsed = Number.parseFloat(priceMatch[1]);
     if (Number.isFinite(parsed) && parsed >= 0) {
       maxOutputPrice = parsed;
       activeDescriptions.push(`Output <= $${parsed}/1M`);
+      working = working.replace(priceMatch[0], " ");
     }
-    working = working.replace(priceMatch[0], " ");
   }
 
   let minContextTokens: number | null = null;
@@ -50,7 +53,8 @@ export function parseQuery(raw: string): ParsedQuery {
     const matchIndex = contextMatch.index ?? 0;
     const prefix = working.slice(0, matchIndex);
     const isPerTokenPrice = /\bper\s*$/i.test(prefix) || /[/$]\s*$/i.test(prefix);
-    if (!isPerTokenPrice) {
+    const isUpperBoundContext = /(?:\b(?:under|below)|<=?)\s*$/i.test(prefix);
+    if (!isPerTokenPrice && !isUpperBoundContext) {
       const num = Number.parseFloat(contextMatch[1]);
       const unit = contextMatch[2].toLowerCase();
       const tokens = unit === "m" ? Math.round(num * 1_000_000) : Math.round(num * 1_000);
