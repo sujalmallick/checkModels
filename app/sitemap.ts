@@ -26,12 +26,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     const [companies, models] = await Promise.all([getCompanies(), getModels()]);
 
-    const companyRoutes: MetadataRoute.Sitemap = companies.map((c) => ({
-      url: `${SITE_URL}/c/${c.slug}`,
-      lastModified: now,
-      changeFrequency: "daily",
-      priority: 0.8,
-    }));
+    // Skip legacy company slugs that 308-redirect in next.config.ts
+    const companyRoutes: MetadataRoute.Sitemap = companies
+      .filter((c) => c.slug !== "alibaba-qwen")
+      .map((c) => ({
+        url: `${SITE_URL}/c/${c.slug}`,
+        lastModified: now,
+        changeFrequency: "daily",
+        priority: 0.8,
+      }));
 
     const modelRoutes: MetadataRoute.Sitemap = models.map((m) => {
       const modDate = m.priceCheckedAt ?? m.releasedAt;

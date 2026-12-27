@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
 import { estimateLocalMemory } from "@/lib/hardware-fit";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
-import { formatAccessLabel } from "@/lib/model-display";
+import { formatAccessLabel, isOpenRouterSourceUrl } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { BenchmarkList } from "@/components/BenchmarkList";
 import { ApiCodeSnippets } from "@/components/ApiCodeSnippets";
@@ -260,7 +260,7 @@ export function ModelDetailDrawer({
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-4 text-xs text-[var(--mute)]">
           <span>
             {model.priceSourcePublisher === "OpenRouter" ||
-            model.priceSourceUrl.includes("openrouter.ai")
+            isOpenRouterSourceUrl(model.priceSourceUrl)
               ? `OpenRouter routed price (${model.priceCheckedAt ?? "date unknown"})`
               : model.priceCheckedAt
                 ? `Price checked ${model.priceCheckedAt}`
@@ -270,19 +270,21 @@ export function ModelDetailDrawer({
             <a
               href={model.priceSourceUrl}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="underline underline-offset-2 hover:text-[var(--ink)]"
             >
               Pricing source
             </a>
-            <a
-              href={model.providerDocsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="underline underline-offset-2 hover:text-[var(--ink)]"
-            >
-              Provider docs
-            </a>
+            {model.providerDocsUrl && (
+              <a
+                href={model.providerDocsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-[var(--ink)]"
+              >
+                Provider docs
+              </a>
+            )}
           </div>
         </div>
       </aside>

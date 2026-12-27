@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getModels } from "@/lib/data/repository";
 import { formatTokens } from "@/lib/pricing";
-import { formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
+import { formatOpenWeightsInline, resolveBestFor, slimModelsForClient } from "@/lib/model-display";
 import { buildBreadcrumbJsonLd, buildSubpageMetadata, USE_CASE_PAGES } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -78,7 +78,7 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
           )}
         </header>
 
-        <UseCasePickerHelper models={allModels} initialUseCase={entry.slug} />
+        <UseCasePickerHelper models={slimModelsForClient(allModels)} initialUseCase={entry.slug} />
 
         {matchingModels.length === 0 ? (
           <div className="mt-6 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)]/50 px-6 py-10 text-center text-sm text-[var(--mute)]">

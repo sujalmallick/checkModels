@@ -4,6 +4,31 @@ import { formatTokens } from "@/lib/pricing";
 const REDUNDANT_OPEN_LICENSE_RE = /^open[\s-]*weights?$/i;
 
 /**
+ * Checks whether a URL's parsed hostname is actually openrouter.ai (avoiding
+ * substring spoofing like https://evil.example/?ref=openrouter.ai).
+ */
+export function isOpenRouterSourceUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === "openrouter.ai" || host.endsWith(".openrouter.ai");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Strips verbose benchmark glossaryNote prose when passing ModelItem arrays
+ * across Server → Client boundaries.
+ */
+export function slimModelsForClient(models: ModelItem[]): ModelItem[] {
+  return models.map((m) => ({
+    ...m,
+    scores: m.scores.map((s) => (s.glossaryNote ? { ...s, glossaryNote: "" } : s)),
+  }));
+}
+
+/**
  * Formats model hosting/license without repeating "Open weights (Open weights)".
  */
 export function formatAccessLabel(

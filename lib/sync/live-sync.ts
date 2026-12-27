@@ -969,12 +969,12 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             fetchedAt: now,
           })
           .onConflictDoNothing();
-        orSourceId = await findSourceId(txDb, OPENROUTER_SOURCE_URL);
+        orSourceId = await findSourceId(txDb, OPENROUTER_SOURCE_URL, "OpenRouter");
       }
       if (!orSourceId) {
         throw new Error("Failed to resolve OpenRouter source row in sources table.");
       }
-      let aaSourceId = await findSourceId(txDb, AA_SOURCE_URL);
+      let aaSourceId = await findSourceId(txDb, AA_SOURCE_URL, "Artificial Analysis");
       if (aaModels.length > 0 && !aaSourceId) {
         await txDb
           .insert(sources)
@@ -985,7 +985,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             fetchedAt: now,
           })
           .onConflictDoNothing();
-        aaSourceId = await findSourceId(txDb, AA_SOURCE_URL);
+        aaSourceId = await findSourceId(txDb, AA_SOURCE_URL, "Artificial Analysis");
       }
       aaSourceId = aaSourceId ?? orSourceId;
 

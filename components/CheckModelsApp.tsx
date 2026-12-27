@@ -87,44 +87,49 @@ export function CheckModelsApp({
     clearExploreFilters(),
   );
 
-  // Hydrate URL query params on mount so initial SSR HTML renders the hero without Suspense bailout
+  // Hydrate URL query params on mount and keep state synced with browser Back/Forward
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (!params.toString()) {
-      didInitFromUrlRef.current = true;
-      return;
-    }
-    queueMicrotask(() => {
+    const syncFromLocation = () => {
+      const params = new URLSearchParams(window.location.search);
       const rawM = params.get("m");
-      if (rawM === "a" || rawM === "b") setMobilePrototype(rawM);
+      setMobilePrototype(rawM === "a" || rawM === "b" ? rawM : undefined);
 
       const v = params.get("view");
-      if (v === "orbit" || v === "list" || v === "explore") setView(v);
+      setView(v === "orbit" || v === "list" || v === "explore" ? v : "orbit");
 
       const c = params.get("company");
       if (c === "all" || (c && companies.some((comp) => comp.slug === c))) {
         setActiveCompany(c);
       }
 
-      const q = params.get("q");
-      if (q) setSearchQuery(q);
+      setSearchQuery(params.get("q") ?? "");
 
       const m = params.get("model");
-      if (m && models.some((mod) => mod.slug === m)) setSelectedSlug(m);
+      setSelectedSlug(m && models.some((mod) => mod.slug === m) ? m : null);
 
       const cmp = params.get("compare");
-      if (cmp) {
-        setCompareSlugs(
-          cmp
-            .split(",")
-            .filter((slug) => models.some((mod) => mod.slug === slug))
-            .slice(0, 3),
-        );
-      }
+      setCompareSlugs(
+        cmp
+          ? cmp
+              .split(",")
+              .filter((slug) => models.some((mod) => mod.slug === slug))
+              .slice(0, 3)
+          : [],
+      );
 
       setExploreFilters(parseFilterStateFromSearchParams(params));
       didInitFromUrlRef.current = true;
-    });
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    if (!params.toString()) {
+      didInitFromUrlRef.current = true;
+    } else {
+      queueMicrotask(syncFromLocation);
+    }
+
+    window.addEventListener("popstate", syncFromLocation);
+    return () => window.removeEventListener("popstate", syncFromLocation);
   }, [companies, models]);
 
   const handleSearchChange = useCallback((nextQuery: string) => {

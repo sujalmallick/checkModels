@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getModels } from "@/lib/data/repository";
+import { slimModelsForClient } from "@/lib/model-display";
 import { BENCHMARK_GUIDE, buildBreadcrumbJsonLd, buildSubpageMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { BenchmarkLeaderboardBars } from "@/components/BenchmarkBars";
@@ -46,7 +47,7 @@ export default async function BenchmarksPage() {
         </header>
 
         <div className="pt-8">
-          <CategoryBenchmarksView models={models} />
+          <CategoryBenchmarksView models={slimModelsForClient(models)} />
         </div>
 
         <div className="mt-10 divide-y divide-[var(--line)] border-t border-[var(--line)]">
