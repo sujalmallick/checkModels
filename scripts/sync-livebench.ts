@@ -18,18 +18,48 @@ const dryRun = process.argv.includes("--dry-run");
 
 async function main() {
   const startedAt = new Date();
-  const snapshot = await fetchLatestLiveBenchSnapshot();
-  for (const w of snapshot.warnings) {
-    console.warn(`Warning: ${w}`);
-  }
-  console.log(
-    `Fetched LiveBench snapshot ${snapshot.snapshotDate}: ${snapshot.rows.length} rows, ${snapshot.categories.length} categories, ${snapshot.droppedValues} invalid cells dropped.`,
-  );
+  let snapshotDate: string | null = null;
+  let droppedValues = 0;
+  let warnings: string[] = [];
+  try {
+    const snapshot = await fetchLatestLiveBenchSnapshot();
+    snapshotDate = snapshot.snapshotDate;
+    droppedValues = snapshot.droppedValues;
+    warnings = snapshot.warnings;
+    for (const w of snapshot.warnings) {
+      console.warn(`Warning: ${w}`);
+    }
+    console.log(
+      `Fetched LiveBench snapshot ${snapshot.snapshotDate}: ${snapshot.rows.length} rows, ${snapshot.categories.length} categories, ${snapshot.droppedValues} invalid cells dropped.`,
+    );
 
-  if (snapshot.rows.length === 0) {
-    throw new Error("LiveBench drift guard: fetched snapshot contained 0 valid rows.");
-  }
+    if (snapshot.rows.length === 0) {
+      throw new Error("LiveBench drift guard: fetched snapshot contained 0 valid rows.");
+    }
 
+    await runLiveBenchSync(snapshot, startedAt);
+  } catch (err) {
+    await recordSyncRun({
+      source: "livebench",
+      trigger: "cli",
+      status: "failed",
+      startedAt,
+      finishedAt: new Date(),
+      droppedRows: droppedValues,
+      snapshotRef: snapshotDate,
+      warnings,
+      errorMessage: err instanceof Error ? err.message : String(err),
+    }).catch(() => {
+      // Best-effort ledger write when DB itself is unreachable
+    });
+    throw err;
+  }
+}
+
+async function runLiveBenchSync(
+  snapshot: Awaited<ReturnType<typeof fetchLatestLiveBenchSnapshot>>,
+  startedAt: Date,
+) {
   const { db, client } = createWriteDbClient();
   try {
     const dbModels = await db.select({ id: models.id, slug: models.slug }).from(models);

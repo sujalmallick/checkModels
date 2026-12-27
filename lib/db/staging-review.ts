@@ -4,6 +4,7 @@ import { drizzle as drizzleHttp } from "drizzle-orm/neon-http";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import { revalidateTag } from "next/cache";
 import { IMMEDIATE_REVALIDATE_PROFILE, MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
+import { lockModelSlugWrite, lockModelWrite } from "@/lib/db/locks";
 import * as schema from "@/lib/db/schema";
 import {
   auditLog,
@@ -54,11 +55,27 @@ function validateHttpsUrl(raw: unknown, fieldName: string): string {
   return parsed.toString();
 }
 
+const MAX_VALID_PRICE = 1_000_000;
+const MAX_ABS_SCORE_VALUE = 100_000_000;
+
 function parsePriceNullable(raw: unknown): number | null {
   if (raw === null || raw === undefined) return null;
   if (typeof raw === "string" && raw.trim() === "") return null;
   const n = Number(raw);
   return Number.isFinite(n) ? n : null;
+}
+
+function parseStrictPriceField(raw: unknown, fieldName: string): number | null {
+  if (raw === null || raw === undefined) return null;
+  if (typeof raw === "string" && raw.trim() === "") return null;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0 || n >= MAX_VALID_PRICE) {
+    throw new StagingReviewError(
+      `Invalid ${fieldName}: must be a finite number in [0, ${MAX_VALID_PRICE}).`,
+      400,
+    );
+  }
+  return n;
 }
 
 function samePriceValue(a: unknown, b: unknown): boolean {
@@ -93,7 +110,7 @@ function getWriteUrl(): string {
 }
 
 function getReadOrWriteUrl(): string {
-  const url = (process.env.DATABASE_WRITE_URL ?? process.env.DATABASE_URL)?.trim();
+  const url = (process.env.DATABASE_URL ?? process.env.DATABASE_WRITE_URL)?.trim();
   if (!url || url.includes("replace-with")) {
     throw new StagingReviewError("Database URL is not configured.", 503);
   }
@@ -582,6 +599,10 @@ export async function approveStagedChange(params: {
 
       let targetModelId = row.entityId;
 
+      if (slug) {
+        await lockModelSlugWrite(tx, slug);
+      }
+
       if (row.entity === "model") {
         const companySlug = String(payload.companySlug ?? "");
         const [company] = await tx
@@ -660,11 +681,36 @@ export async function approveStagedChange(params: {
         throw new StagingReviewError(`Target model not found for staged price #${id}.`, 400);
       }
 
-      if (
-        targetModelId &&
-        (row.entity === "model" || row.entity === "price") &&
-        (payload.inputPerMtok != null || payload.outputPerMtok != null)
-      ) {
+      if (targetModelId) {
+        await lockModelWrite(tx, targetModelId);
+      }
+
+      const hasIn = payload.inputPerMtok !== undefined;
+      const hasOut = payload.outputPerMtok !== undefined;
+      const hasCached = payload.cachedInputPerMtok !== undefined;
+      const hasAnyPriceField =
+        payload.inputPerMtok != null ||
+        payload.outputPerMtok != null ||
+        payload.cachedInputPerMtok != null;
+
+      if (row.entity === "price" && !hasAnyPriceField) {
+        throw new StagingReviewError(
+          `Staged price #${id} has no valid price fields to apply.`,
+          400,
+        );
+      }
+
+      if (targetModelId && (row.entity === "model" || row.entity === "price") && hasAnyPriceField) {
+        const nextInParsed = hasIn
+          ? parseStrictPriceField(payload.inputPerMtok, "inputPerMtok")
+          : undefined;
+        const nextOutParsed = hasOut
+          ? parseStrictPriceField(payload.outputPerMtok, "outputPerMtok")
+          : undefined;
+        const nextCachedParsed = hasCached
+          ? parseStrictPriceField(payload.cachedInputPerMtok, "cachedInputPerMtok")
+          : undefined;
+
         const [prevActivePrice] = await tx
           .select({
             id: prices.id,
@@ -683,18 +729,18 @@ export async function approveStagedChange(params: {
           .set({ effectiveTo: now })
           .where(and(eq(prices.modelId, targetModelId), isNull(prices.effectiveTo)));
 
-        const hasIn = payload.inputPerMtok !== undefined;
-        const hasOut = payload.outputPerMtok !== undefined;
-        const hasCached = payload.cachedInputPerMtok !== undefined;
-        const nextIn = hasIn
-          ? parsePriceNullable(payload.inputPerMtok)
-          : parsePriceNullable(prevActivePrice?.inputPerMtok);
-        const nextOut = hasOut
-          ? parsePriceNullable(payload.outputPerMtok)
-          : parsePriceNullable(prevActivePrice?.outputPerMtok);
-        const nextCached = hasCached
-          ? parsePriceNullable(payload.cachedInputPerMtok)
-          : parsePriceNullable(prevActivePrice?.cachedInputPerMtok);
+        const nextIn =
+          nextInParsed !== undefined
+            ? nextInParsed
+            : parsePriceNullable(prevActivePrice?.inputPerMtok);
+        const nextOut =
+          nextOutParsed !== undefined
+            ? nextOutParsed
+            : parsePriceNullable(prevActivePrice?.outputPerMtok);
+        const nextCached =
+          nextCachedParsed !== undefined
+            ? nextCachedParsed
+            : parsePriceNullable(prevActivePrice?.cachedInputPerMtok);
 
         const [insertedPrice] = await tx
           .insert(prices)
@@ -823,6 +869,9 @@ export async function approveStagedChange(params: {
           Number.isFinite(Number(payload.valueNum))
         ) {
           numericValue = Number(payload.valueNum);
+        }
+        if (numericValue !== null && Math.abs(numericValue) >= MAX_ABS_SCORE_VALUE) {
+          throw new StagingReviewError(`Invalid score valueNum: out of bounds.`, 400);
         }
 
         let textValue: string | null = null;

@@ -502,11 +502,14 @@ describe("Batch 2 backend, JSON-LD, OG & staging review", () => {
     expect(okMarkup).toContain("Dynamic DB Model");
     expect(okMarkup).toContain("Dynamic Lab");
 
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.repoGetModelImpl = async () => {
       throw new Error("Transient DB error");
     };
     await OpenGraphImage({ params: Promise.resolve({ model: "dynamic-db-model" }) });
     expect(mocks.ogImages).toHaveLength(2);
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("opengraph_get_model_failed"));
+    errorSpy.mockRestore();
     const fallbackMarkup = renderToStaticMarkup(mocks.ogImages[1]!.element as React.ReactElement);
     expect(fallbackMarkup).toContain("checkModels");
     expect(fallbackMarkup).toContain("AI Model Directory");

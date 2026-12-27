@@ -28,6 +28,21 @@ interface StagedChangeCardProps {
   onAction: (row: StagedCardRow, action: "approve" | "reject") => void;
 }
 
+function sanitizeExternalHref(raw: unknown): string | null {
+  if (typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+      return null;
+    }
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 export function StagedChangeCard({
   row,
   selected,
@@ -43,7 +58,7 @@ export function StagedChangeCard({
   const slug = String(p.slug ?? "—");
   const name = String(p.name ?? slug);
   const publisher = String(p.sourcePublisher ?? "Unknown");
-  const sourceUrl = typeof p.sourceUrl === "string" ? p.sourceUrl : null;
+  const sourceUrl = sanitizeExternalHref(p.sourceUrl);
   const isAa = publisher.toLowerCase().includes("artificial analysis") || Boolean(p.aaScores);
   const hasPolicyNote = typeof p.policyNote === "string" && p.policyNote.trim().length > 0;
 
@@ -80,7 +95,7 @@ export function StagedChangeCard({
                 <a
                   href={sourceUrl}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="underline underline-offset-2 hover:text-[var(--ink)]"
                 >
                   {publisher}
@@ -92,7 +107,7 @@ export function StagedChangeCard({
                 <Link
                   href={`/m/${row.live.slug}`}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
                 >
                   View on site ↗

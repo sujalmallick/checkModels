@@ -7,6 +7,7 @@ import { resetMemoryRateLimiterForTests } from "@/lib/rate-limit";
 
 describe("Phase 4 public JSON API & caching", () => {
   beforeEach(() => {
+    vi.stubEnv("TRUST_PROXY_HEADERS", "1");
     resetMemoryRateLimiterForTests();
   });
 

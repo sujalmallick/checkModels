@@ -120,11 +120,20 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
     queueMicrotask(() => {
       if (!controller.signal.aborted) {
         void loadData(stateFilter, selectedDate, controller.signal);
+      }
+    });
+    return () => controller.abort();
+  }, [loadData, stateFilter, selectedDate]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    queueMicrotask(() => {
+      if (!controller.signal.aborted) {
         void loadOps(controller.signal);
       }
     });
     return () => controller.abort();
-  }, [loadData, loadOps, stateFilter, selectedDate]);
+  }, [loadOps]);
 
   useEffect(() => {
     if (!toast) return;
@@ -157,7 +166,8 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
     pendingVisibleRows.length > 0 && pendingVisibleRows.every((r) => selectedIds.includes(r.id));
 
   const targetBatchIds = useMemo(() => {
-    if (selectedIds.length > 0) return selectedIds;
+    const visibleIds = new Set(pendingVisibleRows.map((r) => r.id));
+    if (selectedIds.length > 0) return selectedIds.filter((id) => visibleIds.has(id));
     return pendingVisibleRows.map((r) => r.id);
   }, [selectedIds, pendingVisibleRows]);
 
@@ -213,7 +223,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
       if (failCount > 0) {
         setError(`Failed IDs: ${json.failed!.map((f) => `#${f.id}`).join(", ")}`);
       }
-      await loadData(stateFilter, selectedDate);
+      await Promise.all([loadData(stateFilter, selectedDate), loadOps()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not complete batch action.");
     } finally {
@@ -245,7 +255,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
         throw new Error(json.error ?? `Action failed (${res.status})`);
       }
       setToast(`${action === "approve" ? "Approved" : "Rejected"} #${row.id}.`);
-      await loadData(stateFilter, selectedDate);
+      await Promise.all([loadData(stateFilter, selectedDate), loadOps()]);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not complete action.");
     } finally {
@@ -430,7 +440,11 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
                       key={e}
                       type="button"
                       aria-pressed={entityFilter === e}
-                      onClick={() => setEntityFilter(e)}
+                      onClick={() => {
+                        setEntityFilter(e);
+                        setSelectedIds([]);
+                        setConfirmBatch(null);
+                      }}
                       className={`rounded-full px-3 py-1.5 capitalize transition-colors ${
                         entityFilter === e
                           ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
@@ -446,7 +460,11 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
                   <button
                     type="button"
                     aria-pressed={hideUnchanged}
-                    onClick={() => setHideUnchanged((prev) => !prev)}
+                    onClick={() => {
+                      setHideUnchanged((prev) => !prev);
+                      setSelectedIds([]);
+                      setConfirmBatch(null);
+                    }}
                     className="px-2 py-1.5 text-[var(--mute)] underline underline-offset-4 transition-colors hover:text-[var(--ink)]"
                   >
                     {hideUnchanged

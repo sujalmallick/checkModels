@@ -1,8 +1,9 @@
-import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import type { Pool } from "@neondatabase/serverless";
 import { revalidateModelTags } from "@/lib/cache/tags";
 import { createDbClient, createWriteDbClient } from "@/lib/db";
+import { lockModelWrite } from "@/lib/db/locks";
 import * as schema from "@/lib/db/schema";
 import {
   auditLog,
@@ -262,9 +263,7 @@ export async function rollbackPublishSnapshot(params: {
         );
       }
 
-      if (typeof tx.execute === "function") {
-        await tx.execute(sql`SELECT pg_advisory_xact_lock(${claimed.modelId})`);
-      }
+      await lockModelWrite(tx, claimed.modelId);
 
       // 2. Confirm newPriceId is still the active price (not superseded by a later change)
       const [activePrice] = await tx
@@ -283,12 +282,27 @@ export async function rollbackPublishSnapshot(params: {
       // 3. Close newPriceId FIRST so partial unique index prices_active_model_unique_idx is respected
       await tx.update(prices).set({ effectiveTo: now }).where(eq(prices.id, claimed.newPriceId));
 
-      // 4. Restore previousPriceId if present
+      // 4. Restore previousPriceId if present, verifying ownership & that a row exists
       if (claimed.previousPriceId) {
-        await tx
+        const updateRes = tx
           .update(prices)
           .set({ effectiveTo: claimed.previousEffectiveTo ?? null })
-          .where(eq(prices.id, claimed.previousPriceId));
+          .where(and(eq(prices.id, claimed.previousPriceId), eq(prices.modelId, claimed.modelId)));
+        if (typeof (updateRes as { returning?: unknown }).returning === "function") {
+          const restored = await (
+            updateRes as {
+              returning: (cols: { id: typeof prices.id }) => Promise<Array<{ id: number }>>;
+            }
+          ).returning({ id: prices.id });
+          if (restored.length === 0) {
+            throw new RollbackError(
+              `Snapshot #${snapshotId} references missing or mismatched previous price #${claimed.previousPriceId}; rollback aborted.`,
+              409,
+            );
+          }
+        } else {
+          await updateRes;
+        }
       }
 
       const [modelInfo] = await tx

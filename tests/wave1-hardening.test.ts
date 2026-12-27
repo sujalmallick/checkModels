@@ -103,6 +103,7 @@ describe("Wave 1 hardening: admin endpoints, secrets, replay & integrity", () =>
     expect(conflictRes.status).toBe(409);
     expect(conflictRes.headers.get("Cache-Control")).toBe("no-store");
 
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(liveSync, "syncLiveModels").mockRejectedValueOnce(
       new liveSync.SchemaDriftError("OpenRouter", 1, 10),
     );
@@ -114,6 +115,7 @@ describe("Wave 1 hardening: admin endpoints, secrets, replay & integrity", () =>
     );
     expect(driftRes.status).toBe(422);
     expect(driftRes.headers.get("Cache-Control")).toBe("no-store");
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("admin_sync_schema_drift"));
   });
 
   it("enforces MIN_WEBHOOK_SECRET_LENGTH = 32 on webhook secrets", () => {
@@ -139,6 +141,7 @@ describe("Wave 1 hardening: admin endpoints, secrets, replay & integrity", () =>
   it("releases webhook replay key on transient 409/500 and omits raw Zod issues on 400", async () => {
     const secret = "w".repeat(40);
     process.env.WEBHOOK_SECRET = secret;
+    process.env.TRUST_PROXY_HEADERS = "1";
     delete process.env.UPSTASH_REDIS_REST_URL;
     delete process.env.UPSTASH_REDIS_REST_TOKEN;
     const ts = Math.floor(Date.now() / 1000);

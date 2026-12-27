@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { readBoundedText } from "@/lib/api/read-bounded-text";
 import { getAdminSession, isValidSameOrigin } from "@/lib/auth/admin";
 import { RollbackError, rollbackPublishSnapshot } from "@/lib/db/rollback";
 import { logError, trackSecuritySpike } from "@/lib/logging";
@@ -22,31 +23,6 @@ function noStoreJson(body: unknown, status: number, extraHeaders?: HeadersInit) 
     status,
     headers: { "Cache-Control": "no-store", ...extraHeaders },
   });
-}
-
-async function readBoundedText(request: Request, maxBytes: number): Promise<string | null> {
-  const reader = request.body?.getReader();
-  if (!reader) return "";
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (!value) continue;
-    total += value.byteLength;
-    if (total > maxBytes) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const chunk of chunks) {
-    merged.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return new TextDecoder("utf-8").decode(merged);
 }
 
 export async function POST(request: Request) {
@@ -78,15 +54,13 @@ export async function POST(request: Request) {
     return noStoreJson({ error: "Payload too large." }, 413);
   }
 
-  let rawBody: string | null;
-  try {
-    rawBody = await readBoundedText(request, MAX_BODY_BYTES);
-  } catch {
-    return noStoreJson({ error: "Unable to read request body." }, 400);
+  const readRes = await readBoundedText(request, MAX_BODY_BYTES);
+  if (!readRes.ok) {
+    return readRes.reason === "too_large"
+      ? noStoreJson({ error: "Payload too large." }, 413)
+      : noStoreJson({ error: "Unable to read request body." }, 400);
   }
-  if (rawBody === null) {
-    return noStoreJson({ error: "Payload too large." }, 413);
-  }
+  const rawBody = readRes.text;
 
   let body: unknown;
   try {
