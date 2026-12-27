@@ -241,7 +241,8 @@ export function CheckModelsApp({
         activeEl?.tagName !== "INPUT" &&
         activeEl?.tagName !== "TEXTAREA" &&
         activeEl?.tagName !== "SELECT" &&
-        !activeEl?.isContentEditable
+        !activeEl?.isContentEditable &&
+        !selectedSlug
       ) {
         if (compareSlugs.length > 0) {
           e.preventDefault();
@@ -251,7 +252,7 @@ export function CheckModelsApp({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [compareSlugs.length]);
+  }, [compareSlugs.length, selectedSlug]);
 
   const [searchState, setSearchState] = useState<{
     models: ModelItem[];
@@ -399,11 +400,17 @@ export function CheckModelsApp({
               >
                 <path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z" />
               </svg>
-              <span className="sr-only">View checkModels on GitHub (</span>
-              <span className="font-mono tabular-nums" data-testid="header-github-stars">
-                {formatStarCount(githubStars ?? 0)}
-              </span>
-              <span className="sr-only"> stars)</span>
+              {githubStars !== null ? (
+                <>
+                  <span className="sr-only">View checkModels on GitHub (</span>
+                  <span className="font-mono tabular-nums" data-testid="header-github-stars">
+                    {formatStarCount(githubStars)}
+                  </span>
+                  <span className="sr-only"> stars)</span>
+                </>
+              ) : (
+                <span className="sr-only">View checkModels on GitHub</span>
+              )}
             </a>
 
             <button
