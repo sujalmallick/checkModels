@@ -23,7 +23,7 @@ export default async function HomePage() {
 
   const noJsDirectory = (
     <div className="sr-only">
-      <h1>checkModels — AI Model Directory</h1>
+      <h2>checkModels — AI Model Directory</h2>
       <p>
         Compare {models.length} AI models across {companies.length} labs by pricing, context window,
         and benchmarks.

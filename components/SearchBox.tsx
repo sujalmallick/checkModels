@@ -46,7 +46,8 @@ export function SearchBox({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tag = document.activeElement?.tagName;
+      const activeEl = document.activeElement as HTMLElement | null;
+      const tag = activeEl?.tagName;
       if (
         e.key === "/" &&
         !e.metaKey &&
@@ -54,7 +55,8 @@ export function SearchBox({
         !e.altKey &&
         tag !== "INPUT" &&
         tag !== "TEXTAREA" &&
-        tag !== "SELECT"
+        tag !== "SELECT" &&
+        !activeEl?.isContentEditable
       ) {
         const el = inputRef.current;
         if (!el) return;
@@ -194,6 +196,10 @@ export function SearchBox({
                 aria-selected={idx === activeIndex}
                 onMouseDown={(e) => {
                   e.preventDefault();
+                  onSelectModel(model.slug);
+                  setOpen(false);
+                }}
+                onClick={() => {
                   onSelectModel(model.slug);
                   setOpen(false);
                 }}

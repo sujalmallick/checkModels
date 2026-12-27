@@ -71,7 +71,8 @@ export function GlossaryBrowser({ categories, terms }: GlossaryBrowserProps) {
     const el = document.getElementById(targetId);
     if (el) {
       pendingJumpRef.current = null;
-      el.scrollIntoView({ behavior: "smooth", block: "start" });
+      const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      el.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
     }
   }, [filteredTerms]);
 
@@ -110,7 +111,7 @@ export function GlossaryBrowser({ categories, terms }: GlossaryBrowserProps) {
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Filter glossary terms"
               placeholder="Search terms..."
-              className="h-11 w-full rounded-lg border border-[var(--line)] bg-transparent pl-9 pr-14 text-sm text-[var(--ink)] placeholder:text-[var(--mute)]/70 transition-colors focus:border-[var(--ink)]/50 focus:outline-none sm:h-9"
+              className="h-11 w-full rounded-lg border border-[var(--line)] bg-transparent pl-9 pr-14 text-sm text-[var(--ink)] placeholder:text-[var(--mute)] transition-colors focus:border-[var(--ink)]/50 focus:outline-none sm:h-9"
             />
             {query && (
               <button
@@ -262,7 +263,7 @@ export function GlossaryBrowser({ categories, terms }: GlossaryBrowserProps) {
                 <p className="mt-0.5 text-xs text-[var(--mute)]">{category.subtitle}</p>
               </div>
 
-              <dl
+              <div
                 className={
                   compact
                     ? "grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
@@ -278,7 +279,7 @@ export function GlossaryBrowser({ categories, terms }: GlossaryBrowserProps) {
                     onJumpToTerm={handleJumpToTerm}
                   />
                 ))}
-              </dl>
+              </div>
             </section>
           ))}
         </div>

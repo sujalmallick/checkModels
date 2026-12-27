@@ -21,6 +21,11 @@ const RESOURCE_LINKS = [
   { href: "/glossary", label: "Glossary" },
 ] as const;
 
+function scrollToTop() {
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
+}
+
 export function Footer({ onSelectView }: FooterProps) {
   return (
     <footer className="border-t border-[var(--line)] bg-[var(--paper)]">
@@ -33,7 +38,7 @@ export function Footer({ onSelectView }: FooterProps) {
                 type="button"
                 onClick={() => {
                   onSelectView("orbit");
-                  window.scrollTo({ top: 0, behavior: "smooth" });
+                  scrollToTop();
                 }}
                 className="text-left focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ink)]"
               >
@@ -86,7 +91,7 @@ export function Footer({ onSelectView }: FooterProps) {
                         type="button"
                         onClick={() => {
                           onSelectView(item.id);
-                          window.scrollTo({ top: 0, behavior: "smooth" });
+                          scrollToTop();
                         }}
                         className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
                       >

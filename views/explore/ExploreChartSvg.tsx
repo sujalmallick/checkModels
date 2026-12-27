@@ -519,7 +519,10 @@ export function ExploreChartSvg({
           return Boolean(te.touches && te.touches.length >= 2);
         }
         const me = event as MouseEvent;
-        return (!me.ctrlKey || event.type === "wheel") && !me.button;
+        if (event.type === "wheel") {
+          return me.ctrlKey || me.metaKey;
+        }
+        return !me.ctrlKey && !me.button;
       })
       .on("zoom", (event) => {
         setZoomTransform(event.transform);
