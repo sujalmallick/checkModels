@@ -11,11 +11,10 @@ import { logError } from "@/lib/logging";
 
 const FALLBACK_COMPANY_META = new Map(COMPANIES.map((c) => [c.slug, c]));
 const FALLBACK_MODEL_META = new Map(MODELS.map((m) => [m.slug, m]));
+const LAST_GOOD_TTL_MS = 60_000;
 
-let lastGoodCompanies: CompanyItem[] | null = null;
-let lastGoodModels: ModelItem[] | null = null;
-let inFlightCompanies: Promise<CompanyItem[]> | null = null;
-let inFlightModels: Promise<ModelItem[]> | null = null;
+let lastGoodCompanies: { data: CompanyItem[]; fetchedAt: number } | null = null;
+let lastGoodModels: { data: ModelItem[]; fetchedAt: number } | null = null;
 
 export class DatabaseUnavailableError extends Error {
   constructor(message = "Database is temporarily unavailable.") {
@@ -267,7 +266,7 @@ async function fetchLastUpdatedLabelFromDb(): Promise<string> {
     logError("repository_fetch_last_updated_failed", {
       message: err instanceof Error ? err.message : String(err),
     });
-    return "Database active";
+    throw new DatabaseUnavailableError();
   } finally {
     await client.end();
   }
@@ -277,11 +276,15 @@ export async function getLastUpdatedLabel(): Promise<string> {
   if (!hasDatabaseConfigured()) {
     return "Static catalog";
   }
-  return withPublicCache(
-    fetchLastUpdatedLabelFromDb,
-    ["public-last-updated-v1"],
-    [MODELS_PUBLIC_TAG],
-  );
+  try {
+    return await withPublicCache(
+      fetchLastUpdatedLabelFromDb,
+      ["public-last-updated-v1"],
+      [MODELS_PUBLIC_TAG],
+    );
+  } catch {
+    return "Database active";
+  }
 }
 
 async function withPublicCache<T>(
@@ -301,39 +304,49 @@ async function withPublicCache<T>(
 }
 
 export async function getCompanies(): Promise<CompanyItem[]> {
-  if (inFlightCompanies) return inFlightCompanies;
-  const run = withPublicCache(fetchCompaniesFromDb, ["repository:companies"], [MODELS_PUBLIC_TAG])
-    .then((result) => {
-      lastGoodCompanies = result;
-      return result;
-    })
-    .catch((err) => {
-      if (lastGoodCompanies) return lastGoodCompanies;
-      throw err;
-    })
-    .finally(() => {
-      inFlightCompanies = null;
-    });
-  inFlightCompanies = run;
-  return run;
+  try {
+    const result = await withPublicCache(
+      fetchCompaniesFromDb,
+      ["repository:companies"],
+      [MODELS_PUBLIC_TAG],
+    );
+    if (hasDatabaseConfigured()) {
+      lastGoodCompanies = { data: result, fetchedAt: Date.now() };
+    }
+    return result;
+  } catch (err) {
+    if (
+      hasDatabaseConfigured() &&
+      lastGoodCompanies &&
+      Date.now() - lastGoodCompanies.fetchedAt < LAST_GOOD_TTL_MS
+    ) {
+      return lastGoodCompanies.data;
+    }
+    throw err;
+  }
 }
 
 export async function getModels(): Promise<ModelItem[]> {
-  if (inFlightModels) return inFlightModels;
-  const run = withPublicCache(fetchModelsFromDb, ["repository:models"], [MODELS_PUBLIC_TAG])
-    .then((result) => {
-      lastGoodModels = result;
-      return result;
-    })
-    .catch((err) => {
-      if (lastGoodModels) return lastGoodModels;
-      throw err;
-    })
-    .finally(() => {
-      inFlightModels = null;
-    });
-  inFlightModels = run;
-  return run;
+  try {
+    const result = await withPublicCache(
+      fetchModelsFromDb,
+      ["repository:models"],
+      [MODELS_PUBLIC_TAG],
+    );
+    if (hasDatabaseConfigured()) {
+      lastGoodModels = { data: result, fetchedAt: Date.now() };
+    }
+    return result;
+  } catch (err) {
+    if (
+      hasDatabaseConfigured() &&
+      lastGoodModels &&
+      Date.now() - lastGoodModels.fetchedAt < LAST_GOOD_TTL_MS
+    ) {
+      return lastGoodModels.data;
+    }
+    throw err;
+  }
 }
 
 export async function getModel(slug: string): Promise<ModelItem | null> {
@@ -422,13 +435,9 @@ export async function getModelPriceHistory(slug: string): Promise<ModelPriceHist
   if (!/^[a-z0-9-]+$/.test(slug)) return [];
   const existing = await getModel(slug);
   if (!existing) return [];
-  try {
-    return await withPublicCache(
-      () => fetchModelPriceHistoryFromDb(slug),
-      [`repository:price-history:${slug}`],
-      [MODELS_PUBLIC_TAG, modelTag(slug)],
-    );
-  } catch {
-    return [];
-  }
+  return withPublicCache(
+    () => fetchModelPriceHistoryFromDb(slug),
+    [`repository:price-history:${slug}`],
+    [MODELS_PUBLIC_TAG, modelTag(slug)],
+  );
 }

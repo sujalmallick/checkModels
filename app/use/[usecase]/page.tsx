@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { getModels } from "@/lib/data/repository";
 import { formatTokens } from "@/lib/pricing";
 import { formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
-import { buildBreadcrumbJsonLd, USE_CASE_PAGES } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildSubpageMetadata, USE_CASE_PAGES } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { CopyApiIdButton } from "@/components/CopyApiIdButton";
@@ -27,11 +27,11 @@ export async function generateMetadata({ params }: UseCasePageProps): Promise<Me
   const { usecase } = await params;
   const entry = USE_CASE_PAGES.find((u) => u.slug === usecase);
   if (!entry) return { title: "Use case not found | checkModels" };
-  return {
+  return buildSubpageMetadata({
     title: `${entry.title} | checkModels`,
     description: entry.summary,
-    alternates: { canonical: `/use/${entry.slug}` },
-  };
+    path: `/use/${entry.slug}`,
+  });
 }
 
 export default async function UseCasePage({ params }: UseCasePageProps) {

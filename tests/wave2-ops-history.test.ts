@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as getModelHistory } from "@/app/api/v1/models/[slug]/history/route";
 import { AdminRollbackSchema, POST as postRollback } from "@/app/api/admin/rollback/route";
 import * as adminAuth from "@/lib/auth/admin";
+import * as repo from "@/lib/data/repository";
 import * as dbModule from "@/lib/db";
 import { rollbackPublishSnapshot, RollbackError } from "@/lib/db/rollback";
 import { auditLog, changelog, companies, models, prices, publishSnapshots } from "@/lib/db/schema";
@@ -231,15 +232,18 @@ describe("Wave 2: GET /api/v1/models/[slug]/history", () => {
     vi.spyOn(dbModule, "createDbClient").mockReturnValue({
       db: {
         select: () => ({
-          from: () => ({
-            innerJoin: () => ({
-              where: () => ({
-                limit: async () => {
-                  throw new Error("connection refused");
-                },
-              }),
-            }),
-          }),
+          from: () => {
+            const chain = {
+              innerJoin: () => chain,
+              where: () => chain,
+              limit: async () => {
+                throw new Error("connection refused");
+              },
+              then: (_res: unknown, rej: (e: Error) => void) =>
+                Promise.reject(new Error("connection refused")).then(_res as never, rej),
+            };
+            return chain;
+          },
         }),
       } as never,
       client: { end: async () => {} },
@@ -256,6 +260,7 @@ describe("Wave 2: GET /api/v1/models/[slug]/history", () => {
     expect(res503.headers.get("Cache-Control")).toBe("no-store");
 
     // Simulate populated DB with AA rows + public LiveBench row
+    vi.spyOn(repo, "getModel").mockResolvedValue({ slug: "claude-opus-5-5" } as never);
     vi.spyOn(dbModule, "createDbClient").mockReturnValue({
       db: {
         select: () => ({

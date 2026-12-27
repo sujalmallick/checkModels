@@ -109,6 +109,23 @@ export interface PlottedPoint {
   sy: number;
 }
 
+function pickDominantVersion(points: ChartPoint[]): string | null {
+  const counts = new Map<string, number>();
+  for (const p of points) {
+    if (!p.intelligenceIndexVersion) continue;
+    counts.set(p.intelligenceIndexVersion, (counts.get(p.intelligenceIndexVersion) ?? 0) + 1);
+  }
+  let bestVersion: string | null = null;
+  let bestCount = 0;
+  for (const [ver, cnt] of counts) {
+    if (cnt > bestCount || (cnt === bestCount && bestVersion !== null && ver > bestVersion)) {
+      bestVersion = ver;
+      bestCount = cnt;
+    }
+  }
+  return bestVersion;
+}
+
 export function getPlottablePoints(
   points: ChartPoint[],
   lens: ExploreLens,
@@ -123,7 +140,14 @@ export function getPlottablePoints(
     for (const p of points) {
       const xVal = config.getX(p);
       const yVal = config.getY(p);
-      if (xVal === null || xVal <= 0 || yVal === null || yVal <= 0) {
+      if (
+        xVal === null ||
+        !Number.isFinite(xVal) ||
+        xVal <= 0 ||
+        yVal === null ||
+        !Number.isFinite(yVal) ||
+        yVal <= 0
+      ) {
         continue;
       }
       plotted.push(p);
@@ -132,7 +156,7 @@ export function getPlottablePoints(
   }
 
   for (const p of points) {
-    if (p.intelligenceIndex === null) {
+    if (p.intelligenceIndex === null || !Number.isFinite(p.intelligenceIndex)) {
       noScore.push(p);
       continue;
     }
@@ -140,14 +164,13 @@ export function getPlottablePoints(
       continue;
     }
     const xVal = config.getX(p);
-    if (xVal === null || xVal <= 0) {
+    if (xVal === null || !Number.isFinite(xVal) || xVal <= 0) {
       continue;
     }
     scored.push(p);
   }
 
-  const activeVersion =
-    indexVersion ?? (scored.length > 0 ? scored[0]!.intelligenceIndexVersion : null);
+  const activeVersion = indexVersion ?? pickDominantVersion(scored);
   const versionSafe = activeVersion
     ? scored.filter((p) => p.intelligenceIndexVersion === activeVersion)
     : scored;
@@ -157,14 +180,23 @@ export function getPlottablePoints(
 
 /**
  * Value frontier: sort by blended price ascending, keep points that strictly beat
- * the best Intelligence Index score seen so far.
+ * the best Intelligence Index score seen so far within a single index version.
  */
-export function computeValueFrontier(points: ChartPoint[]): ChartPoint[] {
-  const valid = points
-    .filter(
-      (p) => p.blendedPerMtok !== null && p.blendedPerMtok > 0 && p.intelligenceIndex !== null,
-    )
-    .sort((a, b) => (a.blendedPerMtok ?? 0) - (b.blendedPerMtok ?? 0));
+export function computeValueFrontier(points: ChartPoint[], indexVersion?: string): ChartPoint[] {
+  const finiteScored = points.filter(
+    (p) =>
+      p.blendedPerMtok !== null &&
+      Number.isFinite(p.blendedPerMtok) &&
+      p.blendedPerMtok > 0 &&
+      p.intelligenceIndex !== null &&
+      Number.isFinite(p.intelligenceIndex),
+  );
+  const activeVersion = indexVersion ?? pickDominantVersion(finiteScored);
+  const valid = (
+    activeVersion
+      ? finiteScored.filter((p) => p.intelligenceIndexVersion === activeVersion)
+      : finiteScored
+  ).sort((a, b) => (a.blendedPerMtok ?? 0) - (b.blendedPerMtok ?? 0));
 
   const frontier: ChartPoint[] = [];
   let bestScore = -Infinity;
@@ -196,10 +228,12 @@ export function createChartScales(
   const innerW = Math.max(100, width - pad.left - pad.right);
   const innerH = Math.max(100, height - pad.top - pad.bottom);
 
-  const xValues = points.map((p) => config.getX(p)).filter((v): v is number => v !== null && v > 0);
+  const xValues = points
+    .map((p) => config.getX(p))
+    .filter((v): v is number => v !== null && Number.isFinite(v) && v > 0);
   const yValues = points
     .map((p) => config.getY(p))
-    .filter((v): v is number => v !== null && (!config.isLogY || v > 0));
+    .filter((v): v is number => v !== null && Number.isFinite(v) && (!config.isLogY || v > 0));
 
   const minX = xValues.length > 0 ? Math.min(...xValues) : 0.1;
   const maxX = xValues.length > 0 ? Math.max(...xValues) : 40;
@@ -210,8 +244,8 @@ export function createChartScales(
   let xTicks: number[];
 
   if (config.isLogX) {
-    const domainMin = Math.max(0.01, minX * 0.72);
-    const domainMax = maxX * 1.35;
+    const domainMin = Math.max(0.001, minX * 0.72);
+    const domainMax = Math.max(domainMin * 1.5, maxX * 1.35);
     xScale = scaleLog()
       .domain([domainMin, domainMax])
       .range([pad.left, pad.left + innerW]);
@@ -246,8 +280,8 @@ export function createChartScales(
   let yTicks: number[];
 
   if (config.isLogY) {
-    const domainMin = Math.max(0.01, (yValues.length > 0 ? minY : 0.1) * 0.72);
-    const domainMax = (yValues.length > 0 ? maxY : 40) * 1.35;
+    const domainMin = Math.max(0.001, (yValues.length > 0 ? minY : 0.1) * 0.72);
+    const domainMax = Math.max(domainMin * 1.5, (yValues.length > 0 ? maxY : 40) * 1.35);
     yScale = scaleLog()
       .domain([domainMin, domainMax])
       .range([pad.top + innerH, pad.top]);

@@ -6,7 +6,12 @@ import { estimateWorkloadCost, formatUsd, WORKLOAD_PRESETS } from "@/lib/calcula
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { estimateLocalMemory } from "@/lib/hardware-fit";
 import { formatAccessLabel, resolveBestFor } from "@/lib/model-display";
-import { buildBreadcrumbJsonLd, buildModelJsonLd, buildModelSeoMetadata } from "@/lib/seo";
+import {
+  buildBreadcrumbJsonLd,
+  buildModelJsonLd,
+  buildModelSeoMetadata,
+  buildSubpageMetadata,
+} from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { CopyApiIdButton } from "@/components/CopyApiIdButton";
@@ -37,16 +42,12 @@ export async function generateMetadata({ params }: ModelPageProps): Promise<Meta
   const model = await getModel(slug);
   if (!model) return { title: "Model not found | checkModels" };
   const { title, description } = buildModelSeoMetadata(model);
-  return {
+  return buildSubpageMetadata({
     title,
     description,
-    alternates: { canonical: `/m/${model.slug}` },
-    openGraph: {
-      title,
-      description,
-      type: "article",
-    },
-  };
+    path: `/m/${model.slug}`,
+    type: "article",
+  });
 }
 
 export default async function ModelDetailPage({ params }: ModelPageProps) {

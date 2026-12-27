@@ -213,28 +213,52 @@ export function filterChartPoints(
     if (effectiveOpenWeights === "open" && !p.openWeights) return false;
     if (effectiveOpenWeights === "closed" && p.openWeights) return false;
 
-    if (
-      effectiveInputs.length > 0 &&
-      !effectiveInputs.every((mod) => p.modalitiesIn.includes(mod))
-    ) {
-      return false;
+    if (effectiveInputs.length > 0) {
+      const normalizedIn = new Set(p.modalitiesIn.map((m) => m.trim().toLowerCase()));
+      if (!effectiveInputs.every((mod) => normalizedIn.has(mod.trim().toLowerCase()))) {
+        return false;
+      }
     }
 
     // SearchBox "under $X" filters by output price (matching List/Orbit SearchBox label),
     // while ExploreFilterBar's Max $/1M dropdown filters by blended price independently.
     if (parsedSearch.maxOutputPrice !== null) {
-      if (p.outputPerMtok === null || p.outputPerMtok > parsedSearch.maxOutputPrice) return false;
+      if (
+        p.outputPerMtok === null ||
+        !Number.isFinite(p.outputPerMtok) ||
+        p.outputPerMtok > parsedSearch.maxOutputPrice
+      ) {
+        return false;
+      }
     }
     if (state.maxPrice !== null) {
-      if (p.blendedPerMtok === null || p.blendedPerMtok > state.maxPrice) return false;
+      if (
+        p.blendedPerMtok === null ||
+        !Number.isFinite(p.blendedPerMtok) ||
+        p.blendedPerMtok > state.maxPrice
+      ) {
+        return false;
+      }
     }
 
     if (state.minScore !== null) {
-      if (p.intelligenceIndex === null || p.intelligenceIndex < state.minScore) return false;
+      if (
+        p.intelligenceIndex === null ||
+        !Number.isFinite(p.intelligenceIndex) ||
+        p.intelligenceIndex < state.minScore
+      ) {
+        return false;
+      }
     }
 
     if (effectiveMinContext !== null) {
-      if (p.contextTokens === null || p.contextTokens < effectiveMinContext) return false;
+      if (
+        p.contextTokens === null ||
+        !Number.isFinite(p.contextTokens) ||
+        p.contextTokens < effectiveMinContext
+      ) {
+        return false;
+      }
     }
 
     if (cutoffMs !== null) {

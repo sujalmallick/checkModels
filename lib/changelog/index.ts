@@ -227,7 +227,11 @@ async function fetchChangelogItemsFromDb(): Promise<ChangelogItem[]> {
         null;
       const pctMatch = r.summary.match(/\(([+-]?\d+)%\)/)?.[1];
       const priceChangePct =
-        pctMatch !== undefined ? Number(pctMatch) : parsePriceChangePctFromSummary(r.summary);
+        r.kind === "price"
+          ? pctMatch !== undefined
+            ? Number(pctMatch)
+            : parsePriceChangePctFromSummary(r.summary)
+          : undefined;
       return {
         id: `db-${r.id}`,
         modelSlug: r.modelSlug,
@@ -255,8 +259,7 @@ async function fetchChangelogItemsFromDb(): Promise<ChangelogItem[]> {
           companyName: m.companyName,
           kind: "deprecation",
           summary: `${m.companyName} ${m.name} status: ${m.status}.`,
-          happenedAt:
-            depDate ?? (m.releasedAt ? m.releasedAt.toISOString().slice(0, 10) : "2026-01-01"),
+          happenedAt: depDate ?? (m.releasedAt ? m.releasedAt.toISOString().slice(0, 10) : ""),
           deprecationDate: depDate,
         });
       }

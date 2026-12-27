@@ -77,6 +77,36 @@ export const USE_CASE_PAGES: UseCasePageData[] = [
   },
 ];
 
+export function buildSubpageMetadata(params: {
+  title: string;
+  description: string;
+  path: string;
+  type?: "website" | "article";
+  alternatesTypes?: Record<string, string>;
+}) {
+  const canonicalUrl = `${SITE_URL}${params.path}`;
+  return {
+    title: params.title,
+    description: params.description,
+    alternates: {
+      canonical: params.path,
+      ...(params.alternatesTypes ? { types: params.alternatesTypes } : {}),
+    },
+    openGraph: {
+      title: params.title,
+      description: params.description,
+      url: canonicalUrl,
+      siteName: "checkModels",
+      type: params.type ?? "website",
+    },
+    twitter: {
+      card: "summary_large_image" as const,
+      title: params.title,
+      description: params.description,
+    },
+  };
+}
+
 export function buildModelSeoMetadata(model: ModelItem) {
   const title = `${model.name} (${model.companyName}) — Pricing, Context & Benchmarks | checkModels`;
   const priceSummary =
@@ -120,6 +150,16 @@ export function buildModelJsonLd(model: ModelItem) {
       price: model.outputPerMtok,
       priceCurrency: "USD",
       description: `Input ${formatPrice(model.inputPerMtok)} / Output ${formatPrice(model.outputPerMtok)} per 1M tokens`,
+      priceSpecification: {
+        "@type": "UnitPriceSpecification",
+        price: model.outputPerMtok,
+        priceCurrency: "USD",
+        referenceQuantity: {
+          "@type": "QuantitativeValue",
+          value: 1_000_000,
+          unitText: "output tokens",
+        },
+      },
       url: model.priceSourceUrl,
     };
   }
