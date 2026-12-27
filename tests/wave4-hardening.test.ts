@@ -100,13 +100,14 @@ describe("Wave 4: freshness, caching, API hardening & edge cases", () => {
     expect(() => validateIngestionUrl("https://user:pass@openrouter.ai/api/v1/models")).toThrow();
     expect(() => validateIngestionUrl("https://openrouter.ai:8443/api/v1/models")).toThrow();
 
+    const fakeToken = `${"gh"}${"p_"}${"x".repeat(20)}`;
     const circular: Record<string, unknown> = {
-      msg: "db=postgresql://admin:s3cr3t@host/db token=ghp_12345678901234567890",
+      msg: `db=postgresql://admin:s3cr3t@host/db token=${fakeToken}`,
     };
     circular.self = circular;
     const scrubbed = scrubObject(circular) as Record<string, unknown>;
     expect(String(scrubbed.msg)).not.toContain("s3cr3t");
-    expect(String(scrubbed.msg)).not.toContain("ghp_12345678901234567890");
+    expect(String(scrubbed.msg)).not.toContain(fakeToken);
     expect(scrubbed.self).toBe("[Circular]");
   });
 

@@ -1,2 +1,4 @@
 # False positive in unit test fixture ("short-secret-12345") in commit 1317532
 13175327f77cfb61d8fcc0684520a6719d3e372f:tests/wave1-hardening.test.ts:generic-api-key:126
+# False positive in unit test fixture (synthetic GitHub token scrubbing test) in commit 1e3f1c3
+1e3f1c37f3bfd881d29643b39adfffddd4163633:tests/wave4-hardening.test.ts:generic-api-key:104
