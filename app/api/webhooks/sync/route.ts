@@ -64,6 +64,7 @@ async function claimReplayKey(key: string, nowMs: number): Promise<boolean> {
         const data = (await res.json()) as Array<{ result?: string | null }>;
         return data[0]?.result === "OK";
       }
+      logError("webhook_replay_upstash_http_error", { status: res.status });
     } catch (err) {
       logError("webhook_replay_upstash_claim_failed", {
         message: err instanceof Error ? err.message : "unknown",
@@ -100,17 +101,33 @@ async function releaseReplayKey(key: string): Promise<void> {
 async function readBodyWithLimit(
   request: Request,
   maxBytes: number,
+  timeoutMs = 5000,
 ): Promise<{ ok: true; text: string } | { ok: false; reason: "too_large" | "read_error" }> {
   const reader = request.body?.getReader();
   if (!reader) {
     return { ok: true, text: "" };
   }
+  const deadline = Date.now() + timeoutMs;
   const chunks: Uint8Array[] = [];
   let total = 0;
   try {
     while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        await reader.cancel();
+        return { ok: false, reason: "read_error" };
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const chunkRes = await Promise.race([
+        reader.read(),
+        new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error("body_timeout")), remaining);
+        }),
+      ]).finally(() => {
+        if (timer) clearTimeout(timer);
+      });
+      if (chunkRes.done) break;
+      const value = chunkRes.value;
       if (!value) continue;
       total += value.byteLength;
       if (total > maxBytes) {

@@ -54,7 +54,7 @@ export async function GET(request: Request) {
   if (!code || !statesMatch(state, expectedState)) {
     const res = NextResponse.redirect(`${origin}/admin?error=invalid_state`);
     res.headers.set("Cache-Control", "no-store");
-    res.cookies.delete(OAUTH_STATE_COOKIE);
+    res.cookies.set(OAUTH_STATE_COOKIE, "", getCookieOptions(0));
     return res;
   }
 
@@ -101,11 +101,12 @@ export async function GET(request: Request) {
     const ghUser = (await userRes.json()) as { id?: number; login?: string };
     const userId = ghUser.id != null ? String(ghUser.id) : "";
 
-    if (userId !== config.adminGithubId) {
+    const { safeEqual } = await import("@/lib/auth/admin");
+    if (!safeEqual(userId, config.adminGithubId)) {
       const denied = NextResponse.redirect(`${origin}/admin?error=forbidden`);
       denied.headers.set("Cache-Control", "no-store");
-      denied.cookies.delete(OAUTH_STATE_COOKIE);
-      denied.cookies.delete(ADMIN_SESSION_COOKIE);
+      denied.cookies.set(OAUTH_STATE_COOKIE, "", getCookieOptions(0));
+      denied.cookies.set(ADMIN_SESSION_COOKIE, "", getCookieOptions(0));
       return denied;
     }
 
@@ -117,7 +118,7 @@ export async function GET(request: Request) {
 
     const res = NextResponse.redirect(`${origin}/admin`);
     res.headers.set("Cache-Control", "no-store");
-    res.cookies.delete(OAUTH_STATE_COOKIE);
+    res.cookies.set(OAUTH_STATE_COOKIE, "", getCookieOptions(0));
     res.cookies.set(ADMIN_SESSION_COOKIE, sessionToken, getCookieOptions(4 * 60 * 60));
     return res;
   } catch {

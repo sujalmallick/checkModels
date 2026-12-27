@@ -37,14 +37,15 @@ export function computePriceChangePct(
 
 export function parsePriceChangePctFromSummary(summary: string): number | null {
   const match = summary.match(
-    /\$(\d+(?:\.\d+)?)\s*\/\s*\$(\d+(?:\.\d+)?)\s*(?:→|->)\s*\$(\d+(?:\.\d+)?)\s*\/\s*\$(\d+(?:\.\d+)?)/,
+    /\$(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*\/\s*\$(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*(?:→|->)\s*\$(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)\s*\/\s*\$(\d{1,3}(?:,\d{3})*(?:\.\d+)?|\d+(?:\.\d+)?)/,
   );
   if (!match) return null;
+  const toNum = (s: string) => Number(s.replaceAll(",", ""));
   return computePriceChangePct(
-    Number(match[1]),
-    Number(match[2]),
-    Number(match[3]),
-    Number(match[4]),
+    toNum(match[1]!),
+    toNum(match[2]!),
+    toNum(match[3]!),
+    toNum(match[4]!),
   );
 }
 
@@ -111,8 +112,14 @@ export async function applyPriceChangeWithChangelog(
     .limit(1);
 
   const current = currentRows[0];
-  const prevInput = current?.inputPerMtok ? Number(current.inputPerMtok) : null;
-  const prevOutput = current?.outputPerMtok ? Number(current.outputPerMtok) : null;
+  const prevInput =
+    current?.inputPerMtok !== null && current?.inputPerMtok !== undefined
+      ? Number(current.inputPerMtok)
+      : null;
+  const prevOutput =
+    current?.outputPerMtok !== null && current?.outputPerMtok !== undefined
+      ? Number(current.outputPerMtok)
+      : null;
 
   if (current) {
     await db
@@ -305,6 +312,24 @@ function escapeXml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
+function parseStrictIsoDateMs(raw: string): number | null {
+  const trimmed = raw.trim();
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]);
+    const day = Number(isoMatch[3]);
+    const ms = Date.UTC(year, month - 1, day);
+    const d = new Date(ms);
+    if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+      return null;
+    }
+    return ms;
+  }
+  const parsed = Date.parse(trimmed);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function buildRssXml(items: ChangelogItem[]): string {
   const itemXml = items
     .map((item) => {
@@ -318,10 +343,9 @@ export function buildRssXml(items: ChangelogItem[]): string {
               ? ` [Deprecating ${item.deprecationDate}]`
               : " [Deprecated]"
             : "";
-      const parsedMs = Date.parse(item.happenedAt);
-      const pubDateLine = Number.isFinite(parsedMs)
-        ? `\n      <pubDate>${new Date(parsedMs).toUTCString()}</pubDate>`
-        : "";
+      const parsedMs = parseStrictIsoDateMs(item.happenedAt);
+      const pubDateLine =
+        parsedMs !== null ? `\n      <pubDate>${new Date(parsedMs).toUTCString()}</pubDate>` : "";
       return `    <item>
       <title>${escapeXml(`${item.companyName} ${item.modelName} — ${item.kind}${badge}`)}</title>
       <category>${escapeXml(item.kind)}</category>

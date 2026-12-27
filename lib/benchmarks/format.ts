@@ -25,8 +25,12 @@ function isExplicitZeroToHundredScale(
   name: string,
   unit: string | null,
 ): boolean {
-  if (benchmarkSlug === "aa-intelligence-index") return true;
-  if (unit === "/100" || unit === "0-100") return true;
+  if (benchmarkSlug === "aa-intelligence-index" || benchmarkSlug.startsWith("livebench-")) {
+    return true;
+  }
+  if (unit === "/100" || unit === "0-100" || unit === "score (0-100)" || unit === "score (0–100)") {
+    return true;
+  }
   const trimmed = name.trim();
   return ZERO_TO_HUNDRED_NAME_PATTERNS.some((pattern) => pattern.test(trimmed));
 }

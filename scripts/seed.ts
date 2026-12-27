@@ -20,17 +20,7 @@ function toNumericString(value: number | null): string | null {
 }
 
 async function getOrCreateSource(db: DbClient, src: SourceSeed): Promise<number> {
-  const existing = await db
-    .select({ id: sources.id })
-    .from(sources)
-    .where(and(eq(sources.url, src.url), eq(sources.fetchedAt, src.fetchedAt)))
-    .limit(1);
-
-  if (existing[0]) {
-    return existing[0].id;
-  }
-
-  const inserted = await db
+  await db
     .insert(sources)
     .values({
       url: src.url,
@@ -38,11 +28,17 @@ async function getOrCreateSource(db: DbClient, src: SourceSeed): Promise<number>
       title: src.title,
       fetchedAt: src.fetchedAt,
     })
-    .returning({ id: sources.id });
+    .onConflictDoNothing();
 
-  const row = inserted[0];
+  const existing = await db
+    .select({ id: sources.id })
+    .from(sources)
+    .where(and(eq(sources.url, src.url), eq(sources.publisher, src.publisher)))
+    .limit(1);
+
+  const row = existing[0];
   if (!row) {
-    throw new Error(`Failed to insert source: ${src.url}`);
+    throw new Error(`Failed to resolve source: ${src.url} (${src.publisher})`);
   }
   return row.id;
 }

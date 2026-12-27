@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as cronSyncGet } from "@/app/api/cron/sync/route";
 import { POST as revalidatePost } from "@/app/api/revalidate/route";
 import * as dbModule from "@/lib/db";
+import * as rollbackModule from "@/lib/db/rollback";
 import {
   auditLog,
   benchmarks,
@@ -614,8 +615,10 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       }),
     );
 
+    const recordSpy = vi.spyOn(rollbackModule, "recordSyncRun").mockResolvedValue();
     try {
       const result = await syncLiveModels({ source: "all" });
+      expect(recordSpy).toHaveBeenCalled();
 
       // $0/$0 free model auto-published with verified: openrouter-sync notes
       expect(result.autoUpdatedPrices).toBe(1);
@@ -766,11 +769,13 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       }),
     );
 
+    const recordSpy = vi.spyOn(rollbackModule, "recordSyncRun").mockResolvedValue();
     try {
       expect(inferModelFamily("DeepSeek R2 (free)")).toBe("DeepSeek R2");
       expect(inferModelFamily("o3-mini")).toBe("o-series");
 
       const result = await syncLiveModels({ source: "all" });
+      expect(recordSpy).toHaveBeenCalled();
 
       expect(result.stagedModels).toBe(0);
       expect(result.autoPublishedModels).toBe(3);
@@ -1037,7 +1042,9 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       ),
     );
 
+    const recordSpy = vi.spyOn(rollbackModule, "recordSyncRun").mockResolvedValue();
     const result = await syncLiveModels({ source: "openrouter" });
+    expect(recordSpy).toHaveBeenCalled();
 
     expect(result.autoPublishedModels).toBe(1);
     expect(result.autoFilledSpecs).toBe(2);
@@ -1200,8 +1207,10 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       }),
     );
 
+    const recordSpy = vi.spyOn(rollbackModule, "recordSyncRun").mockResolvedValue();
     try {
       const result = await syncLiveModels({ source: "all" });
+      expect(recordSpy).toHaveBeenCalled();
 
       expect(result.autoUpdatedPrices).toBe(1);
       // model-2 already had pending price:model-2, so only model-3 price jump is staged
@@ -1209,8 +1218,8 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       // model-3 already had pending score:model-3, so only model-4 score is staged
       expect(result.stagedScores).toBe(1);
 
-      // Constant number of SELECTs regardless of 10+ models (sources x3, models, scores, companies, prices, stagingChanges, changelog = 9)
-      expect(selectCalls).toBe(9);
+      // Constant number of SELECTs regardless of 10+ models (sources x2, models, scores, companies, prices, stagingChanges, changelog = 8)
+      expect(selectCalls).toBe(8);
 
       // Closing existing active prices MUST run before inserting new prices, with one batch call each,
       // followed by a batch lastCheckedAt refresh for unchanged active prices.

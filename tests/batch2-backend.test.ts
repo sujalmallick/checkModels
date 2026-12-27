@@ -105,6 +105,12 @@ vi.mock("drizzle-orm/neon-serverless", async (importOriginal) => {
               mocks.txInsertCalls.push({ table, values });
               const returningId = table === benchmarks ? 88 : 101;
               const ret = {
+                onConflictDoNothing: async () => {
+                  if (table === benchmarks) {
+                    mocks.existingBenchmarks = [{ id: returningId }];
+                  }
+                  return [];
+                },
                 returning: async () => [{ id: returningId }],
               };
               return Object.assign(Promise.resolve(ret), ret);

@@ -88,12 +88,22 @@ export function buildPublicModelsPayload(filters?: {
         outputPerMtok: m.outputPerMtok,
         cachedInputPerMtok: m.cachedInputPerMtok,
         blendedPerMtok: computeBlendedPrice(m.inputPerMtok, m.outputPerMtok),
-        sourceUrl: m.priceSourceUrl,
+        sourceUrl: toSafeHttpsUrl(m.priceSourceUrl),
         checkedAt: m.priceCheckedAt,
       },
       scores: sanitizePublicScores(m.scores),
     })),
   };
+}
+
+function toSafeHttpsUrl(rawUrl: string | null | undefined): string {
+  if (!rawUrl) return "https://checkmodels.dev";
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "https:" ? parsed.toString() : "https://checkmodels.dev";
+  } catch {
+    return "https://checkmodels.dev";
+  }
 }
 
 function isArtificialAnalysisUrl(rawUrl: string | null | undefined): boolean {
@@ -157,7 +167,7 @@ export function sanitizePublicScores(scores: ModelItem["scores"]): PublicScoreRe
       valueNum: s.valueNum,
       unit: s.unit,
       measuredAt: s.measuredAt,
-      sourceUrl: s.sourceUrl,
+      sourceUrl: toSafeHttpsUrl(s.sourceUrl),
     });
   }
   return out;

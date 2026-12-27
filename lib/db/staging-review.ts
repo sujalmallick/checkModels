@@ -457,7 +457,7 @@ async function upsertPreferredScore(
     .where(eq(benchmarks.slug, params.benchmarkSlug))
     .limit(1);
   if (!bench) {
-    const [insertedBench] = await tx
+    await tx
       .insert(benchmarks)
       .values({
         slug: params.benchmarkSlug,
@@ -466,8 +466,13 @@ async function upsertPreferredScore(
         kind: params.benchmarkKind,
         url: params.benchmarkUrl,
       })
-      .returning({ id: benchmarks.id });
-    bench = insertedBench;
+      .onConflictDoNothing({ target: benchmarks.slug });
+    const [resolvedBench] = await tx
+      .select({ id: benchmarks.id })
+      .from(benchmarks)
+      .where(eq(benchmarks.slug, params.benchmarkSlug))
+      .limit(1);
+    bench = resolvedBench;
   }
   if (!bench) {
     throw new StagingReviewError(`Failed to resolve benchmark "${params.benchmarkSlug}".`, 500);
@@ -557,7 +562,7 @@ export async function approveStagedChange(params: {
 
       let sourceId = existingSource[0]?.id;
       if (!sourceId) {
-        const [insertedSource] = await tx
+        await tx
           .insert(sources)
           .values({
             url: sourceUrl,
@@ -565,9 +570,14 @@ export async function approveStagedChange(params: {
             title: `${name} (${sourcePublisher})`,
             fetchedAt,
           })
-          .returning({ id: sources.id });
-        if (!insertedSource) throw new StagingReviewError("Failed to create source row.", 500);
-        sourceId = insertedSource.id;
+          .onConflictDoNothing();
+        const [resolvedSource] = await tx
+          .select({ id: sources.id })
+          .from(sources)
+          .where(and(eq(sources.url, sourceUrl), eq(sources.publisher, sourcePublisher)))
+          .limit(1);
+        if (!resolvedSource) throw new StagingReviewError("Failed to create source row.", 500);
+        sourceId = resolvedSource.id;
       }
 
       let targetModelId = row.entityId;

@@ -19,6 +19,9 @@ function parseHex(hex: string): [number, number, number] {
           .map((c) => c + c)
           .join("")
       : clean;
+  if (!/^[0-9a-f]{6}$/i.test(full)) {
+    return [0, 0, 0];
+  }
   const num = parseInt(full, 16);
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
 }

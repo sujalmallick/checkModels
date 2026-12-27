@@ -82,6 +82,8 @@ export function resolveBestFor(
     tags.push("video & multimodal");
   } else if (inp.includes("audio") && inp.includes("image")) {
     tags.push("multimodal");
+  } else if (inp.includes("audio")) {
+    tags.push("audio & text");
   } else if (inp.includes("image")) {
     tags.push("vision & text");
   } else {
@@ -91,7 +93,11 @@ export function resolveBestFor(
   let summary = tags.join(" ");
   summary = summary.charAt(0).toUpperCase() + summary.slice(1);
 
-  if (model.contextTokens !== null && model.contextTokens >= 500_000) {
+  if (
+    model.contextTokens !== null &&
+    Number.isFinite(model.contextTokens) &&
+    model.contextTokens >= 500_000
+  ) {
     return `${summary} · ${formatTokens(model.contextTokens)} context`;
   }
   return summary;

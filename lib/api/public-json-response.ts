@@ -11,6 +11,24 @@ import { trackSecuritySpike } from "@/lib/logging";
 
 const MAX_PUBLIC_JSON_BYTES = 5 * 1024 * 1024;
 
+export function hasDuplicateQueryParams(searchParams: URLSearchParams): boolean {
+  const seen = new Set<string>();
+  for (const key of searchParams.keys()) {
+    if (seen.has(key)) return true;
+    seen.add(key);
+  }
+  return false;
+}
+
+export function etagMatches(ifNoneMatchHeader: string | null, etag: string): boolean {
+  if (!ifNoneMatchHeader) return false;
+  const normalizedTarget = etag.replace(/^W\//i, "").trim();
+  return ifNoneMatchHeader
+    .split(",")
+    .map((part) => part.trim())
+    .some((part) => part === "*" || part.replace(/^W\//i, "").trim() === normalizedTarget);
+}
+
 export const publicModelsQuerySchema = z
   .object({
     company: z
@@ -25,15 +43,17 @@ export const publicModelsQuerySchema = z
     max_output_price: z
       .string()
       .trim()
+      .max(16)
       .regex(/^\d+(\.\d+)?$/)
       .refine((v) => {
         const n = Number(v);
-        return Number.isFinite(n) && n > 0 && n <= 10_000;
+        return Number.isFinite(n) && n >= 0 && n <= 10_000;
       })
       .optional(),
     min_context: z
       .string()
       .trim()
+      .max(12)
       .regex(/^\d+$/)
       .refine((v) => {
         const n = Number(v);
@@ -45,22 +65,16 @@ export const publicModelsQuerySchema = z
   .strict();
 
 function apiError(status: number, code: string, message: string, headers?: HeadersInit) {
-  return NextResponse.json({ error: { code, message } }, { status, headers });
+  return NextResponse.json(
+    { error: { code, message } },
+    { status, headers: { "Cache-Control": "no-store", ...headers } },
+  );
 }
 
 export async function handlePublicModelsRequest(
   request: Request,
   rawQuery?: Record<string, string>,
 ): Promise<NextResponse> {
-  let parsedQuery: z.infer<typeof publicModelsQuerySchema> | undefined;
-  if (rawQuery) {
-    const parsed = publicModelsQuerySchema.safeParse(rawQuery);
-    if (!parsed.success) {
-      return apiError(400, "invalid_query", "Invalid or unsupported query parameters.");
-    }
-    parsedQuery = parsed.data;
-  }
-
   const ip = getClientIp(request);
   const limiter = getPublicApiRateLimiter();
   const limitStatus = await limiter.check(ip);
@@ -77,6 +91,20 @@ export async function handlePublicModelsRequest(
       ...rateHeaders,
       "Retry-After": String(limitStatus.resetSeconds),
     });
+  }
+
+  let parsedQuery: z.infer<typeof publicModelsQuerySchema> | undefined;
+  if (rawQuery) {
+    const parsed = publicModelsQuerySchema.safeParse(rawQuery);
+    if (!parsed.success) {
+      return apiError(
+        400,
+        "invalid_query",
+        "Invalid or unsupported query parameters.",
+        rateHeaders,
+      );
+    }
+    parsedQuery = parsed.data;
   }
 
   let models;
@@ -118,12 +146,11 @@ export async function handlePublicModelsRequest(
   });
   const body = JSON.stringify(payload);
   if (Buffer.byteLength(body, "utf8") > MAX_PUBLIC_JSON_BYTES) {
-    return apiError(500, "payload_too_large", "Response exceeded maximum size limit.");
+    return apiError(500, "payload_too_large", "Response exceeded maximum size limit.", rateHeaders);
   }
 
   const etag = computeEtag(body);
-  const ifNoneMatch = request.headers.get("if-none-match");
-  if (ifNoneMatch && ifNoneMatch === etag) {
+  if (etagMatches(request.headers.get("if-none-match"), etag)) {
     return new NextResponse(null, {
       status: 304,
       headers: {

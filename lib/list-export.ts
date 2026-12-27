@@ -56,6 +56,18 @@ function parseReleasedTimestamp(releasedAt: string | null | undefined): number |
   if (!releasedAt) return null;
   const trimmed = releasedAt.trim();
   if (!trimmed || trimmed === "—" || trimmed === "-") return null;
+  const isoMatch = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    const year = Number(isoMatch[1]);
+    const month = Number(isoMatch[2]);
+    const day = Number(isoMatch[3]);
+    const ms = Date.UTC(year, month - 1, day);
+    const d = new Date(ms);
+    if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day) {
+      return null;
+    }
+    return ms;
+  }
   const ms = Date.parse(trimmed);
   return Number.isFinite(ms) ? ms : null;
 }
@@ -160,7 +172,7 @@ export function buildModelsCsv(models: ModelItem[]): string {
     const record = toPublicExportModel(model);
     return CSV_HEADERS.map((key) => escapeCsvCell(record[key])).join(",");
   });
-  return [headerLine, ...rows].join("\n");
+  return [headerLine, ...rows].join("\r\n");
 }
 
 /**

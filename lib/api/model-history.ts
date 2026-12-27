@@ -1,5 +1,7 @@
+import { unstable_cache } from "next/cache";
 import { asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
+import { MODELS_PUBLIC_TAG, modelTag } from "@/lib/cache/tags";
 import { stripAaNoteSegments } from "@/lib/api/models-payload";
 import { MODELS } from "@/lib/data/models";
 import { DatabaseUnavailableError } from "@/lib/data/repository";
@@ -19,7 +21,7 @@ export const HistoryQuerySchema = z
     type: z.enum(["all", "prices", "scores", "events"]).default("all"),
     limit: z
       .string()
-      .regex(/^\d+$/)
+      .regex(/^[1-9]\d{0,2}$/)
       .transform(Number)
       .refine((n) => n >= 1 && n <= 200, "limit must be between 1 and 200")
       .default(50),
@@ -70,6 +72,11 @@ export interface PublicModelHistoryPayload {
   prices: PublicHistoryPricePoint[];
   scores: PublicHistoryScorePoint[];
   events: PublicHistoryEvent[];
+  truncated: {
+    prices: boolean;
+    scores: boolean;
+    events: boolean;
+  };
 }
 
 function isSafeHttpsUrl(rawUrl: string | null | undefined): string | null {
@@ -144,7 +151,7 @@ export async function fetchPublicModelHistory(params: {
           ]
         : [];
 
-    const scoresOut: PublicHistoryScorePoint[] =
+    const allScoresOut: PublicHistoryScorePoint[] =
       type === "all" || type === "scores"
         ? m.scores
             .filter((s) => !isArtificialAnalysisEntry(s.benchmarkSlug, s.publisher, s.sourceUrl))
@@ -168,8 +175,8 @@ export async function fetchPublicModelHistory(params: {
               };
             })
             .filter((x): x is PublicHistoryScorePoint => x !== null)
-            .slice(0, limit)
         : [];
+    const scoresOut = allScoresOut.slice(0, limit);
 
     return {
       version: "v1",
@@ -182,6 +189,11 @@ export async function fetchPublicModelHistory(params: {
       prices: pricesOut,
       scores: scoresOut,
       events: [],
+      truncated: {
+        prices: false,
+        scores: allScoresOut.length > limit,
+        events: false,
+      },
     };
   }
 
@@ -204,7 +216,8 @@ export async function fetchPublicModelHistory(params: {
       return null;
     }
 
-    const [priceRows, scoreRows, eventRows] = await Promise.all([
+    const queryLimit = limit + 1;
+    const [priceRowsRaw, scoreRowsRaw, eventRowsRaw] = await Promise.all([
       type === "all" || type === "prices"
         ? db
             .select({
@@ -222,7 +235,7 @@ export async function fetchPublicModelHistory(params: {
             .innerJoin(sources, eq(prices.sourceId, sources.id))
             .where(eq(prices.modelId, modelRow.id))
             .orderBy(desc(prices.effectiveFrom), desc(prices.id))
-            .limit(limit)
+            .limit(queryLimit)
         : Promise.resolve([]),
       type === "all" || type === "scores"
         ? db
@@ -244,7 +257,7 @@ export async function fetchPublicModelHistory(params: {
             .innerJoin(sources, eq(scores.sourceId, sources.id))
             .where(eq(scores.modelId, modelRow.id))
             .orderBy(desc(scores.measuredAt), desc(scores.id))
-            .limit(limit)
+            .limit(queryLimit)
         : Promise.resolve([]),
       type === "all" || type === "events"
         ? db
@@ -257,9 +270,16 @@ export async function fetchPublicModelHistory(params: {
             .from(changelog)
             .where(eq(changelog.modelId, modelRow.id))
             .orderBy(desc(changelog.happenedAt), asc(changelog.id))
-            .limit(limit)
+            .limit(queryLimit)
         : Promise.resolve([]),
     ]);
+
+    const pricesTruncated = priceRowsRaw.length > limit;
+    const scoresTruncated = scoreRowsRaw.length > limit;
+    const eventsTruncated = eventRowsRaw.length > limit;
+    const priceRows = priceRowsRaw.slice(0, limit);
+    const scoreRows = scoreRowsRaw.slice(0, limit);
+    const eventRows = eventRowsRaw.slice(0, limit);
 
     const pricesOut: PublicHistoryPricePoint[] = priceRows.map((r) => {
       const inp = r.inputPerMtok !== null ? Number(r.inputPerMtok) : null;
@@ -324,6 +344,11 @@ export async function fetchPublicModelHistory(params: {
       prices: pricesOut,
       scores: scoresOut,
       events: eventsOut,
+      truncated: {
+        prices: pricesTruncated,
+        scores: scoresTruncated,
+        events: eventsTruncated,
+      },
     };
   } catch (err) {
     logError("api_model_history_db_failed", {
@@ -333,5 +358,25 @@ export async function fetchPublicModelHistory(params: {
     throw new DatabaseUnavailableError();
   } finally {
     await client.end();
+  }
+}
+
+export async function getCachedPublicModelHistory(params: {
+  slug: string;
+  type: "all" | "prices" | "scores" | "events";
+  limit: number;
+}): Promise<PublicModelHistoryPayload | null> {
+  try {
+    const cached = unstable_cache(
+      () => fetchPublicModelHistory(params),
+      [`api:v1:model-history:${params.slug}:${params.type}:${params.limit}`],
+      { tags: [MODELS_PUBLIC_TAG, modelTag(params.slug)], revalidate: 300 },
+    );
+    return await cached();
+  } catch (err) {
+    if (err instanceof Error && err.message.includes("incrementalCache missing")) {
+      return fetchPublicModelHistory(params);
+    }
+    throw err;
   }
 }

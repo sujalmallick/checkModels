@@ -32,23 +32,21 @@ export function parseQuery(raw: string): ParsedQuery {
 
   let maxOutputPrice: number | null = null;
   const priceMatch =
-    working.match(/(?:\b(?:under|below)|<=?)\s*\$?(\d+(?:\.\d+)?)\b/i) ??
-    working.match(/\$(\d+(?:\.\d+)?)\s*(?:or\s+less|max)\b/i);
+    working.match(
+      /(?:\b(?:under|below)|<=?)\s*\$?(-?\d+(?:\.\d+)?)(?:\s*(?:\/|\bper\b)\s*1m)?\b/i,
+    ) ?? working.match(/\$(\d+(?:\.\d+)?)(?:\s*(?:\/|\bper\b)\s*1m)?\s*(?:or\s+less|max)\b/i);
   if (priceMatch && priceMatch[1]) {
     const parsed = Number.parseFloat(priceMatch[1]);
     if (Number.isFinite(parsed) && parsed >= 0) {
       maxOutputPrice = parsed;
       activeDescriptions.push(`Output <= $${parsed}/1M`);
-      working = working.replace(priceMatch[0], " ");
     }
+    working = working.replace(priceMatch[0], " ");
   }
 
   let minContextTokens: number | null = null;
-  const contextMatch = working.match(
-    /(?<![/$])(?:\b)(\d+(?:\.\d+)?)\s*(k|m)\b(?!\s*(?:tok(?:en)?s?\b))/i,
-  );
+  const contextMatch = working.match(/(?<![/$])(?:\b)(\d+(?:\.\d+)?)\s*(k|m)\b/i);
   if (contextMatch && contextMatch[1] && contextMatch[2]) {
-    // Also skip standalone "per 1M" pricing phrases left over after price extraction
     const matchIndex = contextMatch.index ?? 0;
     const prefix = working.slice(0, matchIndex);
     const isPerTokenPrice = /\bper\s*$/i.test(prefix) || /[/$]\s*$/i.test(prefix);

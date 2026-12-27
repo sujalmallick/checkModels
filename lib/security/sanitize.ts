@@ -31,7 +31,10 @@ const IPV4_PRIVATE_RANGES = [
 ];
 
 export function isBlockedIp(ip: string): boolean {
-  const normalized = ip.trim().toLowerCase();
+  const normalized = ip
+    .trim()
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "");
   const kind = isIP(normalized);
   if (kind === 4) {
     return IPV4_PRIVATE_RANGES.some((re) => re.test(normalized));
@@ -65,6 +68,14 @@ export function validateIngestionUrl(
 
   if (parsed.protocol !== "https:") {
     throw new Error(`Blocked non-HTTPS protocol: ${parsed.protocol}`);
+  }
+
+  if (parsed.username || parsed.password) {
+    throw new Error("Blocked URL containing embedded credentials.");
+  }
+
+  if (parsed.port && parsed.port !== "443") {
+    throw new Error(`Blocked non-default HTTPS port: ${parsed.port}`);
   }
 
   const host = parsed.hostname.toLowerCase();

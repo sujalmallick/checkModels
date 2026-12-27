@@ -85,11 +85,13 @@ function isValidPrice(value: number | null): value is number {
 }
 
 function sanitizeNonNegative(value: number, max: number): number {
+  if (value === Number.POSITIVE_INFINITY) return max;
   if (!Number.isFinite(value) || value < 0) return 0;
   return Math.min(value, max);
 }
 
 function sanitizeCacheHitRatio(value: number): number {
+  if (value === Number.POSITIVE_INFINITY) return 1;
   if (!Number.isFinite(value)) return 0;
   return Math.min(1, Math.max(0, value));
 }
@@ -289,7 +291,7 @@ export function findCheaperAlternatives(
   if (targetReleaseMs !== null && eligible.length > 0) {
     const newerValid = eligible.filter((alt) => {
       const altReleaseMs = parseReleaseTimestamp(alt.model.releasedAt);
-      if (altReleaseMs === null) return true;
+      if (altReleaseMs === null) return false;
       return (targetReleaseMs - altReleaseMs) / MS_PER_DAY <= MAX_ALTERNATIVE_AGE_LAG_DAYS;
     });
     if (newerValid.length > 0) {
@@ -314,8 +316,9 @@ export function findCheaperAlternatives(
 
     if (b.monthlyUsd !== a.monthlyUsd) return b.monthlyUsd - a.monthlyUsd;
 
-    const dateCmp = (b.model.releasedAt ?? "").localeCompare(a.model.releasedAt ?? "");
-    if (dateCmp !== 0) return dateCmp;
+    const aRelease = parseReleaseTimestamp(a.model.releasedAt) ?? -Infinity;
+    const bRelease = parseReleaseTimestamp(b.model.releasedAt) ?? -Infinity;
+    if (bRelease !== aRelease) return bRelease - aRelease;
 
     return a.model.slug.localeCompare(b.model.slug);
   });
@@ -334,8 +337,8 @@ export function formatUsd(value: number | null): string {
   if (value === null || !Number.isFinite(value)) return "—";
   if (value <= 0) return "$0.00";
   if (value < 0.0001) return "<$0.0001";
-  if (value < 0.01) return `$${value.toFixed(4)}`;
-  if (value < 0.1) return `$${value.toFixed(3)}`;
+  if (value < 0.00995) return `$${value.toFixed(4)}`;
+  if (value < 0.0995) return `$${value.toFixed(3)}`;
   if (value < 1) return `$${value.toFixed(2)}`;
   return `$${value.toLocaleString("en-US", {
     minimumFractionDigits: 2,

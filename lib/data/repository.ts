@@ -1,11 +1,11 @@
 import { unstable_cache } from "next/cache";
-import { asc, desc, eq, isNull } from "drizzle-orm";
+import { asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { getCompanyPalette } from "@/lib/brand";
 import { COMPANIES, MODELS } from "@/lib/data/models";
 import type { CompanyItem, CompanySlug, ModelItem, ModelPriceHistoryPoint } from "@/lib/data/types";
 import { computeBlendedPrice } from "@/lib/pricing";
 import { createDbClient } from "@/lib/db";
-import { companies, models, prices, scores, benchmarks, sources } from "@/lib/db/schema";
+import { companies, models, prices, scores, benchmarks, sources, syncRuns } from "@/lib/db/schema";
 import { MODELS_PUBLIC_TAG, modelTag } from "@/lib/cache/tags";
 import { logError } from "@/lib/logging";
 
@@ -14,6 +14,8 @@ const FALLBACK_MODEL_META = new Map(MODELS.map((m) => [m.slug, m]));
 
 let lastGoodCompanies: CompanyItem[] | null = null;
 let lastGoodModels: ModelItem[] | null = null;
+let inFlightCompanies: Promise<CompanyItem[]> | null = null;
+let inFlightModels: Promise<ModelItem[]> | null = null;
 
 export class DatabaseUnavailableError extends Error {
   constructor(message = "Database is temporarily unavailable.") {
@@ -24,6 +26,7 @@ export class DatabaseUnavailableError extends Error {
 
 export interface ActivePriceMeta {
   effectiveFrom: Date;
+  lastCheckedAt?: Date | null;
   notes: string | null;
   sourceUrl: string | null;
   sourcePublisher: string | null;
@@ -35,13 +38,14 @@ export function resolvePriceCheckedAt(
 ): string | null {
   if (
     price &&
-    (price.notes?.includes("verified:") ||
+    (price.lastCheckedAt ||
+      price.notes?.includes("verified:") ||
       price.sourceUrl?.includes("openrouter.ai") ||
       price.sourcePublisher === "OpenRouter" ||
       !modelMeta ||
       modelMeta.priceCheckedAt !== null)
   ) {
-    return price.effectiveFrom.toISOString().slice(0, 10);
+    return (price.lastCheckedAt ?? price.effectiveFrom).toISOString().slice(0, 10);
   }
   return modelMeta?.priceCheckedAt ?? null;
 }
@@ -239,14 +243,24 @@ async function fetchLastUpdatedLabelFromDb(): Promise<string> {
   }
   const { db, client } = createDbClient();
   try {
+    const [latestSync] = await db
+      .select({ finishedAt: syncRuns.finishedAt })
+      .from(syncRuns)
+      .where(inArray(syncRuns.status, ["succeeded", "partial"]))
+      .orderBy(desc(syncRuns.finishedAt), desc(syncRuns.id))
+      .limit(1);
+    if (latestSync?.finishedAt) {
+      return `Updated ${latestSync.finishedAt.toISOString().slice(0, 10)}`;
+    }
     const [latestPrice] = await db
-      .select({ effectiveFrom: prices.effectiveFrom })
+      .select({ lastCheckedAt: prices.lastCheckedAt, effectiveFrom: prices.effectiveFrom })
       .from(prices)
       .where(isNull(prices.effectiveTo))
-      .orderBy(desc(prices.effectiveFrom))
+      .orderBy(desc(prices.lastCheckedAt), desc(prices.effectiveFrom))
       .limit(1);
-    if (latestPrice?.effectiveFrom) {
-      return `Updated ${latestPrice.effectiveFrom.toISOString().slice(0, 10)}`;
+    const ts = latestPrice?.lastCheckedAt ?? latestPrice?.effectiveFrom;
+    if (ts) {
+      return `Updated ${ts.toISOString().slice(0, 10)}`;
     }
     return "Database active";
   } catch (err) {
@@ -287,33 +301,39 @@ async function withPublicCache<T>(
 }
 
 export async function getCompanies(): Promise<CompanyItem[]> {
-  try {
-    const result = await withPublicCache(
-      fetchCompaniesFromDb,
-      ["repository:companies"],
-      [MODELS_PUBLIC_TAG],
-    );
-    lastGoodCompanies = result;
-    return result;
-  } catch (err) {
-    if (lastGoodCompanies) return lastGoodCompanies;
-    throw err;
-  }
+  if (inFlightCompanies) return inFlightCompanies;
+  const run = withPublicCache(fetchCompaniesFromDb, ["repository:companies"], [MODELS_PUBLIC_TAG])
+    .then((result) => {
+      lastGoodCompanies = result;
+      return result;
+    })
+    .catch((err) => {
+      if (lastGoodCompanies) return lastGoodCompanies;
+      throw err;
+    })
+    .finally(() => {
+      inFlightCompanies = null;
+    });
+  inFlightCompanies = run;
+  return run;
 }
 
 export async function getModels(): Promise<ModelItem[]> {
-  try {
-    const result = await withPublicCache(
-      fetchModelsFromDb,
-      ["repository:models"],
-      [MODELS_PUBLIC_TAG],
-    );
-    lastGoodModels = result;
-    return result;
-  } catch (err) {
-    if (lastGoodModels) return lastGoodModels;
-    throw err;
-  }
+  if (inFlightModels) return inFlightModels;
+  const run = withPublicCache(fetchModelsFromDb, ["repository:models"], [MODELS_PUBLIC_TAG])
+    .then((result) => {
+      lastGoodModels = result;
+      return result;
+    })
+    .catch((err) => {
+      if (lastGoodModels) return lastGoodModels;
+      throw err;
+    })
+    .finally(() => {
+      inFlightModels = null;
+    });
+  inFlightModels = run;
+  return run;
 }
 
 export async function getModel(slug: string): Promise<ModelItem | null> {
@@ -392,7 +412,7 @@ export async function fetchModelPriceHistoryFromDb(
       slug,
       message: err instanceof Error ? err.message : String(err),
     });
-    return [];
+    throw new DatabaseUnavailableError();
   } finally {
     await client.end();
   }
@@ -402,9 +422,13 @@ export async function getModelPriceHistory(slug: string): Promise<ModelPriceHist
   if (!/^[a-z0-9-]+$/.test(slug)) return [];
   const existing = await getModel(slug);
   if (!existing) return [];
-  return withPublicCache(
-    () => fetchModelPriceHistoryFromDb(slug),
-    [`repository:price-history:${slug}`],
-    [MODELS_PUBLIC_TAG, modelTag(slug)],
-  );
+  try {
+    return await withPublicCache(
+      () => fetchModelPriceHistoryFromDb(slug),
+      [`repository:price-history:${slug}`],
+      [MODELS_PUBLIC_TAG, modelTag(slug)],
+    );
+  } catch {
+    return [];
+  }
 }

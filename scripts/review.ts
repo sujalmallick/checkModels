@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { createDbClient, type DbClient } from "@/lib/db";
 import { stagingChanges } from "@/lib/db/schema";
 import { approveStagedChange, rejectStagedChange } from "@/lib/db/staging-review";
+import { triggerRemoteRevalidate } from "@/lib/sync/remote-revalidate";
 
 function assertCliRuntime(): string {
   if (process.env.NEXT_RUNTIME) {
@@ -44,20 +45,6 @@ async function listStaged(db: DbClient, stateFilter: string) {
     console.log(
       `#${r.id} [${r.state}] ${r.entity} | ${String(p.slug ?? "?")} (${String(p.name ?? "")}) | conf=${r.confidence ?? "-"} | src=${String(p.sourcePublisher ?? "")}`,
     );
-  }
-}
-
-async function triggerRemoteRevalidate() {
-  const revalidateUrl = process.env.REVALIDATE_URL?.trim();
-  const revalidateSecret = process.env.REVALIDATE_SECRET?.trim();
-  if (revalidateUrl && revalidateSecret) {
-    const res = await fetch(revalidateUrl, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${revalidateSecret}` },
-    });
-    if (!res.ok) {
-      console.warn(`Cache revalidation endpoint returned HTTP ${res.status}.`);
-    }
   }
 }
 

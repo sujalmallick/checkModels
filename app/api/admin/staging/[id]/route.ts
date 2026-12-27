@@ -73,9 +73,31 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     );
   }
 
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return NextResponse.json(
+      { error: "Content-Type must be application/json." },
+      { status: 415, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+  const contentLength = Number(request.headers.get("content-length") ?? 0);
+  if (Number.isFinite(contentLength) && contentLength > 32 * 1024) {
+    return NextResponse.json(
+      { error: "Payload too large." },
+      { status: 413, headers: { "Cache-Control": "no-store" } },
+    );
+  }
+
   let body: unknown;
   try {
-    body = await request.json();
+    const raw = await request.text();
+    if (Buffer.byteLength(raw, "utf8") > 32 * 1024) {
+      return NextResponse.json(
+        { error: "Payload too large." },
+        { status: 413, headers: { "Cache-Control": "no-store" } },
+      );
+    }
+    body = JSON.parse(raw);
   } catch {
     return NextResponse.json(
       { error: "Invalid JSON body." },
