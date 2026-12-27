@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getModels } from "@/lib/data/repository";
+import { slimModelsForClient } from "@/lib/model-display";
 import { buildBreadcrumbJsonLd, buildSubpageMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { ComparePageClient } from "@/components/ComparePageClient";
@@ -63,7 +64,7 @@ export default async function ComparePage() {
             </div>
           }
         >
-          <ComparePageClient models={models} />
+          <ComparePageClient models={slimModelsForClient(models)} />
         </Suspense>
       </main>
       <Footer />

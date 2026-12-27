@@ -4,6 +4,7 @@ import { getCompanyPalette } from "@/lib/brand";
 import { COMPANIES, MODELS } from "@/lib/data/models";
 import type { CompanyItem, CompanySlug, ModelItem, ModelPriceHistoryPoint } from "@/lib/data/types";
 import { computeBlendedPrice } from "@/lib/pricing";
+import { isOpenRouterSourceUrl } from "@/lib/model-display";
 import { createDbClient } from "@/lib/db";
 import { companies, models, prices, scores, benchmarks, sources, syncRuns } from "@/lib/db/schema";
 import { MODELS_PUBLIC_TAG, modelTag } from "@/lib/cache/tags";
@@ -39,7 +40,7 @@ export function resolvePriceCheckedAt(
     price &&
     (price.lastCheckedAt ||
       price.notes?.includes("verified:") ||
-      price.sourceUrl?.includes("openrouter.ai") ||
+      isOpenRouterSourceUrl(price.sourceUrl) ||
       price.sourcePublisher === "OpenRouter" ||
       !modelMeta ||
       modelMeta.priceCheckedAt !== null)
@@ -50,7 +51,7 @@ export function resolvePriceCheckedAt(
 }
 
 function hasDatabaseConfigured(): boolean {
-  const url = process.env.DATABASE_URL;
+  const url = process.env.DATABASE_URL?.trim();
   return Boolean(url && !url.includes("replace-with"));
 }
 
@@ -73,7 +74,7 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
       return {
         slug,
         name: row.name,
-        website: row.website ?? meta?.website ?? "https://checkmodels.dev",
+        website: row.website ?? meta?.website ?? "",
         blurb: row.blurb ?? meta?.blurb ?? "",
         guide: meta?.guide ?? "",
         accentColor: palette.accent,
@@ -172,7 +173,12 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
 
     return modelRows.map((row) => {
       const comp = companyById.get(row.companyId);
-      const compSlug = (comp?.slug ?? "openai") as CompanySlug;
+      if (!comp) {
+        throw new DatabaseUnavailableError(
+          `Company row ${row.companyId} missing for model ${row.slug}; refusing to misattribute.`,
+        );
+      }
+      const compSlug = comp.slug as CompanySlug;
       const compMeta = FALLBACK_COMPANY_META.get(compSlug);
       const palette = getCompanyPalette(compSlug);
       const modelMeta = FALLBACK_MODEL_META.get(row.slug);
@@ -217,7 +223,7 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         lastCheckedAt: price?.lastCheckedAt
           ? price.lastCheckedAt.toISOString().slice(0, 10)
           : resolvePriceCheckedAt(price, modelMeta),
-        providerDocsUrl: modelMeta?.providerDocsUrl ?? comp?.website ?? "https://checkmodels.dev",
+        providerDocsUrl: modelMeta?.providerDocsUrl ?? comp.website ?? "",
         cardBg: palette.cardBg,
         cardSpine: palette.cardSpine,
         cardInk: palette.cardInk,

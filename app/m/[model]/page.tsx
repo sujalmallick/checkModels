@@ -5,7 +5,12 @@ import { getModel, getModelPriceHistory, getModels } from "@/lib/data/repository
 import { estimateWorkloadCost, formatUsd, WORKLOAD_PRESETS } from "@/lib/calculator";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { estimateLocalMemory } from "@/lib/hardware-fit";
-import { formatAccessLabel, resolveBestFor } from "@/lib/model-display";
+import {
+  formatAccessLabel,
+  isOpenRouterSourceUrl,
+  resolveBestFor,
+  slimModelsForClient,
+} from "@/lib/model-display";
 import {
   buildBreadcrumbJsonLd,
   buildModelJsonLd,
@@ -53,6 +58,7 @@ export async function generateMetadata({ params }: ModelPageProps): Promise<Meta
 export default async function ModelDetailPage({ params }: ModelPageProps) {
   const { model: slug } = await params;
   const [allModels, priceHistory] = await Promise.all([getModels(), getModelPriceHistory(slug)]);
+  const slimAllModels = slimModelsForClient(allModels);
   const model = allModels.find((m) => m.slug === slug);
   if (!model) notFound();
 
@@ -78,7 +84,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
       : `${model.companyName} ${model.openWeights ? "open-weights" : "hosted"} model supporting ${inputModalitiesLabel} input and ${outputModalitiesLabel} output${contextClause}.`;
 
   const isOpenRouterSource =
-    model.priceSourcePublisher === "OpenRouter" || model.priceSourceUrl.includes("openrouter.ai");
+    model.priceSourcePublisher === "OpenRouter" || isOpenRouterSourceUrl(model.priceSourceUrl);
   const pricingSourceNote = isOpenRouterSource
     ? model.priceCheckedAt
       ? `OpenRouter · ${model.priceCheckedAt}`
@@ -146,14 +152,16 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <CopyApiIdButton apiId={model.apiId} />
-            <a
-              href={model.providerDocsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="touch-target-44 inline-flex items-center rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-medium text-[var(--paper)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
-            >
-              Provider docs ↗
-            </a>
+            {model.providerDocsUrl && (
+              <a
+                href={model.providerDocsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="touch-target-44 inline-flex items-center rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-medium text-[var(--paper)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+              >
+                Provider docs ↗
+              </a>
+            )}
             <Link
               href={`/compare?models=${model.slug}`}
               className="touch-target-44 inline-flex items-center rounded-full border border-[var(--line)] px-3.5 py-1.5 text-xs text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
@@ -251,7 +259,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                     </div>
                   </div>
                 </div>
-                <MigrationFinder model={model} allModels={allModels} />
+                <MigrationFinder model={model} allModels={slimAllModels} />
               </div>
             ),
             specs: (
@@ -347,7 +355,11 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
             ),
             "cost-calculator": (
               <div aria-labelledby="cost-calculator-heading">
-                <WorkloadCostCalculator models={[model]} allModels={allModels} defaultExpanded />
+                <WorkloadCostCalculator
+                  models={[model]}
+                  allModels={slimAllModels}
+                  defaultExpanded
+                />
               </div>
             ),
             "api-setup": (
@@ -380,7 +392,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                     <a
                       href={model.priceSourceUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
                     >
                       Primary pricing source ↗
@@ -467,7 +479,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                           <tr className="border-b border-[var(--line)]">
                             <td className="whitespace-nowrap py-3 pr-4 font-mono text-xs">
                               {model.priceSourcePublisher === "OpenRouter" ||
-                              model.priceSourceUrl.includes("openrouter.ai")
+                              isOpenRouterSourceUrl(model.priceSourceUrl)
                                 ? `OpenRouter (${model.priceCheckedAt ?? "date unknown"})`
                                 : (model.priceCheckedAt ?? "Price not verified")}
                             </td>
@@ -506,7 +518,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                   </Link>
                 </div>
                 <div className="mt-4 space-y-6">
-                  <ModelBenchmarkGraph model={model} allModels={allModels} />
+                  <ModelBenchmarkGraph model={model} allModels={slimAllModels} />
                   <BenchmarkList scores={model.scores} />
                 </div>
               </div>
