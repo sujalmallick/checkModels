@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { readBoundedText } from "@/lib/api/read-bounded-text";
 import { logError, trackSecuritySpike } from "@/lib/logging";
-import { getClientIp, getSensitiveApiRateLimiter } from "@/lib/rate-limit";
+import { getClientIp, getSensitiveApiRateLimiter, getUpstashRedisConfig } from "@/lib/rate-limit";
 import { SchemaDriftError, SyncAlreadyRunningError } from "@/lib/sync/live-sync";
 import {
   MAX_WEBHOOK_BODY_BYTES,
@@ -23,15 +23,6 @@ const REPLAY_TTL_MS = REPLAY_TTL_SECONDS * 1000;
 const MAX_REPLAY_ENTRIES = 2_000;
 const seenDeliveries = new Map<string, number>();
 
-function getUpstashConfig(): { url: string; token: string } | null {
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-  if (!url || !token || url.includes("replace-with") || token.includes("replace-with")) {
-    return null;
-  }
-  return { url: url.replace(/\/+$/, ""), token };
-}
-
 function claimMemoryReplay(key: string, nowMs: number): boolean {
   for (const [k, exp] of seenDeliveries) {
     if (exp <= nowMs) seenDeliveries.delete(k);
@@ -49,7 +40,7 @@ function claimMemoryReplay(key: string, nowMs: number): boolean {
 }
 
 async function claimReplayKey(key: string, nowMs: number): Promise<boolean> {
-  const upstash = getUpstashConfig();
+  const upstash = getUpstashRedisConfig();
   if (upstash) {
     try {
       const redisKey = `webhook:replay:${key}`;
@@ -79,7 +70,7 @@ async function claimReplayKey(key: string, nowMs: number): Promise<boolean> {
 
 async function releaseReplayKey(key: string): Promise<void> {
   seenDeliveries.delete(key);
-  const upstash = getUpstashConfig();
+  const upstash = getUpstashRedisConfig();
   if (upstash) {
     try {
       const redisKey = `webhook:replay:${key}`;
