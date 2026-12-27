@@ -23,7 +23,9 @@ function fmtPricePair(val: unknown): string {
   const inp = obj.inputPerMtok;
   const out = obj.outputPerMtok;
   if (inp == null && out == null) return "—";
-  return `$${inp ?? "—"} / $${out ?? "—"}`;
+  const inpStr = inp != null ? `$${inp}` : "—";
+  const outStr = out != null ? `$${out}` : "—";
+  return `${inpStr} / ${outStr}`;
 }
 
 export function AdminOpsStatusStrip({
@@ -199,6 +201,7 @@ export function AdminSnapshotsPanel({
                         <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                           <input
                             type="text"
+                            aria-label="Rollback reason"
                             value={reason}
                             onChange={(e) => setReason(e.target.value)}
                             placeholder="Reason (optional)"

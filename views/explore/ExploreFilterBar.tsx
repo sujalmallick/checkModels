@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import type { ChartPoint } from "@/lib/data/explore-fixture";
 import type { CompanyItem, CompanySlug } from "@/lib/data/types";
@@ -65,6 +65,13 @@ export function ExploreFilterBar({
 }: ExploreFilterBarProps) {
   const [findQuery, setFindQuery] = useState("");
   const [findOpen, setFindOpen] = useState(false);
+  const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+    };
+  }, []);
 
   const labCounts = useMemo(() => {
     const map = new Map<CompanySlug, number>();
@@ -122,7 +129,10 @@ export function ExploreFilterBar({
             type="search"
             value={findQuery}
             onFocus={() => setFindOpen(true)}
-            onBlur={() => setTimeout(() => setFindOpen(false), 160)}
+            onBlur={() => {
+              if (blurTimerRef.current) clearTimeout(blurTimerRef.current);
+              blurTimerRef.current = setTimeout(() => setFindOpen(false), 160);
+            }}
             onChange={(e) => {
               setFindQuery(e.target.value);
               setFindOpen(true);
@@ -147,6 +157,11 @@ export function ExploreFilterBar({
                       disabled={disabled}
                       onMouseDown={(e) => {
                         e.preventDefault();
+                        onTogglePin(p.slug);
+                        setFindQuery("");
+                        setFindOpen(false);
+                      }}
+                      onClick={() => {
                         onTogglePin(p.slug);
                         setFindQuery("");
                         setFindOpen(false);

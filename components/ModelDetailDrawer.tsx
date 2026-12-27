@@ -57,7 +57,9 @@ export function ModelDetailDrawer({
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (e.defaultPrevented) return;
         e.preventDefault();
+        e.stopPropagation();
         onCloseRef.current();
         return;
       }

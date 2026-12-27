@@ -15,15 +15,24 @@ function assertCliRuntime(): string {
   return writeUrl;
 }
 
+const VALID_STATES = new Set(["pending", "approved", "rejected", "all"]);
+
 function parseFlag(args: string[], flag: string): string | undefined {
   const idx = args.indexOf(flag);
   if (idx >= 0 && idx + 1 < args.length) {
-    return args[idx + 1];
+    const val = args[idx + 1];
+    if (val && !val.startsWith("--")) {
+      return val;
+    }
+    throw new Error(`Missing value for flag ${flag}.`);
   }
   return undefined;
 }
 
 async function listStaged(db: DbClient, stateFilter: string) {
+  if (!VALID_STATES.has(stateFilter)) {
+    throw new Error(`Invalid state filter "${stateFilter}". Use pending|approved|rejected|all.`);
+  }
   const query =
     stateFilter === "all"
       ? db.select().from(stagingChanges).orderBy(desc(stagingChanges.id)).limit(100)
@@ -64,7 +73,7 @@ async function main() {
 
   if (command === "approve") {
     const id = Number(arg1);
-    if (!Number.isInteger(id) || id <= 0) {
+    if (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647) {
       throw new Error("Usage: review approve <id> [--kind ...] [--tier ...]");
     }
     await approveStagedChange({
@@ -80,7 +89,7 @@ async function main() {
 
   if (command === "reject") {
     const id = Number(arg1);
-    if (!Number.isInteger(id) || id <= 0) {
+    if (!Number.isInteger(id) || id <= 0 || id > 2_147_483_647) {
       throw new Error("Usage: review reject <id> [--reason ...]");
     }
     await rejectStagedChange({
@@ -92,7 +101,7 @@ async function main() {
     return;
   }
 
-  console.log("Usage: npm run review -- <list|approve|reject> [args]");
+  throw new Error("Usage: npm run review -- <list|approve|reject> [args]");
 }
 
 main().catch((err: unknown) => {

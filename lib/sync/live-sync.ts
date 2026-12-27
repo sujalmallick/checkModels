@@ -1661,16 +1661,18 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
       }
     });
   } catch (err) {
-    await recordSyncRun({
-      source: sourceMode,
-      trigger,
-      status: "failed",
-      startedAt: now,
-      finishedAt: new Date(),
-      droppedRows: droppedOpenRouter + droppedAa,
-      warnings,
-      errorMessage: err instanceof Error ? err.message : String(err),
-    });
+    if (!(err instanceof SyncAlreadyRunningError)) {
+      await recordSyncRun({
+        source: sourceMode,
+        trigger,
+        status: "failed",
+        startedAt: now,
+        finishedAt: new Date(),
+        droppedRows: droppedOpenRouter + droppedAa,
+        warnings,
+        errorMessage: err instanceof Error ? err.message : String(err),
+      });
+    }
     throw err;
   } finally {
     await client.end();
