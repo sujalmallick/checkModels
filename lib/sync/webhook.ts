@@ -2,6 +2,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { revalidateModelTags } from "@/lib/cache/tags";
+import { lockModelSlugWrite, lockModelWrite } from "@/lib/db/locks";
 import { createWriteDbClient } from "@/lib/db";
 import {
   auditLog,
@@ -123,8 +124,12 @@ export function verifyWebhookSignature(params: {
     return { ok: false, reason: "missing_headers" };
   }
 
-  const ts = Number(params.timestampHeader.trim());
-  if (!Number.isInteger(ts) || ts <= 0) {
+  const trimmedTs = params.timestampHeader.trim();
+  if (!/^[1-9]\d*$/.test(trimmedTs)) {
+    return { ok: false, reason: "invalid_timestamp" };
+  }
+  const ts = Number(trimmedTs);
+  if (!Number.isSafeInteger(ts) || ts <= 0) {
     return { ok: false, reason: "invalid_timestamp" };
   }
 
@@ -214,16 +219,11 @@ export async function processWebhookPayload(
         throw new Error("Unable to resolve source row for webhook update.");
       }
 
-      // Serialize concurrent updates for the same model slug when running against Postgres
-      if (typeof (tx as unknown as { execute?: unknown }).execute === "function") {
-        const lockKey = createHash("sha256")
-          .update(`webhook-model:${slug}`)
-          .digest()
-          .readInt32BE(0);
-        await (tx as unknown as { execute: (q: unknown) => Promise<unknown> }).execute(
-          sql`SELECT pg_advisory_xact_lock(${lockKey})`,
-        );
-      }
+      // Serialize concurrent updates for the same model slug/ID across all writers
+      await lockModelSlugWrite(
+        tx as unknown as { execute?: (q: unknown) => Promise<unknown> },
+        slug,
+      );
 
       const [existingModel] = await tx
         .select({
@@ -289,6 +289,11 @@ export async function processWebhookPayload(
         }
         return;
       }
+
+      await lockModelWrite(
+        tx as unknown as { execute?: (q: unknown) => Promise<unknown> },
+        existingModel.id,
+      );
 
       const [companyRow] = await tx
         .select({ slug: companies.slug })

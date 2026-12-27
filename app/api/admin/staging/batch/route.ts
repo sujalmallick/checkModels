@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readBoundedText } from "@/lib/api/read-bounded-text";
 import { z } from "zod";
 import { getAdminSession, isValidSameOrigin } from "@/lib/auth/admin";
 import {
@@ -67,16 +68,20 @@ export async function POST(request: Request) {
     );
   }
 
+  const readRes = await readBoundedText(request, 64 * 1024);
+  if (!readRes.ok) {
+    return NextResponse.json(
+      { error: readRes.reason === "too_large" ? "Payload too large." : "Unable to read body." },
+      {
+        status: readRes.reason === "too_large" ? 413 : 400,
+        headers: { "Cache-Control": "no-store" },
+      },
+    );
+  }
+
   let body: unknown;
   try {
-    const raw = await request.text();
-    if (Buffer.byteLength(raw, "utf8") > 64 * 1024) {
-      return NextResponse.json(
-        { error: "Payload too large." },
-        { status: 413, headers: { "Cache-Control": "no-store" } },
-      );
-    }
-    body = JSON.parse(raw);
+    body = JSON.parse(readRes.text);
   } catch {
     return NextResponse.json(
       { error: "Invalid JSON body." },

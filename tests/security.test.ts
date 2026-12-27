@@ -25,6 +25,7 @@ import {
 
 describe("Security baseline & hostile input tests", () => {
   beforeEach(() => {
+    vi.stubEnv("TRUST_PROXY_HEADERS", "1");
     resetMemoryRateLimiterForTests();
   });
 
@@ -131,7 +132,8 @@ describe("Security baseline & hostile input tests", () => {
           "x-vercel-forwarded-for": "203.0.113.5",
         },
       });
-      expect(getClientIp(reqOffVercel)).toBe("5.6.7.8");
+      // Without TRUST_PROXY_HEADERS=1 or VERCEL=1, proxy headers are ignored
+      expect(getClientIp(reqOffVercel)).toBe("127.0.0.1");
 
       process.env.TRUST_PROXY_HEADERS = "1";
       expect(getClientIp(reqOffVercel)).toBe("9.9.9.9");
@@ -145,6 +147,7 @@ describe("Security baseline & hostile input tests", () => {
       else process.env.TRUST_PROXY_HEADERS = prevTrust;
     }
 
+    vi.stubEnv("TRUST_PROXY_HEADERS", "1");
     const reqWithXffOnly = new Request("http://localhost:3000/api/v1/models", {
       headers: { "x-forwarded-for": "1.2.3.4, 198.51.100.2" },
     });
@@ -165,6 +168,7 @@ describe("Security baseline & hostile input tests", () => {
   });
 
   it("rate-limits /api/cron/sync after 20 requests per minute with 429", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
     for (let i = 0; i < 20; i++) {
       const res = await getCronSync(
         new Request("http://localhost:3000/api/cron/sync", {
@@ -180,6 +184,7 @@ describe("Security baseline & hostile input tests", () => {
     );
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("retry-after")).toBeTruthy();
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("security_spike_detected"));
   });
 
   it("falls back to MemoryRateLimiter when Upstash fails with a network error without leaking secrets", async () => {
@@ -230,6 +235,7 @@ describe("Security baseline & hostile input tests", () => {
   });
 
   it("rate-limits OAuth and logout routes after 20 requests with 429 and no-store", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("GITHUB_CLIENT_ID", "");
     vi.stubEnv("GITHUB_CLIENT_SECRET", "");
     vi.stubEnv("ADMIN_GITHUB_ID", "");

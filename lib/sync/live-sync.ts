@@ -121,15 +121,19 @@ export function isSafeAutoPriceChange(
 
   if (!current) return true;
 
-  const pairs: Array<[number | null, number | null]> = [
+  const pairs: Array<[number | null | undefined, number | null | undefined]> = [
     [current.inputPerMtok, nextIn],
     [current.outputPerMtok, nextOut],
+    [current.cachedInputPerMtok, next.cachedInputPerMtok],
   ];
   for (const [oldVal, newVal] of pairs) {
-    if (oldVal === 0 && newVal !== null && newVal > 0) {
+    if (oldVal === 0 && newVal != null && newVal > 0) {
       return false;
     }
-    if (oldVal !== null && oldVal > 0 && newVal !== null && newVal > 0) {
+    if (oldVal != null && oldVal > 0 && newVal === 0) {
+      return false;
+    }
+    if (oldVal != null && oldVal > 0 && newVal != null && newVal > 0) {
       const ratio = Math.max(newVal / oldVal, oldVal / newVal);
       if (ratio > MAX_AUTO_PRICE_RATIO) return false;
     }
@@ -562,11 +566,15 @@ function normalizeMatchKey(name: string): string {
     .trim();
 }
 
-async function findSourceId(db: DbClient, url: string): Promise<number | null> {
+async function findSourceId(db: DbClient, url: string, publisher?: string): Promise<number | null> {
   const existing = await db
     .select({ id: sources.id })
     .from(sources)
-    .where(eq(sources.url, url))
+    .where(
+      publisher
+        ? and(eq(sources.url, url), eq(sources.publisher, publisher))
+        : eq(sources.url, url),
+    )
     .limit(1);
   return existing[0]?.id ?? null;
 }
@@ -875,7 +883,18 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
   const aaKey = process.env.AA_API_KEY?.trim();
 
   if (sourceMode === "artificialanalysis" && !aaKey) {
-    throw new Error("AA_API_KEY is required when syncing Artificial Analysis only.");
+    const err = new Error("AA_API_KEY is required when syncing Artificial Analysis only.");
+    await recordSyncRun({
+      source: sourceMode,
+      trigger,
+      status: "failed",
+      startedAt: now,
+      finishedAt: new Date(),
+      droppedRows: droppedOpenRouter + droppedAa,
+      warnings,
+      errorMessage: err.message,
+    });
+    throw err;
   }
 
   if (aaKey && (sourceMode === "all" || sourceMode === "artificialanalysis")) {
@@ -889,6 +908,16 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
       }
     } catch (err) {
       if (sourceMode === "artificialanalysis") {
+        await recordSyncRun({
+          source: sourceMode,
+          trigger,
+          status: "failed",
+          startedAt: now,
+          finishedAt: new Date(),
+          droppedRows: droppedOpenRouter + droppedAa,
+          warnings,
+          errorMessage: err instanceof Error ? err.message : String(err),
+        });
         throw err;
       }
       warnings.push(
@@ -929,7 +958,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
           throw new SyncAlreadyRunningError();
         }
       }
-      let orSourceId = await findSourceId(txDb, OPENROUTER_SOURCE_URL);
+      let orSourceId = await findSourceId(txDb, OPENROUTER_SOURCE_URL, "OpenRouter");
       if (!orSourceId) {
         await txDb
           .insert(sources)
@@ -1285,6 +1314,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             const nextPair = {
               inputPerMtok: inputPerMtok !== null ? Number(inputPerMtok) : null,
               outputPerMtok: outputPerMtok !== null ? Number(outputPerMtok) : null,
+              cachedInputPerMtok: cachedInputPerMtok !== null ? Number(cachedInputPerMtok) : null,
             };
             if (isSafeAutoPriceChange(null, nextPair)) {
               newPriceInserts.push({
@@ -1296,6 +1326,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
                 isPreferred: true,
                 effectiveFrom: now,
                 effectiveTo: null,
+                lastCheckedAt: now,
                 sourceId: orSourceId,
               });
             } else if (!pendingKeys.has(`price:${slug}`)) {

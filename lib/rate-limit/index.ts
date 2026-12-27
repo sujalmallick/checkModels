@@ -98,8 +98,12 @@ export class UpstashRateLimiter implements RateLimiter {
     this.fallbackLimiter = new MemoryRateLimiter(limit, windowSeconds * 1000);
   }
 
-  async check(key: string): Promise<RateLimitResult> {
-    const bucketKey = `${this.prefix}:${key}:${Math.floor(Date.now() / (this.windowSeconds * 1000))}`;
+  async check(rawKey: string): Promise<RateLimitResult> {
+    const key = rawKey.slice(0, MAX_RATE_LIMIT_KEY_LENGTH);
+    const nowSec = Math.floor(Date.now() / 1000);
+    const bucket = Math.floor(nowSec / this.windowSeconds);
+    const resetSeconds = Math.max(this.windowSeconds - (nowSec % this.windowSeconds), 1);
+    const bucketKey = `${this.prefix}:${key}:${bucket}`;
     try {
       const baseUrl = this.restUrl.replace(/\/+$/, "");
       const res = await fetch(`${baseUrl}/pipeline`, {
@@ -120,20 +124,23 @@ export class UpstashRateLimiter implements RateLimiter {
         throw new Error(`Upstash rate limit request failed with ${res.status}`);
       }
 
-      const data = (await res.json()) as Array<{ result?: number }>;
+      const data = (await res.json()) as Array<{ result?: number | null }>;
       if (!Array.isArray(data)) {
         throw new Error("Upstash rate limit returned invalid payload");
       }
       const rawResult = data[0]?.result;
-      const count = rawResult === undefined ? 1 : Number(rawResult);
-      if (!Number.isFinite(count)) {
+      if (rawResult === null || rawResult === undefined) {
+        throw new Error("Upstash rate limit returned empty count");
+      }
+      const count = Number(rawResult);
+      if (!Number.isFinite(count) || count <= 0) {
         throw new Error("Upstash rate limit returned non-numeric count");
       }
       return {
         allowed: count <= this.limit,
         limit: this.limit,
         remaining: Math.max(this.limit - count, 0),
-        resetSeconds: this.windowSeconds,
+        resetSeconds,
       };
     } catch (err) {
       logError("upstash_rate_limit_failed", {
@@ -220,16 +227,16 @@ export function getClientIp(request: Request): string {
   if (process.env.TRUST_PROXY_HEADERS === "1") {
     const realIp = normalizeValidIp(request.headers.get("x-real-ip") ?? undefined);
     if (realIp) return realIp;
-  }
 
-  const forwarded = request.headers.get("x-forwarded-for");
-  if (forwarded) {
-    const parts = forwarded
-      .split(",")
-      .map((s) => s.trim())
-      .filter(Boolean);
-    const rightmost = normalizeValidIp(parts[parts.length - 1]);
-    if (rightmost) return rightmost;
+    const forwarded = request.headers.get("x-forwarded-for");
+    if (forwarded) {
+      const parts = forwarded
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const rightmost = normalizeValidIp(parts[parts.length - 1]);
+      if (rightmost) return rightmost;
+    }
   }
 
   return "127.0.0.1";
