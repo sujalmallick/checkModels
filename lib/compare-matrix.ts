@@ -172,6 +172,7 @@ function escapeMdCell(value: string): string {
 function escapeMdCode(value: string): string {
   const sanitized = value
     .replace(/[\r\n]+/g, " ")
+    .replace(/\\/g, "\\\\")
     .replace(/\|/g, "\\|")
     .trim();
   const matches = sanitized.match(/`+/g);

@@ -152,9 +152,9 @@ describe("Wave 7: caching, filters, chart math, domain logic & SEO", () => {
     expect(picks.map((m) => m.slug)).toEqual(["text-coder"]);
   });
 
-  it("formatCompareMarkdown does not double-escape angle brackets or backslashes inside API ID code spans", () => {
-    const md = formatCompareMarkdown([{ ...MODELS[0]!, apiId: "org/model<v1>\\beta" }]);
-    expect(md).toContain("`org/model<v1>\\beta`");
+  it("formatCompareMarkdown escapes pipes/backslashes without HTML-escaping angle brackets inside API ID code spans", () => {
+    const md = formatCompareMarkdown([{ ...MODELS[0]!, apiId: "org/model<v1>|a\\b" }]);
+    expect(md).toContain("`org/model<v1>\\|a\\\\b`");
     expect(md).not.toContain("&lt;");
     expect(md).not.toContain("&gt;");
   });
