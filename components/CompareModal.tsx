@@ -69,7 +69,9 @@ export function CompareModal({ open, models, onClose, onRemove }: CompareModalPr
 
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        if (e.defaultPrevented) return;
         e.preventDefault();
+        e.stopPropagation();
         onCloseRef.current();
         return;
       }

@@ -1,8 +1,8 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { COMPANIES, MODELS } from "@/lib/data/models";
-import { createDbClient, type DbClient } from "@/lib/db";
+import { createWriteDbClient, type DbClient } from "@/lib/db";
 import {
   benchmarks,
   companies,
@@ -128,7 +128,7 @@ export async function seedDatabase(db: DbClient, rawData: unknown): Promise<void
       throw new Error(`Unknown companySlug "${model.companySlug}" for model "${model.slug}"`);
     }
 
-    const [modelRow] = await db
+    await db
       .insert(models)
       .values({
         companyId,
@@ -148,32 +148,27 @@ export async function seedDatabase(db: DbClient, rawData: unknown): Promise<void
         bestFor: model.bestFor,
         description: model.description,
       })
-      .onConflictDoUpdate({
-        target: models.slug,
-        set: {
-          companyId,
-          name: model.name,
-          family: model.family,
-          apiId: model.apiId,
-          tier: model.tier,
-          modalitiesIn: model.modalitiesIn,
-          modalitiesOut: model.modalitiesOut,
-          contextTokens: model.contextTokens,
-          maxOutputTokens: model.maxOutputTokens,
-          openWeights: model.openWeights,
-          license: model.license,
-          releasedAt: model.releasedAt,
-          status: model.status,
-          bestFor: model.bestFor,
-          description: model.description,
-        },
-      })
-      .returning({ id: models.id });
+      .onConflictDoNothing({ target: models.slug });
 
-    if (!modelRow) throw new Error(`Failed to upsert model: ${model.slug}`);
+    const [modelRow] = await db
+      .select({ id: models.id })
+      .from(models)
+      .where(eq(models.slug, model.slug))
+      .limit(1);
+
+    if (!modelRow) throw new Error(`Failed to resolve model: ${model.slug}`);
 
     for (const price of model.prices) {
       const sourceId = await getOrCreateSource(db, price.source);
+      if (price.effectiveTo === null) {
+        const [activePrice] = await db
+          .select({ id: prices.id })
+          .from(prices)
+          .where(and(eq(prices.modelId, modelRow.id), isNull(prices.effectiveTo)))
+          .limit(1);
+        if (activePrice) continue;
+      }
+
       const existingPrice = await db
         .select({ id: prices.id })
         .from(prices)
@@ -198,6 +193,7 @@ export async function seedDatabase(db: DbClient, rawData: unknown): Promise<void
           isPreferred: price.isPreferred,
           effectiveFrom: price.effectiveFrom,
           effectiveTo: price.effectiveTo,
+          lastCheckedAt: price.effectiveFrom,
           sourceId,
         });
       }
@@ -208,6 +204,21 @@ export async function seedDatabase(db: DbClient, rawData: unknown): Promise<void
       if (!benchmarkId) {
         throw new Error(`Unknown benchmarkSlug "${score.benchmarkSlug}" for model "${model.slug}"`);
       }
+      if (score.isPreferred) {
+        const [preferredScore] = await db
+          .select({ id: scores.id })
+          .from(scores)
+          .where(
+            and(
+              eq(scores.modelId, modelRow.id),
+              eq(scores.benchmarkId, benchmarkId),
+              eq(scores.isPreferred, true),
+            ),
+          )
+          .limit(1);
+        if (preferredScore) continue;
+      }
+
       const sourceId = await getOrCreateSource(db, score.source);
       const existingScore = await db
         .select({ id: scores.id })
@@ -578,25 +589,31 @@ async function main() {
       rawJson = JSON.parse(rawText);
       console.log(`Loaded seed dataset from ${candidate}`);
       break;
-    } catch {
-      // try next candidate
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException)?.code === "ENOENT") {
+        continue;
+      }
+      throw err;
     }
   }
 
   const staticDataset = buildDatasetFromStaticCatalog();
-  const { db, client } = createDbClient();
+  const { db, client } = createWriteDbClient();
   try {
-    // Always merge static 16 models first, then upsert the 33 seed models without dropping any entry
-    await seedDatabase(db, staticDataset);
-    if (rawJson) {
-      const normalized = normalizeSeedDataset(rawJson);
-      await seedDatabase(db, normalized);
-      console.log(
-        `Seeded ${normalized.companies.length} companies and ${normalized.models.length} seed models (merged with static catalog).`,
-      );
-    } else {
-      console.log("No seed-models.json found; seeded static catalog only.");
-    }
+    await db.transaction(async (tx) => {
+      const txDb = tx as unknown as DbClient;
+      // Merge static 16 models first, then the 34 seed models without clobbering curated/live data
+      await seedDatabase(txDb, staticDataset);
+      if (rawJson) {
+        const normalized = normalizeSeedDataset(rawJson);
+        await seedDatabase(txDb, normalized);
+        console.log(
+          `Seeded ${normalized.companies.length} companies and ${normalized.models.length} seed models (merged with static catalog).`,
+        );
+      } else {
+        console.log("No seed-models.json found; seeded static catalog only.");
+      }
+    });
   } finally {
     await client.end();
   }

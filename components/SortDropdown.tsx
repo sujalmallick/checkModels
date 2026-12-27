@@ -134,6 +134,7 @@ export function SortDropdown({ value, onChange }: SortDropdownProps) {
           id={listId}
           role="listbox"
           aria-label="Sort order"
+          aria-activedescendant={`${listId}-opt-${SORT_OPTIONS[activeIndex]?.value ?? "default"}`}
           className="absolute left-0 top-full z-40 mt-1.5 min-w-[164px] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1 shadow-2xl"
         >
           {SORT_OPTIONS.map((opt, idx) => {
@@ -142,6 +143,7 @@ export function SortDropdown({ value, onChange }: SortDropdownProps) {
             return (
               <li
                 key={opt.value}
+                id={`${listId}-opt-${opt.value}`}
                 role="option"
                 aria-selected={selected}
                 onMouseEnter={() => setActiveIndex(idx)}

@@ -138,15 +138,18 @@ export function alignBenchmarks(models: readonly ModelItem[]): AlignedBenchmarkR
     }
   });
 
+  const LOWER_IS_BETTER_RE =
+    /\b(?:ttft|latency|time[\s-]to[\s-]first[\s-]token|error[\s-]rate|cost[\s-]per)\b/i;
   const rows: AlignedBenchmarkRow[] = [];
   for (const [key, entry] of rowMap.entries()) {
     const numericVals = entry.values.map((v) => (v ? v.numericValue : null));
+    const direction = LOWER_IS_BETTER_RE.test(`${key} ${entry.label}`) ? "min" : "max";
     rows.push({
       key,
       label: entry.label,
       kind: entry.kind,
       values: entry.values,
-      winnerIndexes: findWinnerIndexes(numericVals, "max"),
+      winnerIndexes: findWinnerIndexes(numericVals, direction),
     });
   }
 

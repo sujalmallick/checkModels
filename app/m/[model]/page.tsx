@@ -193,9 +193,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                           </span>
                         </p>
                       )}
-                      <p className="text-[11px] text-[var(--mute)]">
-                        {pricingSourceNote.replace(/^Price checked\s+/i, "Price effective ")}
-                      </p>
+                      <p className="text-[11px] text-[var(--mute)]">{pricingSourceNote}</p>
                       {model.lastCheckedAt && model.lastCheckedAt !== model.priceCheckedAt && (
                         <p className="font-mono text-[10px] text-[var(--mute)]">
                           Last checked {model.lastCheckedAt}

@@ -94,6 +94,13 @@ export function parseLiveBenchSnapshot(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(snapshotDate)) {
     throw new Error(`Invalid LiveBench snapshot date: ${snapshotDateRaw}`);
   }
+  const parsedDate = new Date(`${snapshotDate}T00:00:00Z`);
+  if (
+    !Number.isFinite(parsedDate.getTime()) ||
+    parsedDate.toISOString().slice(0, 10) !== snapshotDate
+  ) {
+    throw new Error(`Invalid LiveBench calendar date: ${snapshotDateRaw}`);
+  }
 
   const lines = csvText
     .split(/\r?\n/)
