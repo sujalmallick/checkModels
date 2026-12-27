@@ -281,6 +281,11 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
               );
             })}
           </div>
+          {rankedRows.length > 10 && (
+            <p className="mt-2 px-2 text-[11px] text-[var(--mute)]">
+              Showing top 10 of {rankedRows.length} scored models in this category.
+            </p>
+          )}
         </div>
       </div>
 

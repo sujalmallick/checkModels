@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { AdminAnalyticsBar } from "@/components/admin/AdminAnalyticsBar";
 import {
   AdminOpsStatusStrip,
@@ -33,6 +33,8 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
   const [activeTab, setActiveTab] = useState<AdminTab>("queue");
   const [opsOverview, setOpsOverview] = useState<OperationsOverview | null>(null);
   const [opsLoading, setOpsLoading] = useState(true);
+  const [opsError, setOpsError] = useState<string | null>(null);
+  const tabRefs = useRef<Partial<Record<AdminTab, HTMLButtonElement | null>>>({});
   const [stateFilter, setStateFilter] = useState<StagingState>("pending");
   const [entityFilter, setEntityFilter] = useState<EntityFilter>("all");
   const [selectedDate, setSelectedDate] = useState<string>(() =>
@@ -94,14 +96,20 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
 
   const loadOps = useCallback(async (signal?: AbortSignal) => {
     setOpsLoading(true);
+    setOpsError(null);
     try {
       const res = await fetch("/api/admin/ops", { cache: "no-store", signal });
-      if (res.ok && !signal?.aborted) {
-        const json = (await res.json()) as OperationsOverview;
-        setOpsOverview(json);
+      if (!signal?.aborted) {
+        if (res.ok) {
+          const json = (await res.json()) as OperationsOverview;
+          setOpsOverview(json);
+        } else {
+          setOpsError("Could not load operations status.");
+        }
       }
-    } catch {
-      // Keep existing overview on transient failure
+    } catch (err) {
+      if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) return;
+      setOpsError("Could not load operations status.");
     } finally {
       if (!signal?.aborted) setOpsLoading(false);
     }
@@ -316,7 +324,7 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
       </header>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-        <AdminOpsStatusStrip overview={opsOverview} pendingFallback={pendingVisibleRows.length} />
+        <AdminOpsStatusStrip overview={opsOverview} opsError={opsError} />
 
         <div
           role="tablist"
@@ -330,26 +338,54 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
               ["sync-runs", "Sync Runs"],
               ["audit", "Audit Log"],
             ] as const
-          ).map(([tabKey, label]) => (
-            <button
-              key={tabKey}
-              type="button"
-              role="tab"
-              aria-selected={activeTab === tabKey}
-              onClick={() => setActiveTab(tabKey)}
-              className={`rounded-full px-3.5 py-1.5 transition-colors ${
-                activeTab === tabKey
-                  ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
-                  : "text-[var(--mute)] hover:text-[var(--ink)]"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ).map(([tabKey, label], index, allTabs) => {
+            const selected = activeTab === tabKey;
+            const handleKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+              let nextIdx: number | null = null;
+              if (e.key === "ArrowRight") nextIdx = (index + 1) % allTabs.length;
+              else if (e.key === "ArrowLeft")
+                nextIdx = (index - 1 + allTabs.length) % allTabs.length;
+              else if (e.key === "Home") nextIdx = 0;
+              else if (e.key === "End") nextIdx = allTabs.length - 1;
+              if (nextIdx === null) return;
+              e.preventDefault();
+              const nextKey = allTabs[nextIdx]![0];
+              setActiveTab(nextKey);
+              tabRefs.current[nextKey]?.focus();
+            };
+            return (
+              <button
+                key={tabKey}
+                ref={(el) => {
+                  tabRefs.current[tabKey] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`admin-tab-${tabKey}`}
+                aria-selected={selected}
+                aria-controls={`admin-panel-${tabKey}`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => setActiveTab(tabKey)}
+                onKeyDown={handleKeyDown}
+                className={`min-h-[36px] rounded-full px-3.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                  selected
+                    ? "bg-[var(--ink)] font-medium text-[var(--paper)]"
+                    : "text-[var(--mute)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {label}
+              </button>
+            );
+          })}
         </div>
 
         {activeTab === "queue" && (
-          <>
+          <div
+            role="tabpanel"
+            id="admin-panel-queue"
+            aria-labelledby="admin-tab-queue"
+            className="space-y-6"
+          >
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h1 className="font-display text-2xl font-semibold tracking-tight">
@@ -515,15 +551,15 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
               </div>
             )}
 
-            {activeTab === "queue" && loading ? (
+            {loading ? (
               <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--mute)]">
                 Loading staged changes&hellip;
               </div>
-            ) : activeTab === "queue" && filteredRows.length === 0 ? (
+            ) : filteredRows.length === 0 ? (
               <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-8 text-center text-sm text-[var(--mute)]">
                 No {stateFilter === "all" ? "" : stateFilter} staged changes match this filter.
               </div>
-            ) : activeTab === "queue" ? (
+            ) : (
               <div className="space-y-3">
                 {filteredRows.map((row) => (
                   <StagedChangeCard
@@ -540,28 +576,37 @@ export function AdminReviewClient({ userLogin }: { userLogin: string }) {
                   />
                 ))}
               </div>
-            ) : null}
-          </>
+            )}
+          </div>
         )}
 
         {activeTab === "snapshots" && (
-          <AdminSnapshotsPanel
-            snapshots={opsOverview?.snapshots ?? []}
-            loading={opsLoading}
-            onRollbackSuccess={async (msg) => {
-              setToast(msg);
-              await Promise.all([loadData(stateFilter, selectedDate), loadOps()]);
-            }}
-          />
+          <div role="tabpanel" id="admin-panel-snapshots" aria-labelledby="admin-tab-snapshots">
+            <AdminSnapshotsPanel
+              snapshots={opsOverview?.snapshots ?? []}
+              loading={opsLoading}
+              onRollbackSuccess={async (msg) => {
+                setToast(msg);
+                await Promise.all([loadData(stateFilter, selectedDate), loadOps()]);
+              }}
+            />
+          </div>
         )}
 
         {activeTab === "sync-runs" && (
-          <AdminSyncRunsPanel syncRuns={opsOverview?.syncRuns ?? []} loading={opsLoading} />
+          <div role="tabpanel" id="admin-panel-sync-runs" aria-labelledby="admin-tab-sync-runs">
+            <AdminSyncRunsPanel syncRuns={opsOverview?.syncRuns ?? []} loading={opsLoading} />
+          </div>
         )}
 
         {/* Audit Log */}
         {activeTab === "audit" && (
-          <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5">
+          <section
+            role="tabpanel"
+            id="admin-panel-audit"
+            aria-labelledby="admin-tab-audit"
+            className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5"
+          >
             <h2 className="font-display text-lg font-semibold tracking-tight">Recent Audit Log</h2>
             {recentAudit.length === 0 ? (
               <p className="mt-2 text-xs text-[var(--mute)]">No audit entries yet.</p>

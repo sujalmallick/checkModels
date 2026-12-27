@@ -232,13 +232,16 @@ export function CheckModelsApp({
   // Keyboard shortcut 'C' to open compare modal
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const activeEl = document.activeElement as HTMLElement | null;
       if (
         (e.key === "c" || e.key === "C") &&
         !e.metaKey &&
         !e.ctrlKey &&
-        document.activeElement?.tagName !== "INPUT" &&
-        document.activeElement?.tagName !== "TEXTAREA" &&
-        document.activeElement?.tagName !== "SELECT"
+        !e.altKey &&
+        activeEl?.tagName !== "INPUT" &&
+        activeEl?.tagName !== "TEXTAREA" &&
+        activeEl?.tagName !== "SELECT" &&
+        !activeEl?.isContentEditable
       ) {
         if (compareSlugs.length > 0) {
           e.preventDefault();
