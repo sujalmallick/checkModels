@@ -266,13 +266,29 @@ describe("Part A: Seed completeness & truthful public JSON", () => {
 
     const mockDb = {
       select: vi.fn((fields?: Record<string, unknown>) => {
-        // 1. fetchLastUpdatedLabelFromDb price query
+        // 1. fetchLastUpdatedLabelFromDb queries (sync_runs first, then prices)
+        if (fields && "finishedAt" in fields) {
+          return {
+            from: () => ({
+              where: () => ({
+                orderBy: () => ({
+                  limit: async () => [{ finishedAt: new Date("2026-12-23T00:00:00Z") }],
+                }),
+              }),
+            }),
+          };
+        }
         if (fields && "effectiveFrom" in fields && !("modelId" in fields)) {
           return {
             from: () => ({
               where: () => ({
                 orderBy: () => ({
-                  limit: async () => [{ effectiveFrom: new Date("2026-12-23T00:00:00Z") }],
+                  limit: async () => [
+                    {
+                      lastCheckedAt: new Date("2026-12-23T00:00:00Z"),
+                      effectiveFrom: new Date("2026-12-23T00:00:00Z"),
+                    },
+                  ],
                 }),
               }),
             }),

@@ -1,20 +1,25 @@
 const SECRET_KEY_PATTERN = /(secret|token|password|authorization|cookie|dsn|database_url|key)/i;
 
-export function scrubObject(value: unknown): unknown {
+export function scrubObject(value: unknown, seen = new WeakSet<object>()): unknown {
   if (value === null || value === undefined) return value;
   if (typeof value === "string") {
-    return value.replace(/(bearer\s+)[a-z0-9._-]+/gi, "$1[REDACTED]");
-  }
-  if (Array.isArray(value)) {
-    return value.map(scrubObject);
+    return value
+      .replace(/(bearer\s+)[a-z0-9._-]+/gi, "$1[REDACTED]")
+      .replace(/(postgres(?:ql)?:\/\/[^:\s/]+:)[^@\s]+(@)/gi, "$1[REDACTED]$2")
+      .replace(/\b(gh[pousr]_[A-Za-z0-9_]{16,})\b/g, "[REDACTED_GH_TOKEN]");
   }
   if (typeof value === "object") {
+    if (seen.has(value)) return "[Circular]";
+    seen.add(value);
+    if (Array.isArray(value)) {
+      return value.map((item) => scrubObject(item, seen));
+    }
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (SECRET_KEY_PATTERN.test(k)) {
         out[k] = "[REDACTED]";
       } else {
-        out[k] = scrubObject(v);
+        out[k] = scrubObject(v, seen);
       }
     }
     return out;

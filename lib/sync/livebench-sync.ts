@@ -190,7 +190,7 @@ export function normalizeLiveBenchModelKey(raw: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/-\d{8}(?=-|$)/g, "")
-    .replace(/(?:-(?:thinking|auto|high|medium|low|xhigh|max|minimal|effort|\d+k))+$/g, "")
+    .replace(/(?:-(?:thinking|auto|high|medium|low|xhigh|minimal|effort|\d+k))+$/g, "")
     .replace(/^-|-$/g, "");
 }
 
@@ -217,7 +217,7 @@ export function matchLiveBenchModelSlug(
  */
 export function getLiveBenchEffortRank(upstreamModel: string): number {
   const s = upstreamModel.trim().toLowerCase();
-  if (/(?:^|-)xhigh(?:-|$)/.test(s) || /(?:^|-)max(?:-|$)/.test(s)) return 4;
+  if (/(?:^|-)xhigh(?:-|$)/.test(s)) return 4;
   if (/(?:^|-)high(?:-|$)/.test(s)) return 3;
   if (/(?:^|-)medium(?:-|$)/.test(s)) return 2;
   if (/(?:^|-)low(?:-|$)/.test(s) || /(?:^|-)minimal(?:-|$)/.test(s)) return 1;

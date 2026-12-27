@@ -160,7 +160,7 @@ describe("escapeCsvCell & CSV/JSON export", () => {
     });
 
     const csv = buildModelsCsv([model]);
-    const lines = csv.split("\n");
+    const lines = csv.split("\r\n");
     expect(lines).toHaveLength(2);
     expect(lines[0]).toBe(
       "slug,name,companySlug,companyName,apiId,contextTokens,maxOutputTokens,inputPerMtok,outputPerMtok,blendedPerMtok,openWeights,license,releasedAt,status,bestFor",

@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import type { Pool } from "@neondatabase/serverless";
 import { revalidateModelTags } from "@/lib/cache/tags";
@@ -131,7 +131,7 @@ export async function recordSyncRun(input: SyncRunRecordInput): Promise<void> {
 export async function listOperationsOverview(): Promise<OperationsOverview> {
   const { db, client } = createDbClient();
   try {
-    const [snapshotRows, syncRunRows, pendingRows] = await Promise.all([
+    const [snapshotRows, syncRunRows, pendingCountRows] = await Promise.all([
       db
         .select({
           id: publishSnapshots.id,
@@ -152,11 +152,7 @@ export async function listOperationsOverview(): Promise<OperationsOverview> {
         .orderBy(desc(publishSnapshots.createdAt), desc(publishSnapshots.id))
         .limit(40),
       db.select().from(syncRuns).orderBy(desc(syncRuns.startedAt), desc(syncRuns.id)).limit(30),
-      db
-        .select({ id: stagingChanges.id })
-        .from(stagingChanges)
-        .where(eq(stagingChanges.state, "pending"))
-        .limit(500),
+      db.select({ total: count() }).from(stagingChanges).where(eq(stagingChanges.state, "pending")),
     ]);
 
     const mappedSyncRuns: SyncRunListItem[] = syncRunRows.map((r) => ({
@@ -197,7 +193,7 @@ export async function listOperationsOverview(): Promise<OperationsOverview> {
       })),
       syncRuns: mappedSyncRuns,
       lastSync: mappedSyncRuns[0] ?? null,
-      pendingCount: pendingRows.length,
+      pendingCount: Number(pendingCountRows[0]?.total ?? 0),
     };
   } finally {
     await client.end();
@@ -264,6 +260,10 @@ export async function rollbackPublishSnapshot(params: {
           `Snapshot #${snapshotId} has no price change attached to roll back.`,
           409,
         );
+      }
+
+      if (typeof tx.execute === "function") {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${claimed.modelId})`);
       }
 
       // 2. Confirm newPriceId is still the active price (not superseded by a later change)

@@ -131,7 +131,8 @@ export function alignBenchmarks(models: readonly ModelItem[]): AlignedBenchmarkR
         };
         rowMap.set(normalizedKey, row);
       }
-      if (!row.values[modelIdx]) {
+      const existing = row.values[modelIdx];
+      if (!existing || (item.measuredAt && item.measuredAt > (existing.measuredAt ?? ""))) {
         row.values[modelIdx] = item;
       }
     }

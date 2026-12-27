@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import {
-  fetchPublicModelHistory,
+  getCachedPublicModelHistory,
   HistoryQuerySchema,
   HistorySlugSchema,
 } from "@/lib/api/model-history";
 import { computeEtag, PUBLIC_CACHE_CONTROL } from "@/lib/api/models-payload";
+import { etagMatches, hasDuplicateQueryParams } from "@/lib/api/public-json-response";
 import { DatabaseUnavailableError } from "@/lib/data/repository";
 import { trackSecuritySpike } from "@/lib/logging";
 import { getClientIp, getPublicApiRateLimiter } from "@/lib/rate-limit";
@@ -45,6 +46,12 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
   }
 
   const { searchParams } = new URL(request.url);
+  if (hasDuplicateQueryParams(searchParams)) {
+    return NextResponse.json(
+      { error: { code: "bad_request", message: "Duplicate query parameters are not allowed." } },
+      { status: 400, headers: { ...rateHeaders, "Cache-Control": "no-store" } },
+    );
+  }
   const rawQuery = Object.fromEntries(searchParams.entries());
   const parsedQuery = HistoryQuerySchema.safeParse(rawQuery);
   if (!parsedQuery.success) {
@@ -55,7 +62,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
   }
 
   try {
-    const payload = await fetchPublicModelHistory({
+    const payload = await getCachedPublicModelHistory({
       slug: parsedSlug.data,
       type: parsedQuery.data.type,
       limit: parsedQuery.data.limit,
@@ -82,7 +89,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
     }
 
     const etag = computeEtag(body);
-    if (request.headers.get("if-none-match") === etag) {
+    if (etagMatches(request.headers.get("if-none-match"), etag)) {
       return new NextResponse(null, {
         status: 304,
         headers: {

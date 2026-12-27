@@ -1,7 +1,9 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { IMMEDIATE_REVALIDATE_PROFILE, MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import { createWriteDbClient } from "@/lib/db";
+import { recordSyncRun } from "@/lib/db/rollback";
 import { benchmarks, models, scores, sources } from "@/lib/db/schema";
+import { triggerRemoteRevalidate } from "@/lib/sync/remote-revalidate";
 import {
   deduplicateLiveBenchMatches,
   fetchLatestLiveBenchSnapshot,
@@ -15,6 +17,7 @@ const LIVEBENCH_SYNC_ADVISORY_LOCK_KEY = 724_910_385;
 const dryRun = process.argv.includes("--dry-run");
 
 async function main() {
+  const startedAt = new Date();
   const snapshot = await fetchLatestLiveBenchSnapshot();
   for (const w of snapshot.warnings) {
     console.warn(`Warning: ${w}`);
@@ -81,6 +84,7 @@ async function main() {
 
     const measuredAt = new Date(`${snapshot.snapshotDate}T00:00:00.000Z`);
 
+    let insertedCount = 0;
     await db.transaction(async (tx) => {
       const lockRes = await tx.execute(
         sql`SELECT pg_try_advisory_xact_lock(${LIVEBENCH_SYNC_ADVISORY_LOCK_KEY}) AS locked`,
@@ -211,9 +215,23 @@ async function main() {
       if (rowsToInsert.length > 0) {
         await tx.insert(scores).values(rowsToInsert);
       }
+      insertedCount = rowsToInsert.length;
       console.log(
         `LiveBench sync complete: inserted ${rowsToInsert.length} scores (superseded ${idsToSupersede.length} prior preferred rows, ${unchanged} unchanged).`,
       );
+    });
+
+    await recordSyncRun({
+      source: "livebench",
+      trigger: "cli",
+      status: snapshot.warnings.length > 0 ? "partial" : "succeeded",
+      startedAt,
+      finishedAt: new Date(),
+      autoFilledSpecs: insertedCount,
+      droppedRows: snapshot.droppedValues,
+      unmatchedCount: unmatched.length,
+      snapshotRef: snapshot.snapshotDate,
+      warnings: snapshot.warnings,
     });
 
     try {
@@ -221,6 +239,7 @@ async function main() {
     } catch {
       // No Next.js incremental cache when run via CLI
     }
+    await triggerRemoteRevalidate();
   } finally {
     await client.end();
   }

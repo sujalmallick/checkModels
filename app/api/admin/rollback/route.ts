@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminSession, isValidSameOrigin } from "@/lib/auth/admin";
 import { RollbackError, rollbackPublishSnapshot } from "@/lib/db/rollback";
-import { logError } from "@/lib/logging";
+import { logError, trackSecuritySpike } from "@/lib/logging";
 import { getAdminRateLimiter } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -52,11 +52,18 @@ async function readBoundedText(request: Request, maxBytes: number): Promise<stri
 export async function POST(request: Request) {
   const session = await getAdminSession();
   if (!session) {
+    trackSecuritySpike("auth_401");
     return noStoreJson({ error: "Unauthorized" }, 401);
   }
 
   if (!isValidSameOrigin(request)) {
+    trackSecuritySpike("csrf_403");
     return noStoreJson({ error: "Invalid request origin." }, 403);
+  }
+
+  const contentType = request.headers.get("content-type") ?? "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    return noStoreJson({ error: "Content-Type must be application/json." }, 415);
   }
 
   const rl = await getAdminRateLimiter().check(`admin-rollback:${session.githubId}`);

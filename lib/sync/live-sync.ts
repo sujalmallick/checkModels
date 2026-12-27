@@ -522,6 +522,8 @@ function toPerMtokString(perTokenRaw: string | undefined): string | null {
   const parsed = Number(perTokenRaw);
   if (!Number.isFinite(parsed) || parsed < 0) return null;
   const perMtok = Math.round(parsed * 1_000_000 * 1_000_000) / 1_000_000;
+  // Guard Postgres numeric(12,6) upper bound (< 1_000_000)
+  if (!Number.isFinite(perMtok) || perMtok >= 1_000_000) return null;
   return perMtok.toString();
 }
 
@@ -566,9 +568,7 @@ async function findSourceId(db: DbClient, url: string): Promise<number | null> {
     .from(sources)
     .where(eq(sources.url, url))
     .limit(1);
-  if (existing[0]) return existing[0].id;
-  const anySource = await db.select({ id: sources.id }).from(sources).limit(1);
-  return anySource[0]?.id ?? null;
+  return existing[0]?.id ?? null;
 }
 
 export interface FetchRetryOptions {
@@ -929,31 +929,34 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
           throw new SyncAlreadyRunningError();
         }
       }
-      const orSourceId = await findSourceId(txDb, OPENROUTER_SOURCE_URL);
+      let orSourceId = await findSourceId(txDb, OPENROUTER_SOURCE_URL);
       if (!orSourceId) {
-        throw new Error("No source row found in sources table; seed initial sources first.");
+        await txDb
+          .insert(sources)
+          .values({
+            url: OPENROUTER_SOURCE_URL,
+            publisher: "OpenRouter",
+            title: "OpenRouter Models API",
+            fetchedAt: now,
+          })
+          .onConflictDoNothing();
+        orSourceId = await findSourceId(txDb, OPENROUTER_SOURCE_URL);
+      }
+      if (!orSourceId) {
+        throw new Error("Failed to resolve OpenRouter source row in sources table.");
       }
       let aaSourceId = await findSourceId(txDb, AA_SOURCE_URL);
-      if (aaModels.length > 0) {
-        const [exactAaSource] = await txDb
-          .select({ id: sources.id })
-          .from(sources)
-          .where(eq(sources.url, AA_SOURCE_URL))
-          .limit(1);
-        if (exactAaSource) {
-          aaSourceId = exactAaSource.id;
-        } else {
-          const [insertedAaSource] = await txDb
-            .insert(sources)
-            .values({
-              url: AA_SOURCE_URL,
-              publisher: "Artificial Analysis",
-              title: "Artificial Analysis Free Language Models API v2",
-              fetchedAt: now,
-            })
-            .returning({ id: sources.id });
-          if (insertedAaSource) aaSourceId = insertedAaSource.id;
-        }
+      if (aaModels.length > 0 && !aaSourceId) {
+        await txDb
+          .insert(sources)
+          .values({
+            url: AA_SOURCE_URL,
+            publisher: "Artificial Analysis",
+            title: "Artificial Analysis Free Language Models API v2",
+            fetchedAt: now,
+          })
+          .onConflictDoNothing();
+        aaSourceId = await findSourceId(txDb, AA_SOURCE_URL);
       }
       aaSourceId = aaSourceId ?? orSourceId;
 

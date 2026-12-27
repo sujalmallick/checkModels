@@ -1,37 +1,25 @@
 # ADR 0006: Content-Security-Policy (CSP) Strategy
 
-- **Status**: Proposed (awaiting Vercel Preview prototype verification)
-- **Date**: 2026-12-13
+- **Status**: Accepted (enforced via `proxy.ts` and `next.config.ts`)
+- **Date**: 2026-12-26
 
 ## Context
 
-Currently `middleware.ts` generates a per-request random `nonce` and emits `Content-Security-Policy-Report-Only`:
+Static and ISR pages (`/` `5m`, `/benchmarks` `5m`, `/compare` `5m`, `/c/[company]` `5m`, `/m/[model]` `5m`, `/use/[usecase]` `5m`, `/changelog` `5m`, `/glossary`) are prerendered at build time without a per-request nonce. Enforcing a nonce-based CSP would either break Next.js hydration scripts or force every page onto `force-dynamic`, adding Neon read load and TTFB.
 
-- `script-src 'self' 'nonce-<uuid>' 'strict-dynamic' https://va.vercel-scripts.com`
-- `style-src 'self' 'unsafe-inline'`
-- `img-src 'self' data: blob:`
-- `font-src 'self' data:`
-- `connect-src 'self' https://va.vercel-scripts.com https://vitals.vercel-insights.com`
+## Decision
 
-Evidence from `next build` shows `83` pages are prerendered as static/ISR (`/` `5m`, `/benchmarks` `1h`, `/compare` `1h`, `/c/[company]` `1h`, `/m/[model]` `5m`, `/use/[usecase]` `1h`, `/glossary`). Because static/ISR HTML is generated at build time without the per-request `nonce`, enforcing the current nonce policy would break Next.js hydration scripts on all static/ISR pages.
+1. **HTML/page routes (`proxy.ts`):** Enforce a host-based `Content-Security-Policy` preserving static/ISR caching:
+   - `default-src 'self'`
+   - `script-src 'self' 'unsafe-inline' https://va.vercel-scripts.com`
+   - `style-src 'self' 'unsafe-inline'`
+   - `img-src 'self' data: blob:`
+   - `font-src 'self' data:` (Next.js self-hosts `Inter` and `Inter_Tight`)
+   - `connect-src 'self' https://va.vercel-scripts.com https://vitals.vercel-insights.com`
+   - `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`, `object-src 'none'`
+2. **API / JSON / RSS routes (`next.config.ts`):** Because `proxy.ts` matcher excludes `/api/`, `/data/`, and `/rss.xml`, `next.config.ts` attaches `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'` directly to `/(api|data)/:path*` and `/rss.xml`.
 
-## Options Compared
+## Trade-offs
 
-### (a) Experimental SRI Hash-Based CSP (`experimental.sri.algorithm: 'sha256'`)
-
-- **Pros**: Allows static/ISR pages to remain statically cached while enforcing strict `script-src` hashes without `'unsafe-inline'`.
-- **Cons**: Experimental in Next.js 16 + Turbopack; third-party scripts (`https://va.vercel-scripts.com`) and dynamic inline scripts still require careful hash/allowlist handling.
-
-### (b) CSP Without Nonces and Without `unsafe-eval`
-
-- **Pros**: Works with all static/ISR pages without forcing dynamic rendering; blocks `eval()` (`unsafe-eval` omitted), `object-src 'none'`, `frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`.
-- **Cons**: Next.js static hydration scripts require either `'unsafe-inline'` or build-time hashes in `script-src` (unless paired with SRI hashes). `next/font/google` (`Inter`, `Inter_Tight`) self-hosts fonts at build time, so `font-src 'self' data:` is sufficient. Vercel Analytics requires `https://va.vercel-scripts.com` (`script-src`) and `https://vitals.vercel-insights.com` (`connect-src`).
-
-### (c) Per-Request Nonces with Dynamic Rendering (`export const dynamic = 'force-dynamic'`)
-
-- **Pros**: Strictest `script-src 'nonce-...' 'strict-dynamic'` without `'unsafe-inline'`.
-- **Cons**: Eliminates static/ISR caching on all `83` pages, increasing TTFB, Postgres read load, and Neon compute wakeups on every page view.
-
-## Decision & Next Step
-
-Keep `Content-Security-Policy-Report-Only` in `middleware.ts` for now. Test option (a) / (b) on a separate Vercel Preview branch, browse every route, and collect all `Content-Security-Policy-Report-Only` violation reports before switching to enforcing `Content-Security-Policy`.
+- `'unsafe-inline'` remains in `script-src` and `style-src` to preserve ISR without experimental SRI hashing; `unsafe-eval`, third-party script CDNs, framing, plugins, and form hijacking are all blocked.
+- Revisit experimental SRI hash-based CSP (`experimental.sri.algorithm: 'sha256'`) once stable in Next.js + Turbopack.
