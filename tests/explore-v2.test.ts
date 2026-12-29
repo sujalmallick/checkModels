@@ -339,11 +339,9 @@ describe("Analytics redesign math helpers", () => {
     expect(thinTicksByPixelGap([1, 2, 3, 6, 10, 11, 20], linearScale, 40)).toEqual([1, 6, 10, 20]);
   });
 
-  it("produces deterministic bounded horizontal jitter for Memory context columns", () => {
-    const a1 = computeMemoryJitterPx("claude-opus-5-6", 10);
-    const a2 = computeMemoryJitterPx("claude-opus-5-6", 10);
-    expect(a1).toBe(a2);
-    expect(Math.abs(a1)).toBeLessThanOrEqual(10);
+  it("disables horizontal jitter on Memory context columns so equal tiers align honestly", () => {
+    expect(computeMemoryJitterPx("claude-opus-5-6", 10)).toBe(0);
+    expect(computeMemoryJitterPx("gpt-4-1", 10)).toBe(0);
   });
 
   it("computes strictly dominated slugs on value and memory lenses", () => {

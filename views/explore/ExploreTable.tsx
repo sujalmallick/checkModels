@@ -84,18 +84,32 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin, onHoverSlug }: 
       data-testid="explore-table-view"
       className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-3">
-        <div>
-          <h2 className="font-display text-sm font-semibold text-[var(--ink)]">
-            All matching models ({points.length})
-          </h2>
-          <p className="text-[11px] text-[var(--mute)]">
-            Hover a row to highlight on the chart · click column headers to sort
-          </p>
-        </div>
-      </div>
+      <details className="group">
+        <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+          <div>
+            <h2 className="font-display inline-flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
+              <span>All matching models ({points.length})</span>
+              <span
+                aria-hidden="true"
+                className="text-[11px] font-normal text-[var(--mute)] transition-transform group-open:rotate-180"
+              >
+                ▾
+              </span>
+            </h2>
+            <p className="text-[11px] text-[var(--mute)]">
+              Click to expand table · hover a row to highlight on the chart
+            </p>
+          </div>
+          <Link
+            href="/?view=list&company=all"
+            onClick={(e) => e.stopPropagation()}
+            className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1 text-[11px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+          >
+            Open in Model list →
+          </Link>
+        </summary>
 
-      <div className="overflow-x-auto">
+        <div className="overflow-x-auto border-t border-[var(--line)]">
         <table className="w-full min-w-[680px] border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-[var(--line)] text-[11px] whitespace-nowrap">
@@ -188,7 +202,7 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin, onHoverSlug }: 
                             : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--ink)] disabled:opacity-40"
                         }`}
                       >
-                        {isPinned ? "Pinned" : "Pin"}
+                        {isPinned ? "Added" : "Compare"}
                       </button>
                       <Link
                         href={`/m/${p.slug}`}
@@ -216,6 +230,7 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin, onHoverSlug }: 
           </button>
         </div>
       )}
+      </details>
     </section>
   );
 }

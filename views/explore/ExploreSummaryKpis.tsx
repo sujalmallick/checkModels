@@ -6,7 +6,7 @@ import { formatPrice } from "@/lib/pricing";
 
 interface ExploreSummaryKpisProps {
   points: ChartPoint[];
-  totalCount: number;
+  totalCount?: number;
   onSelectModel?: (slug: string) => void;
 }
 
@@ -18,15 +18,12 @@ function median(values: number[]): number | null {
   return (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
-export function ExploreSummaryKpis({ points, totalCount, onSelectModel }: ExploreSummaryKpisProps) {
+export function ExploreSummaryKpis({ points, onSelectModel }: ExploreSummaryKpisProps) {
   const stats = useMemo(() => {
-    const labCount = new Set(points.map((p) => p.companySlug)).size;
     const paidPrices = points
       .map((p) => p.blendedPerMtok)
       .filter((v): v is number => v !== null && v > 0);
     const medianPrice = median(paidPrices);
-    const openCount = points.filter((p) => p.openWeights).length;
-    const openPct = points.length > 0 ? Math.round((openCount / points.length) * 100) : 0;
 
     const cheapest1M = points
       .filter(
@@ -39,11 +36,8 @@ export function ExploreSummaryKpis({ points, totalCount, onSelectModel }: Explor
       .sort((a, b) => (a.blendedPerMtok ?? Infinity) - (b.blendedPerMtok ?? Infinity))[0];
 
     return {
-      labCount,
       pricedCount: paidPrices.length,
       medianPrice,
-      openCount,
-      openPct,
       cheapest1M: cheapest1M ?? null,
     };
   }, [points]);
@@ -51,19 +45,8 @@ export function ExploreSummaryKpis({ points, totalCount, onSelectModel }: Explor
   return (
     <div
       data-testid="explore-kpi-strip"
-      className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-4"
+      className="grid grid-cols-2 gap-2.5 sm:gap-3"
     >
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-3">
-        <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">Models shown</p>
-        <p className="font-display mt-1 text-xl font-semibold tabular-nums text-[var(--ink)]">
-          {points.length}
-          <span className="ml-1.5 font-sans text-xs font-normal text-[var(--mute)]">
-            of {totalCount}
-          </span>
-        </p>
-        <p className="mt-0.5 text-[11px] text-[var(--mute)]">{stats.labCount} labs</p>
-      </div>
-
       <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-3">
         <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">Median blended</p>
         <p className="font-mono mt-1 text-xl font-semibold tabular-nums text-[var(--ink)]">
@@ -75,17 +58,6 @@ export function ExploreSummaryKpis({ points, totalCount, onSelectModel }: Explor
       </div>
 
       <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-3">
-        <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">Open weights</p>
-        <p className="font-display mt-1 text-xl font-semibold tabular-nums text-[var(--ink)]">
-          {stats.openCount}
-          <span className="ml-1.5 font-mono text-xs font-normal text-[var(--mute)]">
-            {stats.openPct}%
-          </span>
-        </p>
-        <p className="mt-0.5 text-[11px] text-[var(--mute)]">Self-hostable</p>
-      </div>
-
-      <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-3">
         <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">Lowest 1M+ ctx</p>
         {stats.cheapest1M ? (
           <>
@@ -93,7 +65,7 @@ export function ExploreSummaryKpis({ points, totalCount, onSelectModel }: Explor
               type="button"
               onClick={() => onSelectModel?.(stats.cheapest1M!.slug)}
               className="mt-1 block max-w-full truncate text-left font-mono text-xl font-semibold tabular-nums text-[var(--ink)] hover:underline"
-              title={`Pin ${stats.cheapest1M.name}`}
+              title={`Compare ${stats.cheapest1M.name}`}
             >
               {formatPrice(stats.cheapest1M.blendedPerMtok)}
             </button>

@@ -181,12 +181,25 @@ export function getStaticChangelogItems(): ChangelogItem[] {
   return entries.sort((a, b) => b.happenedAt.localeCompare(a.happenedAt));
 }
 
-let lastGoodChangelog: ChangelogItem[] | null = null;
+export interface ChangelogDataResult {
+  items: ChangelogItem[];
+  source: "live" | "fallback";
+}
 
-async function fetchChangelogItemsFromDb(): Promise<ChangelogItem[]> {
+export function resolveChangelogKindFilter(raw?: string | null): ChangelogKind | "all" {
+  const normalized = raw?.trim().toLowerCase();
+  if (normalized === "price" || normalized === "release" || normalized === "deprecation") {
+    return normalized;
+  }
+  return "all";
+}
+
+let lastGoodChangelog: ChangelogDataResult | null = null;
+
+async function fetchChangelogDataFromDb(): Promise<ChangelogDataResult> {
   const url = process.env.DATABASE_URL;
   if (!url || url.includes("replace-with")) {
-    return getStaticChangelogItems();
+    return { items: getStaticChangelogItems(), source: "fallback" };
   }
 
   const { db, client } = createDbClient();
@@ -266,9 +279,12 @@ async function fetchChangelogItemsFromDb(): Promise<ChangelogItem[]> {
     }
 
     if (items.length === 0) {
-      return getStaticChangelogItems();
+      return { items: getStaticChangelogItems(), source: "fallback" };
     }
-    return items.sort((a, b) => b.happenedAt.localeCompare(a.happenedAt));
+    return {
+      items: items.sort((a, b) => b.happenedAt.localeCompare(a.happenedAt)),
+      source: "live",
+    };
   } catch (err) {
     logError("changelog_fetch_failed", {
       message: err instanceof Error ? err.message : String(err),
@@ -279,30 +295,39 @@ async function fetchChangelogItemsFromDb(): Promise<ChangelogItem[]> {
   }
 }
 
-export async function getChangelogItems(): Promise<ChangelogItem[]> {
+export async function getChangelogData(): Promise<ChangelogDataResult> {
   try {
-    const cached = unstable_cache(fetchChangelogItemsFromDb, ["public-changelog-v1"], {
+    const cached = unstable_cache(fetchChangelogDataFromDb, ["public-changelog-v2"], {
       tags: [MODELS_PUBLIC_TAG],
       revalidate: 300,
     });
     const result = await cached();
-    lastGoodChangelog = result;
+    if (result.source === "live") {
+      lastGoodChangelog = result;
+    }
     return result;
   } catch (err) {
     if (err instanceof Error && err.message.includes("incrementalCache missing")) {
       try {
-        const result = await fetchChangelogItemsFromDb();
-        lastGoodChangelog = result;
+        const result = await fetchChangelogDataFromDb();
+        if (result.source === "live") {
+          lastGoodChangelog = result;
+        }
         return result;
       } catch {
-        return lastGoodChangelog ?? getStaticChangelogItems();
+        return lastGoodChangelog ?? { items: getStaticChangelogItems(), source: "fallback" };
       }
     }
     logError("changelog_cache_failed", {
       message: err instanceof Error ? err.message : String(err),
     });
-    return lastGoodChangelog ?? getStaticChangelogItems();
+    return lastGoodChangelog ?? { items: getStaticChangelogItems(), source: "fallback" };
   }
+}
+
+export async function getChangelogItems(): Promise<ChangelogItem[]> {
+  const { items } = await getChangelogData();
+  return items;
 }
 
 function escapeXml(value: string): string {

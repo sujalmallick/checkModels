@@ -2,7 +2,7 @@ import { Delaunay } from "d3-delaunay";
 import { scaleLinear, scaleLog, type ScaleContinuousNumeric } from "d3-scale";
 import type { ChartPoint } from "@/lib/data/explore-fixture";
 
-export type ExploreLens = "value" | "speed" | "memory" | "benchmark_cost";
+export type ExploreLens = "value" | "speed" | "memory";
 export type ChartRendererMode = "svg" | "canvas";
 
 export const CANVAS_THRESHOLD = 1500;
@@ -84,20 +84,6 @@ export const LENS_CONFIGS: Record<ExploreLens, LensConfig> = {
     isLogY: true,
     getY: (p) => p.blendedPerMtok,
     formatTickY: formatPriceTick,
-  },
-  benchmark_cost: {
-    id: "benchmark_cost",
-    label: "Benchmark cost",
-    xLabel: "Benchmark Run Cost",
-    xUnit: "USD · log",
-    isLogX: true,
-    getX: (p) => p.benchmarkCostUsd,
-    formatTickX: (v) => `$${v < 10 ? v.toFixed(1).replace(/\.0$/, "") : Math.round(v)}`,
-    yLabel: null,
-    yUnit: null,
-    isLogY: false,
-    getY: (p) => p.intelligenceIndex,
-    formatTickY: (v) => `${v}`,
   },
 };
 
@@ -254,10 +240,6 @@ export function createChartScales(
       xTicks = [64_000, 128_000, 256_000, 512_000, 1_000_000, 2_000_000].filter(
         (t) => t >= domainMin * 0.9 && t <= domainMax * 1.05,
       );
-    } else if (lens === "benchmark_cost") {
-      xTicks = [1, 2, 5, 10, 25, 50, 100].filter(
-        (t) => t >= domainMin * 0.9 && t <= domainMax * 1.05,
-      );
     } else {
       const priceTicks =
         width < 460 ? [0.1, 0.5, 1, 2, 5, 10, 25, 50] : [0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50];
@@ -393,23 +375,15 @@ export function thinTicksByPixelGap(
   return kept;
 }
 
-function fnv1aHash(str: string): number {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    hash ^= str.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return hash >>> 0;
-}
-
 /**
- * Deterministic horizontal jitter in [-spreadPx, +spreadPx] so models sharing
- * discrete context tiers (128K, 200K, 1M) spread cleanly instead of stacking.
+ * Horizontal jitter is disabled so models sharing discrete context windows
+ * (128K, 200K, 1M) align honestly on the log context axis.
+ * Kept for API compatibility; always returns 0.
  */
-export function computeMemoryJitterPx(slug: string, spreadPx: number = 10): number {
-  if (!slug || spreadPx <= 0) return 0;
-  const normalized = (fnv1aHash(slug) % 10_000) / 10_000;
-  return Number(((normalized * 2 - 1) * spreadPx).toFixed(2));
+export function computeMemoryJitterPx(slug?: string, spreadPx?: number): number {
+  void slug;
+  void spreadPx;
+  return 0;
 }
 
 export interface ExcludedBreakdown {
@@ -461,12 +435,6 @@ export function getExcludedBreakdown(points: ChartPoint[], lens: ExploreLens): E
       } else if (lens === "speed" && (p.speedTokensPerSec === null || p.speedTokensPerSec <= 0)) {
         result.missingSpeed += 1;
         excluded = true;
-      } else if (
-        lens === "benchmark_cost" &&
-        (p.benchmarkCostUsd === null || p.benchmarkCostUsd <= 0)
-      ) {
-        result.missingPrice += 1;
-        excluded = true;
       }
     }
     if (excluded) result.total += 1;
@@ -512,7 +480,7 @@ export function computeDominatedSlugs(
         dominated.add(p.slug);
       }
     } else {
-      // value & benchmark_cost: better = lower cost (lower X) AND higher score (higher Y)
+      // value: better = lower cost (lower X) AND higher score (higher Y)
       if (x >= tx && y <= ty && (x > tx || y < ty)) {
         dominated.add(p.slug);
       }
@@ -531,19 +499,40 @@ export interface LabelBox {
 }
 
 /**
- * Simple greedy label collision avoidance: places labels for priority models
- * (frontier, hovered, pinned, search matches) only when their bounding box
- * does not overlap already-placed labels.
+ * Greedy label collision avoidance sorted by pinned/highlighted, Pareto-frontier,
+ * and score priority so key models win label space.
  */
 export function selectVisibleLabels(
   plotted: PlottedPoint[],
   prioritySlugs: Set<string>,
   bounds: { left: number; right: number; top: number; bottom: number },
+  tierSlugs?: { pinned?: ReadonlySet<string>; frontier?: ReadonlySet<string> },
 ): Map<string, { x: number; y: number; anchor: "start" | "end" }> {
   const placed: LabelBox[] = [];
   const visible = new Map<string, { x: number; y: number; anchor: "start" | "end" }>();
+  const pinnedSet = tierSlugs?.pinned;
+  const frontierSet =
+    tierSlugs?.frontier ?? new Set(computeValueFrontier(plotted.map((p) => p.point)).map((p) => p.slug));
 
-  const candidates = plotted.filter((p) => prioritySlugs.has(p.point.slug));
+  const getTier = (slug: string): number => {
+    if (pinnedSet?.has(slug)) return 0;
+    if (frontierSet.has(slug)) return 1;
+    return 2;
+  };
+
+  const candidates = plotted
+    .filter((p) => prioritySlugs.has(p.point.slug))
+    .sort((a, b) => {
+      const tierDiff = getTier(a.point.slug) - getTier(b.point.slug);
+      if (tierDiff !== 0) return tierDiff;
+      const scoreA = a.point.intelligenceIndex ?? -Infinity;
+      const scoreB = b.point.intelligenceIndex ?? -Infinity;
+      if (scoreB !== scoreA) return scoreB - scoreA;
+      const priceA = a.point.blendedPerMtok ?? Infinity;
+      const priceB = b.point.blendedPerMtok ?? Infinity;
+      if (priceA !== priceB) return priceA - priceB;
+      return a.point.slug.localeCompare(b.point.slug);
+    });
 
   for (const item of candidates) {
     const labelW = Math.min(148, item.point.name.length * 6.8 + 12);

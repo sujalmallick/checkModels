@@ -43,38 +43,46 @@ export function ExploreShelf({ pinned, onUnpin, onClearAll }: ExploreShelfProps)
 
   return (
     <section
-      aria-label="Pinned models shelf"
+      aria-label="Compare selected models"
       data-testid="explore-shelf"
       className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2.5">
           <h3 className="font-display text-sm font-semibold text-[var(--ink)]">
-            Pinned Shelf ({pinned.length}/3)
+            Compare ({pinned.length}/3)
           </h3>
-          <span className="hidden text-xs text-[var(--mute)] sm:inline">Esc or × to unpin</span>
+          <span className="hidden text-xs text-[var(--mute)] sm:inline">Esc or × to remove</span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <button
-            type="button"
-            onClick={handleCopyLink}
-            className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
-          >
-            {copied ? "Copied link ✓" : "Copy link"}
-          </button>
-          <Link
-            href={compareHref}
-            className="rounded-full bg-[var(--ink)] px-3.5 py-1.5 font-medium text-[var(--paper)] transition-opacity hover:opacity-90"
-          >
-            Compare →
-          </Link>
+          {pinned.length >= 2 ? (
+            <>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="rounded-full border border-[var(--line)] bg-[var(--paper)] px-3 py-1.5 font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+              >
+                {copied ? "Copied link ✓" : "Copy link"}
+              </button>
+              <Link
+                href={compareHref}
+                className="rounded-full bg-[var(--ink)] px-3.5 py-1.5 font-medium text-[var(--paper)] transition-opacity hover:opacity-90"
+              >
+                Compare {pinned.length} models →
+              </Link>
+            </>
+          ) : (
+            <span className="rounded-full border border-dashed border-[var(--line)] px-3 py-1.5 text-[11px] text-[var(--mute)]">
+              Select 1 more to compare
+            </span>
+          )}
           <button
             type="button"
             onClick={onClearAll}
             className="px-1 text-[var(--mute)] underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
           >
-            Unpin all
+            Clear all
           </button>
         </div>
       </div>
@@ -99,7 +107,7 @@ export function ExploreShelf({ pinned, onUnpin, onClearAll }: ExploreShelfProps)
               </div>
               <button
                 type="button"
-                aria-label={`Unpin ${p.name}`}
+                aria-label={`Remove ${p.name} from compare`}
                 onClick={() => onUnpin(p.slug)}
                 className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-[var(--line)] text-[var(--mute)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
               >
@@ -199,7 +207,7 @@ export function ExploreShelf({ pinned, onUnpin, onClearAll }: ExploreShelfProps)
                     </Link>
                     <button
                       type="button"
-                      aria-label={`Unpin ${p.name}`}
+                      aria-label={`Remove ${p.name} from compare`}
                       onClick={() => onUnpin(p.slug)}
                       className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-[var(--line)] text-[var(--mute)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
                     >

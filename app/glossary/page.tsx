@@ -1,26 +1,17 @@
 import type { Metadata } from "next";
 import { GLOSSARY_CATEGORIES, GLOSSARY_TERMS } from "@/lib/glossary";
-import { buildBreadcrumbJsonLd, SITE_URL } from "@/lib/seo";
+import { buildBreadcrumbJsonLd, buildSubpageMetadata, SITE_URL } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { GlossaryBrowser } from "@/components/glossary/GlossaryBrowser";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = buildSubpageMetadata({
   title: "Glossary — Plain-Language AI Terms & Examples | checkModels",
   description:
     "Plain-English definitions and real examples for AI model tokens, pricing, caching, context windows, open weights, MoE, RAG, tool calling, and benchmarks.",
-  alternates: {
-    canonical: "/glossary",
-  },
-  openGraph: {
-    title: "AI Glossary — Plain-Language Terms & Examples | checkModels",
-    description:
-      "Searchable guide to AI pricing, speed, open weights, API building blocks, and benchmarks.",
-    url: `${SITE_URL}/glossary`,
-    type: "website",
-  },
-};
+  path: "/glossary",
+});
 
 export default function GlossaryPage() {
   const breadcrumbLd = buildBreadcrumbJsonLd([

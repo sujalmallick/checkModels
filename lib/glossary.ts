@@ -184,7 +184,8 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     short: "Trained model files you can download and self-host on your own GPU.",
     detail:
       "Unlike API-only models locked behind a vendor cloud, open-weights models let you run locally (Ollama, vLLM, llama.cpp) for data privacy, offline use, or fixed hardware costs.",
-    example: "Qwen, Llama, and DeepSeek release open weights; Claude and GPT-6 run via API only.",
+    example:
+      "Qwen, Llama, and DeepSeek release open weights; Claude and proprietary GPT models run via API only.",
     related: ["model-license", "quantization"],
   },
   {
@@ -261,7 +262,7 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     detail:
       "Labs periodically retire older model snapshots and replace them with newer versions. Tracking sunset dates prevents sudden production outages when an endpoint is turned off.",
     example:
-      "checkModels flags upcoming sunset dates on /changelog and model detail pages so you can plan migrations early.",
+      "checkModels surfaces deprecation and sunset notices reported via OpenRouter expiration_date metadata on /changelog and model detail pages when available.",
     related: ["frontier-model"],
   },
 
@@ -386,7 +387,7 @@ export const GLOSSARY_TERMS: GlossaryTerm[] = [
     detail:
       "Lab numbers may use custom prompts, higher compute budgets, or best-of-N retries. Independent evaluators run every model through the exact same harness so rankings stay apples-to-apples.",
     example:
-      "checkModels labels Lab-reported vs Independent separately on /benchmarks and never mixes index versions.",
+      "checkModels labels Lab-reported vs Independent separately on /benchmarks. When index version metadata is available, charts group scores by version; otherwise scores show without a verified version tag.",
     related: ["benchmark", "benchmark-saturation"],
   },
   {
