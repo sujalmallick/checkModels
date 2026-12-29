@@ -46,12 +46,12 @@ export function filterAndSortModels(
     result = result.filter((m) => !m.openWeights);
   }
 
-  const maxOut = options.maxOutputPrice ?? parsed.maxOutputPrice;
-  if (maxOut !== null && maxOut !== undefined && Number.isFinite(maxOut)) {
-    result = result.filter(
-      (m) =>
-        m.outputPerMtok !== null && Number.isFinite(m.outputPerMtok) && m.outputPerMtok <= maxOut,
-    );
+  const maxBlended = options.maxOutputPrice ?? parsed.maxOutputPrice;
+  if (maxBlended !== null && maxBlended !== undefined && Number.isFinite(maxBlended)) {
+    result = result.filter((m) => {
+      const blended = computeBlendedPrice(m.inputPerMtok, m.outputPerMtok);
+      return blended !== null && Number.isFinite(blended) && blended <= maxBlended;
+    });
   }
 
   const minCtx = options.minContextTokens ?? parsed.minContextTokens;

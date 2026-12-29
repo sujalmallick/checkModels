@@ -32,6 +32,9 @@ export const metadata: Metadata = {
     "Fast, minimal public directory to compare AI models by pricing, context, capabilities, and verified benchmarks.",
   alternates: {
     canonical: "/",
+    types: {
+      "application/rss+xml": "/rss.xml",
+    },
   },
   openGraph: {
     type: "website",

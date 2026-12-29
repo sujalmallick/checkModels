@@ -62,8 +62,8 @@ export function ExploreView({
         blendedPerMtok: blended !== null ? Number(blended.toFixed(4)) : null,
         intelligenceIndex: m.intelligenceIndex ?? null,
         intelligenceIndexName: m.intelligenceIndexName ?? "Not measured",
-        intelligenceIndexVersion: m.intelligenceIndexVersion ?? "—",
-        highestEffortVariant: m.intelligenceIndexVariant ?? "—",
+        intelligenceIndexVersion: m.intelligenceIndexVersion ?? null,
+        highestEffortVariant: m.intelligenceIndexVariant ?? null,
         speedTokensPerSec: m.speedTokensPerSec ?? null,
         contextTokens: m.contextTokens,
         benchmarkCostUsd: null,
@@ -72,7 +72,7 @@ export function ExploreView({
         releasedAt: m.releasedAt,
         measuredAt: m.intelligenceIndexDate ?? m.priceCheckedAt ?? "—",
         bestFor: m.bestFor || m.description || m.companyName,
-        sourceUrl: m.priceSourceUrl || "https://checkmodels.dev",
+        sourceUrl: m.priceSourceUrl || "",
       };
     });
   }, [initialPoints, models]);
@@ -129,18 +129,12 @@ export function ExploreView({
     [allPoints, activeFilters],
   );
 
-  const hasBenchmarkCost = useMemo(
-    () => filteredPoints.some((p) => p.benchmarkCostUsd !== null),
-    [filteredPoints],
-  );
-
   const availableLenses = useMemo(() => {
     const base: ExploreLens[] = ["memory"];
     if (hasAnyScores) base.unshift("value");
     if (hasAnyScores && hasAnySpeed) base.splice(1, 0, "speed");
-    if (hasBenchmarkCost) base.push("benchmark_cost");
     return base;
-  }, [hasAnyScores, hasAnySpeed, hasBenchmarkCost]);
+  }, [hasAnyScores, hasAnySpeed]);
 
   const effectiveLens: ExploreLens = availableLenses.includes(lens)
     ? lens
@@ -225,7 +219,7 @@ export function ExploreView({
                 <TermHint termId="intelligence-index" />
               </>
             )}
-            . Click any dot to pin up to 3 models.
+            . Click any dot to compare up to 3 models.
           </p>
         </div>
 

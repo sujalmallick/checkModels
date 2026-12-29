@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ModelItem } from "@/lib/data/types";
-import { buildApiSnippets } from "@/lib/calculator";
+import { buildApiSnippets, type ApiProviderMode } from "@/lib/calculator";
+import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { resolveOllamaEntry, resolveVllmEntry } from "@/lib/ollama";
 
 interface ApiCodeSnippetsProps {
@@ -14,17 +15,11 @@ type SnippetTabId = "curl" | "typescript" | "python" | "ollama" | "vllm";
 
 export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps) {
   const [activeTab, setActiveTab] = useState<SnippetTabId>("curl");
-  const [copied, setCopied] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [providerMode, setProviderMode] = useState<ApiProviderMode>("auto");
+  const { copied, copy, reset } = useCopyToClipboard(1500);
   const tabRefs = useRef<Partial<Record<SnippetTabId, HTMLButtonElement | null>>>({});
 
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
-
-  const snippets = useMemo(() => buildApiSnippets(model), [model]);
+  const snippets = useMemo(() => buildApiSnippets(model, { providerMode }), [model, providerMode]);
   const ollamaEntry = useMemo(() => resolveOllamaEntry(model), [model]);
   const vllmEntry = useMemo(() => resolveVllmEntry(model), [model]);
 
@@ -48,6 +43,8 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
       ? "curl"
       : activeTab;
 
+  const isLocalTab = resolvedTab === "ollama" || resolvedTab === "vllm";
+
   const activeCode =
     resolvedTab === "ollama"
       ? (ollamaEntry?.command ?? snippets.ollama ?? snippets.curl)
@@ -55,20 +52,18 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
         ? (vllmEntry?.command ?? snippets.curl)
         : snippets[resolvedTab];
 
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(activeCode);
-      setCopied(true);
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
+  const handleCopy = () => {
+    void copy(activeCode);
   };
 
   const handleTabChange = (tabId: SnippetTabId) => {
     setActiveTab(tabId);
-    setCopied(false);
+    reset();
+  };
+
+  const handleProviderChange = (mode: "direct" | "openrouter") => {
+    setProviderMode(mode);
+    reset();
   };
 
   const handleTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -120,33 +115,74 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
         </button>
       </div>
 
-      <div role="tablist" aria-label="Snippet language" className="mt-3 flex flex-wrap gap-1.5">
-        {tabs.map((tab, index) => {
-          const isSelected = resolvedTab === tab.id;
-          return (
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <div role="tablist" aria-label="Snippet language" className="flex flex-wrap gap-1.5">
+          {tabs.map((tab, index) => {
+            const isSelected = resolvedTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(el) => {
+                  tabRefs.current[tab.id] = el;
+                }}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                tabIndex={isSelected ? 0 : -1}
+                onClick={() => handleTabChange(tab.id)}
+                onKeyDown={(event) => handleTabKeyDown(event, index)}
+                className={`min-h-[44px] rounded-full border text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                  compact ? "px-3 py-1.5" : "px-3.5 py-2"
+                } ${
+                  isSelected
+                    ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                    : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--ink)]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {!isLocalTab && (
+          <div
+            role="group"
+            aria-label="API provider"
+            className="inline-flex rounded-full border border-[var(--line)] bg-[var(--paper)] p-0.5 text-[11px]"
+          >
             <button
-              key={tab.id}
-              ref={(el) => {
-                tabRefs.current[tab.id] = el;
-              }}
               type="button"
-              role="tab"
-              aria-selected={isSelected}
-              tabIndex={isSelected ? 0 : -1}
-              onClick={() => handleTabChange(tab.id)}
-              onKeyDown={(event) => handleTabKeyDown(event, index)}
-              className={`min-h-[44px] rounded-full border text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
-                compact ? "px-3 py-1.5" : "px-3.5 py-2"
-              } ${
-                isSelected
-                  ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
-                  : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--ink)]"
+              disabled={!snippets.hasDirectProvider}
+              aria-pressed={snippets.provider === "direct"}
+              title={
+                snippets.hasDirectProvider
+                  ? `Generate ${model.companyName} direct API code`
+                  : `No first-party API endpoint configured for ${model.companyName}`
+              }
+              onClick={() => handleProviderChange("direct")}
+              className={`min-h-[34px] rounded-full px-3 py-1 font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                snippets.provider === "direct"
+                  ? "bg-[var(--ink)] text-[var(--paper)]"
+                  : "text-[var(--mute)] hover:text-[var(--ink)]"
               }`}
             >
-              {tab.label}
+              Direct Provider
             </button>
-          );
-        })}
+            <button
+              type="button"
+              aria-pressed={snippets.provider === "openrouter"}
+              onClick={() => handleProviderChange("openrouter")}
+              className={`min-h-[34px] rounded-full px-3 py-1 font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                snippets.provider === "openrouter"
+                  ? "bg-[var(--ink)] text-[var(--paper)]"
+                  : "text-[var(--mute)] hover:text-[var(--ink)]"
+              }`}
+            >
+              OpenRouter
+            </button>
+          </div>
+        )}
       </div>
 
       <pre

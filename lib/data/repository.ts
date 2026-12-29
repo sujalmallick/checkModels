@@ -217,7 +217,7 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         intelligenceIndexVariant: null,
         speedTokensPerSec: aaSpeedScore?.valueNum ?? null,
         ttftSeconds: aaTtftScore?.valueNum ?? null,
-        priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "https://checkmodels.dev",
+        priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "",
         priceSourcePublisher: price?.sourcePublisher ?? null,
         priceCheckedAt: resolvePriceCheckedAt(price, modelMeta),
         lastCheckedAt: price?.lastCheckedAt

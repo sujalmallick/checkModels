@@ -43,7 +43,7 @@ describe("parseQuery", () => {
     expect(parsed.openWeights).toBe(true);
     expect(parsed.maxOutputPrice).toBe(4);
     expect(parsed.textTerms).toBe("");
-    expect(parsed.activeDescriptions).toEqual(["Open weights", "Output <= $4/1M"]);
+    expect(parsed.activeDescriptions).toEqual(["Open weights", "Blended <= $4/1M"]);
   });
 
   it("falls back unrecognized words to textTerms", () => {

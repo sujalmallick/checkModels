@@ -3,6 +3,7 @@ import { MODELS } from "@/lib/data/models";
 import { parseQuery } from "@/lib/query";
 import { filterAndSortModels } from "@/lib/query/filter-models";
 import { getSubpageNavItems } from "@/lib/navigation";
+import { computeBlendedPrice } from "@/lib/pricing";
 import { explainModelPick, recommendModels } from "@/lib/use-picker";
 
 describe("Enhanced SearchBox query shortcuts", () => {
@@ -33,7 +34,7 @@ describe("Enhanced SearchBox query shortcuts", () => {
 });
 
 describe("recommendModels 3-question picker", () => {
-  it("filters by open weights and budget under $5 and returns top 3", () => {
+  it("filters by open weights and blended budget under $5 and returns top 3", () => {
     const picks = recommendModels(MODELS, {
       task: "coding",
       privacy: "open",
@@ -42,17 +43,18 @@ describe("recommendModels 3-question picker", () => {
     expect(picks.length).toBeGreaterThan(0);
     expect(picks.length).toBeLessThanOrEqual(3);
     for (const p of picks) {
+      const blended = computeBlendedPrice(p.inputPerMtok, p.outputPerMtok);
       expect(p.openWeights).toBe(true);
-      expect(p.outputPerMtok).not.toBeNull();
-      expect(p.outputPerMtok!).toBeLessThanOrEqual(5);
+      expect(blended).not.toBeNull();
+      expect(blended!).toBeLessThanOrEqual(5);
     }
   });
 });
 
 describe("getSubpageNavItems", () => {
-  it("returns the consistent 4-item Model tools nav across all pages", () => {
+  it("returns the canonical 5-item tool nav across all pages", () => {
     const labels = getSubpageNavItems().map((item) => item.label);
-    expect(labels).toEqual(["Model Picker", "Benchmarks", "Glossary", "Analytics"]);
+    expect(labels).toEqual(["Compare", "Use cases", "Benchmarks", "Glossary", "Analytics"]);
   });
 });
 

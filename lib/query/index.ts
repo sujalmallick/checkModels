@@ -42,7 +42,7 @@ export function parseQuery(raw: string): ParsedQuery {
     const parsed = Number.parseFloat(priceMatch[1]);
     if (Number.isFinite(parsed) && parsed >= 0) {
       maxOutputPrice = parsed;
-      activeDescriptions.push(`Output <= $${parsed}/1M`);
+      activeDescriptions.push(`Blended <= $${parsed}/1M`);
       working = working.replace(priceMatch[0], " ");
     }
   }

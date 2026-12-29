@@ -197,6 +197,19 @@ export function ModelBenchmarkGraph({ model, allModels }: ModelBenchmarkGraphPro
   );
 }
 
+function safeExternalHref(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 export function BenchmarkLeaderboardBars({
   benchmarkSlug,
   models,
@@ -217,23 +230,61 @@ export function BenchmarkLeaderboardBars({
 
   if (ranked.length === 0) return null;
   const maxVal = Math.max(100, ranked[0]?.score.valueNum ?? 100);
+  const unit = ranked.find((r) => r.score.unit)?.score.unit ?? null;
+  const kinds = new Set(ranked.map((r) => r.score.kind));
+  const kindLabel =
+    kinds.size === 1
+      ? kinds.has("independent")
+        ? "Independent"
+        : "Lab-reported"
+      : "Mixed (Independent & Lab-reported)";
 
   return (
-    <div className="mt-3 space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+    <div className="mt-3 space-y-2.5 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] pb-2 text-[11px] text-[var(--mute)]">
+        <span className="font-medium text-[var(--ink)]">{kindLabel}</span>
+        <span className="font-mono">
+          Scale: 0–{Math.round(maxVal)}
+          {unit ? ` ${unit}` : " (points)"}
+        </span>
+      </div>
       {ranked.map(({ model, score }) => {
         const val = score.valueNum ?? 0;
-        const pct = Math.min(100, Math.max(4, (val / maxVal) * 100));
+        const pct = Math.min(100, Math.max(0, (val / maxVal) * 100));
+        const href = safeExternalHref(score.sourceUrl);
         return (
           <div key={model.slug} className="space-y-1">
-            <div className="flex items-baseline justify-between gap-2 text-xs">
-              <Link
-                href={`/m/${model.slug}`}
-                className="font-medium text-[var(--ink)] underline-offset-2 hover:underline"
-              >
-                {model.name}{" "}
-                <span className="font-normal text-[var(--mute)]">· {model.companyName}</span>
-              </Link>
-              <span className="font-mono text-[var(--ink)]">{score.valueText}</span>
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-xs">
+              <div className="min-w-0">
+                <Link
+                  href={`/m/${model.slug}`}
+                  className="font-medium text-[var(--ink)] underline-offset-2 hover:underline"
+                >
+                  {model.name}{" "}
+                  <span className="font-normal text-[var(--mute)]">· {model.companyName}</span>
+                </Link>
+                <span className="ml-2 text-[10px] text-[var(--mute)]">
+                  {score.kind === "independent" ? "Independent" : "Lab-reported"}
+                  {score.measuredAt ? ` · ${score.measuredAt}` : ""}
+                  {href && (
+                    <>
+                      {" · "}
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline underline-offset-2 hover:text-[var(--ink)]"
+                      >
+                        Source ↗
+                      </a>
+                    </>
+                  )}
+                </span>
+              </div>
+              <span className="shrink-0 font-mono text-[var(--ink)]">
+                {score.valueText}
+                {score.unit && !score.valueText.includes(score.unit) ? ` ${score.unit}` : ""}
+              </span>
             </div>
             <div className="h-2 w-full overflow-hidden rounded-full bg-[var(--paper)]">
               <div className="h-full rounded-full bg-[var(--ink)]" style={{ width: `${pct}%` }} />
