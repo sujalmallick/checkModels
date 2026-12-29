@@ -59,7 +59,9 @@ export function ExploreInsights({ points, pinnedSlugs, onTogglePin }: ExploreIns
 
   if (points.length === 0) return null;
 
-  const chatPresetInK = (WORKLOAD_PRESETS.chat.inputTokensPerReq / 1_000).toFixed(1).replace(/\.0$/, "");
+  const chatPresetInK = (WORKLOAD_PRESETS.chat.inputTokensPerReq / 1_000)
+    .toFixed(1)
+    .replace(/\.0$/, "");
   const chatPresetOut = WORKLOAD_PRESETS.chat.outputTokensPerReq;
 
   return (

@@ -326,10 +326,7 @@ describe("Explore V2 shared filter state & parseQuery", () => {
 
     const fromDropdown = { ...clearExploreFilters(), maxPrice: 5 };
     const dropdownFiltered = filterChartPoints(models, fromDropdown);
-    expect(dropdownFiltered.map((p) => p.slug)).toEqual([
-      "cheap-blended",
-      "over-budget-blended",
-    ]);
+    expect(dropdownFiltered.map((p) => p.slug)).toEqual(["cheap-blended", "over-budget-blended"]);
   });
 });
 

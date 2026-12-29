@@ -107,7 +107,11 @@ export function ExplorePeekCard({ cardRef, point, isPinned, isTouchHint }: Explo
                 Released {point.releasedAt} · Data {point.measuredAt}
               </span>
               <span className="font-medium text-[var(--ink)]">
-                {isPinned ? "In compare" : isTouchHint ? "Tap again to compare" : "Click to compare"}
+                {isPinned
+                  ? "In compare"
+                  : isTouchHint
+                    ? "Tap again to compare"
+                    : "Click to compare"}
               </span>
             </div>
           </div>

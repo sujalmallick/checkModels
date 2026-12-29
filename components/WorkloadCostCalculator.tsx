@@ -334,7 +334,8 @@ export function WorkloadCostCalculator({
               }}
               onBlur={() => {
                 if (!draftRequests.trim()) setDraftRequests("0");
-                else setDraftRequests(String(parsePositiveInt(draftRequests, MAX_REQUESTS_PER_DAY)));
+                else
+                  setDraftRequests(String(parsePositiveInt(draftRequests, MAX_REQUESTS_PER_DAY)));
               }}
               className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
             />

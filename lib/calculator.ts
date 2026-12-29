@@ -140,7 +140,9 @@ export function isDefaultChatWorkload(params: WorkloadParams): boolean {
   );
 }
 
-export function parseWorkloadParamsFromSearchParams(params: URLSearchParams): WorkloadParams | null {
+export function parseWorkloadParamsFromSearchParams(
+  params: URLSearchParams,
+): WorkloadParams | null {
   const hasAny =
     params.has("in") ||
     params.has("out") ||
@@ -184,9 +186,18 @@ export function serializeWorkloadParamsToSearchParams(
   for (const key of keys) target.delete(key);
   if (isDefaultChatWorkload(params)) return;
 
-  target.set("in", String(Math.round(sanitizeNonNegative(params.inputTokensPerReq, MAX_TOKENS_PER_REQ))));
-  target.set("out", String(Math.round(sanitizeNonNegative(params.outputTokensPerReq, MAX_TOKENS_PER_REQ))));
-  target.set("rpd", String(Math.round(sanitizeNonNegative(params.requestsPerDay, MAX_REQUESTS_PER_DAY))));
+  target.set(
+    "in",
+    String(Math.round(sanitizeNonNegative(params.inputTokensPerReq, MAX_TOKENS_PER_REQ))),
+  );
+  target.set(
+    "out",
+    String(Math.round(sanitizeNonNegative(params.outputTokensPerReq, MAX_TOKENS_PER_REQ))),
+  );
+  target.set(
+    "rpd",
+    String(Math.round(sanitizeNonNegative(params.requestsPerDay, MAX_REQUESTS_PER_DAY))),
+  );
   target.set("cache", String(Number(sanitizeCacheHitRatio(params.cacheHitRatio).toFixed(2))));
 
   const reason = sanitizeReasoningMultiplier(params.reasoningTokenMultiplier);
@@ -604,11 +615,11 @@ export function buildApiSnippets(
 ): ApiSnippets {
   const rawId =
     sanitizeModelId(model.apiId ?? model.slug) || sanitizeModelId(model.slug) || "model";
-  const { config, modelId: cleanId, hasDirectProvider } = resolveProviderApiConfig(
-    model,
-    rawId,
-    options?.providerMode ?? "auto",
-  );
+  const {
+    config,
+    modelId: cleanId,
+    hasDirectProvider,
+  } = resolveProviderApiConfig(model, rawId, options?.providerMode ?? "auto");
   const jsonModelId = JSON.stringify(cleanId);
 
   let curl: string;

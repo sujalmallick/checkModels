@@ -43,10 +43,7 @@ export function ExploreSummaryKpis({ points, onSelectModel }: ExploreSummaryKpis
   }, [points]);
 
   return (
-    <div
-      data-testid="explore-kpi-strip"
-      className="grid grid-cols-2 gap-2.5 sm:gap-3"
-    >
+    <div data-testid="explore-kpi-strip" className="grid grid-cols-2 gap-2.5 sm:gap-3">
       <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3.5 py-3">
         <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">Median blended</p>
         <p className="font-mono mt-1 text-xl font-semibold tabular-nums text-[var(--ink)]">

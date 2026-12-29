@@ -670,7 +670,7 @@ describe("buildApiSnippets", () => {
     expect(directSnippets.provider).toBe("direct");
     expect(directSnippets.modelId).toBe("claude-opus-5-5");
     expect(directSnippets.curl).toContain("https://api.anthropic.com/v1/messages");
-    expect(directSnippets.typescript).toContain('@anthropic-ai/sdk');
+    expect(directSnippets.typescript).toContain("@anthropic-ai/sdk");
 
     const openaiDirect = makeModel({
       slug: "gpt-5",

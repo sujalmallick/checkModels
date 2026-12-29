@@ -11,6 +11,8 @@ interface ModelToolsPillNavProps {
   isAnalyticsActive?: boolean;
   /** Optional SPA back handler (switches back to list view without full reload) */
   onBackToList?: () => void;
+  /** Override the leading back label (e.g. "Orbit" when rendered inside Model list) */
+  backLabel?: string;
 }
 
 /**
@@ -23,6 +25,7 @@ export function ModelToolsPillNav({
   pathname = "",
   isAnalyticsActive = false,
   onBackToList,
+  backLabel = CANONICAL_ROUTES.list.label,
 }: ModelToolsPillNavProps) {
   const listCls =
     "inline-flex min-h-[38px] shrink-0 items-center whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] text-[var(--mute)] transition-colors hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[30px] sm:px-2 sm:py-0.5";
@@ -37,18 +40,18 @@ export function ModelToolsPillNav({
           <button
             type="button"
             onClick={onBackToList}
-            aria-label={CANONICAL_ROUTES.list.label}
+            aria-label={`Back to ${backLabel}`}
             className={listCls}
           >
-            &larr; {CANONICAL_ROUTES.list.label}
+            &larr; {backLabel}
           </button>
         ) : (
           <Link
             href={CANONICAL_ROUTES.list.href}
-            aria-label={CANONICAL_ROUTES.list.label}
+            aria-label={`Back to ${backLabel}`}
             className={listCls}
           >
-            &larr; {CANONICAL_ROUTES.list.label}
+            &larr; {backLabel}
           </Link>
         )}
         <span aria-hidden="true" className="h-3 w-px shrink-0 bg-[var(--line)]" />

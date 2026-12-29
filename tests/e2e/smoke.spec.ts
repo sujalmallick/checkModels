@@ -149,7 +149,7 @@ test.describe("checkModels E2E Smoke Suite", () => {
 
     const lastUpdated = page.getByTestId("list-last-updated");
     await expect(lastUpdated).toBeVisible();
-    const backBtnBox = await page.getByRole("button", { name: /Back to all models/i }).boundingBox();
+    const backBtnBox = await page.getByRole("button", { name: /Back to Orbit/i }).boundingBox();
     const lastRowBox = await page.locator("article").last().boundingBox();
     const lastUpdatedBox = await lastUpdated.boundingBox();
     expect(backBtnBox).not.toBeNull();

@@ -43,7 +43,8 @@ export default async function ComparePage(props: ComparePageProps = {}) {
   const { searchParams } = props;
   const [models, resolvedParams] = await Promise.all([
     getModels(),
-    searchParams ?? Promise.resolve({} as { models?: string | string[]; compare?: string | string[] }),
+    searchParams ??
+      Promise.resolve({} as { models?: string | string[]; compare?: string | string[] }),
   ]);
   const validSlugs = new Set(models.map((m) => m.slug));
   const initialSelectedSlugs = parseInitialSlugs(

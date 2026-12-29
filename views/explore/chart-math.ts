@@ -512,7 +512,8 @@ export function selectVisibleLabels(
   const visible = new Map<string, { x: number; y: number; anchor: "start" | "end" }>();
   const pinnedSet = tierSlugs?.pinned;
   const frontierSet =
-    tierSlugs?.frontier ?? new Set(computeValueFrontier(plotted.map((p) => p.point)).map((p) => p.slug));
+    tierSlugs?.frontier ??
+    new Set(computeValueFrontier(plotted.map((p) => p.point)).map((p) => p.slug));
 
   const getTier = (slug: string): number => {
     if (pinnedSet?.has(slug)) return 0;

@@ -3,7 +3,13 @@
 import { useMemo } from "react";
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
-import { findCheaperAlternatives, formatSavingsPct, formatUsd, WORKLOAD_PRESETS, type WorkloadParams } from "@/lib/calculator";
+import {
+  findCheaperAlternatives,
+  formatSavingsPct,
+  formatUsd,
+  WORKLOAD_PRESETS,
+  type WorkloadParams,
+} from "@/lib/calculator";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { formatTokens } from "@/lib/pricing";
 import { CompanyLogo } from "@/components/CompanyLogo";

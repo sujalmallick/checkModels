@@ -19,10 +19,7 @@ export function ApiCodeSnippets({ model, compact = false }: ApiCodeSnippetsProps
   const { copied, copy, reset } = useCopyToClipboard(1500);
   const tabRefs = useRef<Partial<Record<SnippetTabId, HTMLButtonElement | null>>>({});
 
-  const snippets = useMemo(
-    () => buildApiSnippets(model, { providerMode }),
-    [model, providerMode],
-  );
+  const snippets = useMemo(() => buildApiSnippets(model, { providerMode }), [model, providerMode]);
   const ollamaEntry = useMemo(() => resolveOllamaEntry(model), [model]);
   const vllmEntry = useMemo(() => resolveVllmEntry(model), [model]);
 

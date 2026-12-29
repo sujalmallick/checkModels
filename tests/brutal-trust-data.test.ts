@@ -69,12 +69,9 @@ describe("Brutal review trust, math & provenance fixes", () => {
     ];
     const bounds = { left: 50, right: 600, top: 20, bottom: 380 };
 
-    const labels = selectVisibleLabels(
-      plotted,
-      new Set(["low-score", "high-score"]),
-      bounds,
-      { frontier: new Set(["high-score"]) },
-    );
+    const labels = selectVisibleLabels(plotted, new Set(["low-score", "high-score"]), bounds, {
+      frontier: new Set(["high-score"]),
+    });
     expect(labels.has("high-score")).toBe(true);
     expect(labels.has("low-score")).toBe(false);
 

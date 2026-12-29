@@ -6,11 +6,7 @@ import type { ModelItem } from "@/lib/data/types";
 import { estimateLocalMemory } from "@/lib/hardware-fit";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
-import {
-  formatAccessLabel,
-  getSafeExternalUrl,
-  isOpenRouterSourceUrl,
-} from "@/lib/model-display";
+import { formatAccessLabel, getSafeExternalUrl, isOpenRouterSourceUrl } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
 
 interface ModelDetailDrawerProps {
