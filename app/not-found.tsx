@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
+import { CANONICAL_ROUTES } from "@/lib/navigation";
 
 export default function NotFound() {
   return (
@@ -22,28 +23,28 @@ export default function NotFound() {
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-3 text-xs font-medium">
           <Link
-            href="/"
+            href={CANONICAL_ROUTES.orbit.href}
             className="rounded-full bg-[var(--ink)] px-5 py-2.5 text-[var(--paper)] transition-opacity hover:opacity-90"
           >
-            Back to 3D Orbit &rarr;
+            Back to {CANONICAL_ROUTES.orbit.label} &rarr;
           </Link>
           <Link
-            href="/?view=explore"
+            href={CANONICAL_ROUTES.analytics.href}
             className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
           >
-            Explore Chart
+            {CANONICAL_ROUTES.analytics.label}
           </Link>
           <Link
-            href="/?view=list"
+            href={CANONICAL_ROUTES.list.href}
             className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
           >
-            Model list
+            {CANONICAL_ROUTES.list.label}
           </Link>
           <Link
-            href="/compare"
+            href={CANONICAL_ROUTES.compare.href}
             className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-2.5 text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
           >
-            Compare Models
+            {CANONICAL_ROUTES.compare.label}
           </Link>
         </div>
       </main>

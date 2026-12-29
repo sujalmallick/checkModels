@@ -1,4 +1,4 @@
-export type ModelToolIconId = "picker" | "benchmarks" | "glossary" | "analytics";
+export type ModelToolIconId = "compare" | "picker" | "benchmarks" | "glossary" | "analytics";
 
 export function ModelToolIcon({
   id,
@@ -22,6 +22,12 @@ export function ModelToolIcon({
       strokeLinejoin="round"
       className={className}
     >
+      {id === "compare" && (
+        <>
+          <rect x="2.5" y="3" width="4.5" height="10" rx="1" />
+          <rect x="9" y="3" width="4.5" height="10" rx="1" />
+        </>
+      )}
       {id === "picker" && (
         <>
           <path d="M2.5 5h11M2.5 11h11" />

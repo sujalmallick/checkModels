@@ -1,5 +1,5 @@
 import type { CompanyItem, ModelItem } from "@/lib/data/types";
-import { formatPrice, formatTokens } from "@/lib/pricing";
+import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://checkmodels.dev").replace(
   /\/+$/,
@@ -17,6 +17,42 @@ export interface BenchmarkDirectoryEntry {
 
 export const BENCHMARK_GUIDE: BenchmarkDirectoryEntry[] = [
   {
+    slug: "livebench-overall",
+    name: "LiveBench Overall",
+    publisher: "LiveBench (Apache-2.0)",
+    kind: "independent",
+    url: "https://livebench.ai/",
+    plainDescription:
+      "Unweighted average across LiveBench's contamination-free monthly evaluations (coding, reasoning, math, data analysis, language, and instruction following), scored objectively without LLM-as-a-judge.",
+  },
+  {
+    slug: "livebench-coding",
+    name: "LiveBench Coding",
+    publisher: "LiveBench (Apache-2.0)",
+    kind: "independent",
+    url: "https://livebench.ai/",
+    plainDescription:
+      "Contamination-free code generation and completion tasks sourced from recent problems and graded by automated test suites.",
+  },
+  {
+    slug: "livebench-agentic-coding",
+    name: "LiveBench Agentic Coding",
+    publisher: "LiveBench (Apache-2.0)",
+    kind: "independent",
+    url: "https://livebench.ai/",
+    plainDescription:
+      "Multi-step coding tasks across JavaScript, TypeScript, and Python designed to evaluate iterative debugging and tool-using coding agents.",
+  },
+  {
+    slug: "aa-intelligence-index",
+    name: "Artificial Analysis Intelligence Index",
+    publisher: "Artificial Analysis",
+    kind: "independent",
+    url: "https://artificialanalysis.ai/",
+    plainDescription:
+      "Composite independent intelligence score published by Artificial Analysis for comparing overall model capability alongside pricing and speed on checkModels.",
+  },
+  {
     slug: "swe-bench-verified",
     name: "SWE-bench Verified",
     publisher: "OpenAI / Princeton (human-verified subset)",
@@ -24,15 +60,6 @@ export const BENCHMARK_GUIDE: BenchmarkDirectoryEntry[] = [
     url: "https://www.swebench.com/",
     plainDescription:
       "Measures how often a model can resolve real-world Python GitHub issues in isolated repositories with passing unit tests. Scores on checkModels are marked Lab-reported when taken from a provider's release post.",
-  },
-  {
-    slug: "gpqa-diamond",
-    name: "GPQA Diamond",
-    publisher: "NYU / Cohere / Anthropic authors",
-    kind: "independent",
-    url: "https://arxiv.org/abs/2311.12022",
-    plainDescription:
-      "Graduate-level multiple-choice science questions across physics, chemistry, and biology designed to be Google-proof for non-experts.",
   },
 ];
 
@@ -145,13 +172,16 @@ export function buildModelJsonLd(model: ModelItem) {
   };
 
   if (model.inputPerMtok !== null && model.outputPerMtok !== null) {
+    const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
+    const blendedNote = blended !== null ? ` (3:1 blended ${formatPrice(blended)}/1M)` : "";
+
     base.offers = {
       "@type": "Offer",
-      price: model.outputPerMtok,
       priceCurrency: "USD",
-      description: `Input ${formatPrice(model.inputPerMtok)} / Output ${formatPrice(model.outputPerMtok)} per 1M tokens`,
+      description: `Variable token-based pricing (not a flat fee): Input ${formatPrice(model.inputPerMtok)} / Output ${formatPrice(model.outputPerMtok)} per 1M tokens${blendedNote}.`,
       priceSpecification: {
         "@type": "UnitPriceSpecification",
+        description: "Output token rate per 1M tokens; input tokens are billed separately.",
         price: model.outputPerMtok,
         priceCurrency: "USD",
         referenceQuantity: {

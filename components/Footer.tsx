@@ -3,23 +3,16 @@
 import Link from "next/link";
 import { Logo } from "@/components/Logo";
 import { GITHUB_REPO_URL } from "@/lib/github/stars";
+import {
+  FOOTER_RESOURCE_LINKS,
+  FOOTER_VIEW_LINKS,
+  USE_CASE_NAV_LINKS,
+  type AppViewMode,
+} from "@/lib/navigation";
 
 interface FooterProps {
-  onSelectView?: (view: "orbit" | "list" | "explore") => void;
+  onSelectView?: (view: AppViewMode) => void;
 }
-
-const EXPLORE_VIEWS = [
-  { id: "orbit", label: "3D Orbit" },
-  { id: "list", label: "Model list" },
-  { id: "explore", label: "Price vs. Context" },
-] as const;
-
-const RESOURCE_LINKS = [
-  { href: "/benchmarks", label: "Benchmarks" },
-  { href: "/compare", label: "Compare" },
-  { href: "/changelog", label: "Changelog" },
-  { href: "/glossary", label: "Glossary" },
-] as const;
 
 function scrollToTop() {
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -53,7 +46,37 @@ export function Footer({ onSelectView }: FooterProps) {
               </Link>
             )}
             <p className="text-sm text-[var(--mute)]">
-              Minimal AI model directory with source-verified pricing and benchmarks.
+              Minimal AI model directory with source-linked pricing and benchmarks.
+            </p>
+            <p className="text-xs leading-relaxed text-[var(--mute)]">
+              Pricing:{" "}
+              <a
+                href="https://openrouter.ai/models"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
+              >
+                OpenRouter
+              </a>{" "}
+              and primary provider pages. Benchmarks:{" "}
+              <a
+                href="https://livebench.ai/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
+              >
+                LiveBench
+              </a>
+              ,{" "}
+              <a
+                href="https://artificialanalysis.ai/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
+              >
+                Artificial Analysis
+              </a>
+              , and lab-reported release posts.
             </p>
             <p className="text-xs text-[var(--mute)]">
               Made by Sujal Mallick (
@@ -65,32 +88,24 @@ export function Footer({ onSelectView }: FooterProps) {
               >
                 @sujalmallick
               </a>
-              ) ·{" "}
-              <a
-                href="https://artificialanalysis.ai/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
-              >
-                Source: Artificial Analysis (artificialanalysis.ai)
-              </a>
+              )
             </p>
           </div>
 
-          {/* Compact Modular Link Groups */}
-          <div className="grid grid-cols-2 gap-10 text-sm sm:gap-14">
+          {/* Modular Canonical Link Groups */}
+          <div className="grid grid-cols-2 gap-8 text-sm sm:grid-cols-3 sm:gap-12">
             <div className="space-y-2">
               <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
                 Views
               </p>
               <ul className="space-y-1.5">
-                {EXPLORE_VIEWS.map((item) => (
-                  <li key={item.id}>
-                    {onSelectView ? (
+                {FOOTER_VIEW_LINKS.map((item) => (
+                  <li key={item.href}>
+                    {onSelectView && item.view ? (
                       <button
                         type="button"
                         onClick={() => {
-                          onSelectView(item.id);
+                          onSelectView(item.view!);
                           scrollToTop();
                         }}
                         className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
@@ -99,7 +114,7 @@ export function Footer({ onSelectView }: FooterProps) {
                       </button>
                     ) : (
                       <Link
-                        href={item.id === "orbit" ? "/" : `/?view=${item.id}`}
+                        href={item.href}
                         className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
                       >
                         {item.label}
@@ -107,14 +122,24 @@ export function Footer({ onSelectView }: FooterProps) {
                     )}
                   </li>
                 ))}
-                <li>
-                  <Link
-                    href="/use/coding-agents"
-                    className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                  >
-                    Use cases
-                  </Link>
-                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-2">
+              <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+                Use cases
+              </p>
+              <ul className="space-y-1.5">
+                {USE_CASE_NAV_LINKS.map((item) => (
+                  <li key={item.slug}>
+                    <Link
+                      href={item.href}
+                      className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
+                    >
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
               </ul>
             </div>
 
@@ -123,7 +148,7 @@ export function Footer({ onSelectView }: FooterProps) {
                 Resources
               </p>
               <ul className="space-y-1.5">
-                {RESOURCE_LINKS.map((item) => (
+                {FOOTER_RESOURCE_LINKS.map((item) => (
                   <li key={item.href}>
                     <Link
                       href={item.href}

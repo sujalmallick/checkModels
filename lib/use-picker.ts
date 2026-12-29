@@ -12,6 +12,13 @@ export interface UseCasePickerInput {
   budget: PickerBudget;
 }
 
+const CODING_BENCHMARK_SLUGS = [
+  "livebench-agentic-coding",
+  "livebench-coding",
+  "aa-coding-index",
+  "swe-bench-verified",
+] as const;
+
 export function mapUseCaseSlugToTask(slug: string): PickerTask {
   if (slug === "long-context") return "long-docs";
   if (slug === "cheapest-high-volume") return "cheap-bulk";
@@ -24,52 +31,58 @@ function isActiveModel(model: Pick<ModelItem, "status">): boolean {
   return !status || status === "active";
 }
 
-function scoreForTask(model: ModelItem, task: PickerTask): number {
-  const text = `${model.name} ${model.tier} ${model.bestFor} ${model.description}`.toLowerCase();
-  const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
+function finiteOrZero(value: number | null | undefined): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
 
-  let score = 0;
-  if (
-    task !== "cheap-bulk" &&
-    typeof model.intelligenceIndex === "number" &&
-    Number.isFinite(model.intelligenceIndex)
-  ) {
-    score += model.intelligenceIndex * 0.6;
-  } else if (
-    task === "cheap-bulk" &&
-    typeof model.intelligenceIndex === "number" &&
-    Number.isFinite(model.intelligenceIndex)
-  ) {
-    score += model.intelligenceIndex * 0.25;
+function getBestCodingBenchmarkScore(model: ModelItem): number | null {
+  let best: number | null = null;
+  for (const slug of CODING_BENCHMARK_SLUGS) {
+    const match = model.scores.find((s) => s.benchmarkSlug === slug);
+    if (match && typeof match.valueNum === "number" && Number.isFinite(match.valueNum)) {
+      if (best === null || match.valueNum > best) {
+        best = match.valueNum;
+      }
+    }
   }
+  return best;
+}
 
-  const ctx =
-    typeof model.contextTokens === "number" && Number.isFinite(model.contextTokens)
-      ? model.contextTokens
+function scoreForTask(model: ModelItem, task: PickerTask): number {
+  const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
+  const intel =
+    typeof model.intelligenceIndex === "number" && Number.isFinite(model.intelligenceIndex)
+      ? model.intelligenceIndex
       : 0;
+  const ctx = finiteOrZero(model.contextTokens);
+  const speed = finiteOrZero(model.speedTokensPerSec);
 
   if (task === "coding") {
-    if (
-      model.scores.some(
-        (s) => s.benchmarkSlug.includes("swe") || s.benchmarkSlug.includes("coding"),
-      )
-    ) {
-      score += 25;
+    const codingScore = getBestCodingBenchmarkScore(model);
+    if (codingScore !== null) {
+      return codingScore * 0.7 + intel * 0.3;
     }
-    if (/\b(?:code|coding|agent|agentic|swe|reason(?:ing)?|developer)\b/i.test(text)) score += 15;
-  } else if (task === "long-docs") {
-    if (ctx >= 1_000_000) score += 35;
-    else if (ctx >= 200_000) score += 18;
-    if (/context|document|research|summary/i.test(text)) score += 10;
-  } else if (task === "cheap-bulk") {
-    if (blended !== null) score += Math.max(0, 60 - blended * 18);
-    if (/fast|flash|mini|nano|haiku|volume|lite/i.test(text)) score += 15;
-  } else {
-    if (/everyday|general|chat|writing|balanced/i.test(text)) score += 18;
-    if (blended !== null && blended <= 6) score += 12;
+    return intel * 0.5;
   }
 
-  return score;
+  if (task === "long-docs") {
+    let contextFit = 0;
+    if (ctx >= 1_000_000) contextFit = 40;
+    else if (ctx >= 200_000) contextFit = 25;
+    else if (ctx >= 100_000) contextFit = 12;
+    return contextFit + intel * 0.5;
+  }
+
+  if (task === "cheap-bulk") {
+    const costFit = blended !== null ? Math.max(0, 60 - blended * 18) : 0;
+    const speedFit = Math.min(15, speed / 20);
+    return costFit + speedFit + intel * 0.25;
+  }
+
+  // chat / general everyday tasks
+  const valueFit = blended !== null ? Math.max(0, 20 - blended * 2) : 0;
+  const speedFit = Math.min(10, speed / 30);
+  return intel * 0.6 + valueFit + speedFit;
 }
 
 export function recommendModels(models: ModelItem[], input: UseCasePickerInput): ModelItem[] {
@@ -80,17 +93,16 @@ export function recommendModels(models: ModelItem[], input: UseCasePickerInput):
   if (input.privacy === "open") {
     pool = pool.filter((m) => m.openWeights);
   } else if (input.privacy === "api") {
-    pool = pool.filter((m) => !m.openWeights);
+    // Include both proprietary and API-hosted open-weights models that expose an API ID.
+    pool = pool.filter((m) => Boolean(m.apiId?.trim()));
   }
 
-  if (input.budget === "under-1") {
-    pool = pool.filter(
-      (m) => m.outputPerMtok !== null && Number.isFinite(m.outputPerMtok) && m.outputPerMtok <= 1,
-    );
-  } else if (input.budget === "under-5") {
-    pool = pool.filter(
-      (m) => m.outputPerMtok !== null && Number.isFinite(m.outputPerMtok) && m.outputPerMtok <= 5,
-    );
+  if (input.budget === "under-1" || input.budget === "under-5") {
+    const maxBlended = input.budget === "under-1" ? 1 : 5;
+    pool = pool.filter((m) => {
+      const blended = computeBlendedPrice(m.inputPerMtok, m.outputPerMtok);
+      return blended !== null && blended <= maxBlended;
+    });
   }
 
   return [...pool]
@@ -126,7 +138,11 @@ export function explainModelPick(model: ModelItem, input: UseCasePickerInput): s
     facts.push(`${Math.round(model.speedTokensPerSec)} tok/s`);
   }
   if (model.openWeights) {
-    facts.push(formatAccessLabel(model.openWeights, model.license));
+    facts.push(
+      input.privacy === "api"
+        ? "API + open weights"
+        : formatAccessLabel(model.openWeights, model.license),
+    );
   } else if (input.privacy === "api") {
     facts.push("Managed API");
   }
