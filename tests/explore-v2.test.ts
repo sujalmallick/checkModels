@@ -301,34 +301,34 @@ describe("Explore V2 shared filter state & parseQuery", () => {
     expect(cleared).toEqual(manual);
   });
 
-  it("filters SearchBox maxOutputPrice consistently in Analytics while keeping blended maxPrice dropdown", () => {
+  it("aligns SearchBox 'under $X' price filter to 3:1 blended price matching Explore maxPrice dropdown", () => {
     const basePoint = getExploreFixturePoints()[0]!;
     const models: ChartPoint[] = [
       {
         ...basePoint,
-        slug: "cheap-output",
-        inputPerMtok: 1,
-        outputPerMtok: 3,
-        blendedPerMtok: 1.5,
-      },
-      {
-        ...basePoint,
-        slug: "expensive-output-low-blended",
+        slug: "cheap-blended",
         inputPerMtok: 2,
         outputPerMtok: 8,
         blendedPerMtok: 3.5,
+      },
+      {
+        ...basePoint,
+        slug: "over-budget-blended",
+        inputPerMtok: 4,
+        outputPerMtok: 8,
+        blendedPerMtok: 5,
       },
     ];
 
     const fromSearch = applySearchQueryToFilterState(clearExploreFilters(), "under $4");
     const searchFiltered = filterChartPoints(models, fromSearch);
-    expect(searchFiltered.map((p) => p.slug)).toEqual(["cheap-output"]);
+    expect(searchFiltered.map((p) => p.slug)).toEqual(["cheap-blended"]);
 
     const fromDropdown = { ...clearExploreFilters(), maxPrice: 5 };
     const dropdownFiltered = filterChartPoints(models, fromDropdown);
     expect(dropdownFiltered.map((p) => p.slug)).toEqual([
-      "cheap-output",
-      "expensive-output-low-blended",
+      "cheap-blended",
+      "over-budget-blended",
     ]);
   });
 });

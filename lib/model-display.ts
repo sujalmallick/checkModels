@@ -29,6 +29,13 @@ export function slimModelsForClient(models: ModelItem[]): ModelItem[] {
 }
 
 /**
+ * Returns the short unified access badge label ("Open weights" | "Closed").
+ */
+export function formatAccessBadge(openWeights: boolean): "Open weights" | "Closed" {
+  return openWeights ? "Open weights" : "Closed";
+}
+
+/**
  * Formats model hosting/license without repeating "Open weights (Open weights)".
  */
 export function formatAccessLabel(
@@ -42,6 +49,24 @@ export function formatAccessLabel(
     return "Open weights";
   }
   return `Open weights (${trimmed})`;
+}
+
+/**
+ * Validates that an external link uses http(s) before rendering an anchor href.
+ */
+export function getSafeExternalUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 /**

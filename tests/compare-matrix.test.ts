@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { MODELS } from "@/lib/data/models";
 import type { ModelItem } from "@/lib/data/types";
 import {
+  MAX_COMPARE_MODELS,
   alignBenchmarks,
   findWinnerIndexes,
   formatCompareMarkdown,
@@ -141,17 +142,25 @@ describe("alignBenchmarks", () => {
 });
 
 describe("formatCompareMarkdown", () => {
-  it("returns empty string for zero models and escapes backslashes and pipe characters", () => {
+  it("supports up to 4 models, returns empty string for zero models, escapes special chars, and includes checked date, source link, and optional monthly cost", () => {
+    expect(MAX_COMPARE_MODELS).toBe(4);
     expect(formatCompareMarkdown([])).toBe("");
     const m = makeModel({
       slug: "pipe",
       name: "Model \\| Pro",
       apiId: "model-pipe-v1",
       cachedInputPerMtok: 0.25,
+      priceCheckedAt: "2026-12-20",
+      priceSourceUrl: "https://example.com/pricing",
+      priceSourcePublisher: "Example Lab",
     });
-    const md = formatCompareMarkdown([m]);
+    const md = formatCompareMarkdown([m], { monthlyEstimates: [42.5] });
     expect(md).toContain("Model \\\\\\| Pro");
     expect(md).toContain("Cached input (1M)");
     expect(md).toContain("`model-pipe-v1`");
+    expect(md).toContain("| Est. monthly cost (30d) | $42.50 |");
+    expect(md).toContain("| Price checked | 2026-12-20 |");
+    expect(md).toContain("| Pricing source | [Example Lab](https://example.com/pricing) |");
+    expect(md).toContain("| Access | Closed |");
   });
 });

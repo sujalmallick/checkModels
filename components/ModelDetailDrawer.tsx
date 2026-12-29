@@ -1,14 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
 import { estimateLocalMemory } from "@/lib/hardware-fit";
+import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
-import { formatAccessLabel, isOpenRouterSourceUrl } from "@/lib/model-display";
+import {
+  formatAccessLabel,
+  getSafeExternalUrl,
+  isOpenRouterSourceUrl,
+} from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
-import { BenchmarkList } from "@/components/BenchmarkList";
-import { ApiCodeSnippets } from "@/components/ApiCodeSnippets";
 
 interface ModelDetailDrawerProps {
   model: ModelItem | null;
@@ -25,14 +28,7 @@ export function ModelDetailDrawer({
   onClose,
   onToggleCompare,
 }: ModelDetailDrawerProps) {
-  const [copied, setCopied] = useState(false);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    };
-  }, []);
+  const { copied, copy } = useCopyToClipboard(1500);
   const dialogRef = useRef<HTMLElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
   const onCloseRef = useRef(onClose);
@@ -114,17 +110,12 @@ export function ModelDetailDrawer({
   const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
   const memoryTiers = model.openWeights ? estimateLocalMemory(model.parameterCountB) : null;
   const q4Tier = memoryTiers?.find((tier) => tier.id === "q4") ?? null;
+  const safePriceSourceUrl = getSafeExternalUrl(model.priceSourceUrl);
+  const safeProviderDocsUrl = getSafeExternalUrl(model.providerDocsUrl);
 
-  const handleCopyApi = async () => {
+  const handleCopyApi = () => {
     if (!model.apiId) return;
-    try {
-      await navigator.clipboard.writeText(model.apiId);
-      setCopied(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
+    void copy(model.apiId);
   };
 
   return (
@@ -139,7 +130,7 @@ export function ModelDetailDrawer({
         ref={dialogRef}
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl border-t border-[var(--line)] bg-[var(--surface)] p-6 shadow-2xl focus:outline-none sm:max-h-none sm:max-w-[460px] sm:rounded-none sm:border-t-0 sm:border-l sm:p-8"
+        className="max-h-[85vh] w-full overflow-y-auto rounded-t-3xl border-t border-[var(--line)] bg-[var(--surface)] p-6 shadow-2xl focus:outline-none sm:max-h-none sm:max-w-[420px] sm:rounded-none sm:border-t-0 sm:border-l sm:p-7"
       >
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-2.5 text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
@@ -162,15 +153,22 @@ export function ModelDetailDrawer({
         <h2 className="font-display mt-4 text-3xl font-semibold tracking-tight">{model.name}</h2>
         <p className="mt-2 text-sm text-[var(--mute)]">{model.description}</p>
 
-        <div className="mt-5 flex flex-wrap items-center gap-3">
+        <div className="mt-5 flex flex-wrap items-center gap-2.5">
+          <Link
+            href={`/m/${model.slug}`}
+            className="inline-flex min-h-[40px] items-center rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-medium text-[var(--paper)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+          >
+            Open full page &rarr;
+          </Link>
+
           <button
             type="button"
             disabled={!isCompared && !canAddCompare}
             onClick={() => onToggleCompare(model.slug)}
-            className={`rounded-full px-4 py-2 text-xs font-medium transition-colors ${
+            className={`min-h-[40px] rounded-full border px-4 py-2 text-xs font-medium transition-colors ${
               isCompared
-                ? "border border-[var(--ink)] bg-[var(--paper)] text-[var(--ink)]"
-                : "bg-[var(--ink)] text-[var(--paper)] disabled:opacity-40"
+                ? "border-[var(--ink)] bg-[var(--paper)] text-[var(--ink)]"
+                : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--ink)] disabled:opacity-40"
             }`}
           >
             {isCompared ? "On compare tray ✓" : "Add to compare"}
@@ -180,40 +178,39 @@ export function ModelDetailDrawer({
             <button
               type="button"
               onClick={handleCopyApi}
-              title={model.apiId}
-              className="max-w-full truncate rounded-full border border-[var(--line)] px-3.5 py-2 font-mono text-xs hover:border-[var(--ink)]"
+              title={`Copy API ID: ${model.apiId}`}
+              className="min-h-[40px] max-w-full truncate rounded-full border border-[var(--line)] px-3.5 py-2 font-mono text-xs hover:border-[var(--ink)]"
             >
-              {copied ? "Copied API ID" : model.apiId}
+              {copied ? "Copied API ID ✓" : model.apiId}
             </button>
           )}
-
-          <Link
-            href={`/m/${model.slug}`}
-            className="rounded-full border border-[var(--ink)] bg-[var(--paper)] px-4 py-2 text-xs font-medium text-[var(--ink)] transition-colors hover:bg-[var(--ink)] hover:text-[var(--paper)]"
-          >
-            Open full page &rarr;
-          </Link>
         </div>
 
         {/* Key specs grid */}
         <dl className="mt-6 grid grid-cols-2 gap-x-4 gap-y-3 border-y border-[var(--line)] py-4 text-sm">
           <div>
             <dt className="text-xs text-[var(--mute)]">Input / Output (1M)</dt>
-            <dd className="mt-0.5 font-mono">
+            <dd className="mt-0.5 font-mono tabular-nums">
               {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
             </dd>
           </div>
           <div>
             <dt className="text-xs text-[var(--mute)]">Blended (3:1)</dt>
-            <dd className="mt-0.5 font-mono">{formatPrice(blended)}</dd>
+            <dd className="mt-0.5 font-mono tabular-nums">{formatPrice(blended)}</dd>
           </div>
           <div>
             <dt className="text-xs text-[var(--mute)]">Context window</dt>
-            <dd className="mt-0.5 font-mono">{formatTokens(model.contextTokens)}</dd>
+            <dd className="mt-0.5 font-mono tabular-nums">{formatTokens(model.contextTokens)}</dd>
           </div>
           <div>
             <dt className="text-xs text-[var(--mute)]">Max output</dt>
-            <dd className="mt-0.5 font-mono">{formatTokens(model.maxOutputTokens)}</dd>
+            <dd className="mt-0.5 font-mono tabular-nums">{formatTokens(model.maxOutputTokens)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--mute)]">Access</dt>
+            <dd className="mt-0.5">
+              {formatAccessLabel(model.openWeights, model.license, "Closed")}
+            </dd>
           </div>
           <div>
             <dt className="text-xs text-[var(--mute)]">Input types</dt>
@@ -227,11 +224,7 @@ export function ModelDetailDrawer({
           </div>
           <div>
             <dt className="text-xs text-[var(--mute)]">Released</dt>
-            <dd className="mt-0.5 font-mono">{model.releasedAt}</dd>
-          </div>
-          <div>
-            <dt className="text-xs text-[var(--mute)]">Weights & license</dt>
-            <dd className="mt-0.5">{formatAccessLabel(model.openWeights, model.license)}</dd>
+            <dd className="mt-0.5 font-mono">{model.releasedAt || "—"}</dd>
           </div>
         </dl>
 
@@ -246,43 +239,45 @@ export function ModelDetailDrawer({
           </div>
         )}
 
-        <div className="mt-5">
-          <ApiCodeSnippets key={model.slug} model={model} compact />
-        </div>
+        <p className="mt-4 text-xs text-[var(--mute)]">
+          Full API snippets, cost calculator, price history, and benchmarks are on the{" "}
+          <Link
+            href={`/m/${model.slug}`}
+            className="font-medium text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
+          >
+            full model page
+          </Link>
+          .
+        </p>
 
-        <div className="mt-5 space-y-2">
-          <h3 className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
-            Benchmarks
-          </h3>
-          <BenchmarkList scores={model.scores} />
-        </div>
-
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-4 text-xs text-[var(--mute)]">
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--line)] pt-4 text-xs text-[var(--mute)]">
           <span>
             {model.priceSourcePublisher === "OpenRouter" ||
             isOpenRouterSourceUrl(model.priceSourceUrl)
               ? `OpenRouter routed price (${model.priceCheckedAt ?? "date unknown"})`
               : model.priceCheckedAt
-                ? `Price checked ${model.priceCheckedAt}`
-                : "Price not verified"}
+                ? `Pricing checked ${model.priceCheckedAt}`
+                : "Pricing not verified"}
           </span>
           <div className="flex gap-4">
-            <a
-              href={model.priceSourceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="underline underline-offset-2 hover:text-[var(--ink)]"
-            >
-              Pricing source
-            </a>
-            {model.providerDocsUrl && (
+            {safePriceSourceUrl && (
               <a
-                href={model.providerDocsUrl}
+                href={safePriceSourceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="underline underline-offset-2 hover:text-[var(--ink)]"
               >
-                Provider docs
+                Pricing source ↗
+              </a>
+            )}
+            {safeProviderDocsUrl && (
+              <a
+                href={safeProviderDocsUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline underline-offset-2 hover:text-[var(--ink)]"
+              >
+                Provider docs ↗
               </a>
             )}
           </div>

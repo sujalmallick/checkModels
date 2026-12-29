@@ -7,6 +7,7 @@ import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { estimateLocalMemory } from "@/lib/hardware-fit";
 import {
   formatAccessLabel,
+  getSafeExternalUrl,
   isOpenRouterSourceUrl,
   resolveBestFor,
   slimModelsForClient,
@@ -85,13 +86,15 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
 
   const isOpenRouterSource =
     model.priceSourcePublisher === "OpenRouter" || isOpenRouterSourceUrl(model.priceSourceUrl);
+  const safePriceSourceUrl = getSafeExternalUrl(model.priceSourceUrl);
+  const safeProviderDocsUrl = getSafeExternalUrl(model.providerDocsUrl);
   const pricingSourceNote = isOpenRouterSource
     ? model.priceCheckedAt
-      ? `OpenRouter · ${model.priceCheckedAt}`
-      : "OpenRouter"
+      ? `Pricing: OpenRouter · ${model.priceCheckedAt}`
+      : "Pricing: OpenRouter"
     : model.priceCheckedAt
-      ? `Primary source · ${model.priceCheckedAt}`
-      : "Primary source";
+      ? `Pricing: primary source · ${model.priceCheckedAt}`
+      : "Pricing: primary source";
 
   const perfParts: string[] = [];
   if (model.intelligenceIndex !== null) {
@@ -123,15 +126,6 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
           dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(breadcrumbLd) }}
         />
 
-        <div className="mb-6 text-xs text-[var(--mute)]">
-          <Link
-            href={`/?view=list&company=${model.companySlug}`}
-            className="touch-target-44 inline-flex items-center gap-1.5 font-medium text-[var(--ink)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
-          >
-            &larr; Back to {model.companyName} in Model list
-          </Link>
-        </div>
-
         <header className="space-y-4 pb-4">
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--mute)]">
             <CompanyLogo slug={model.companySlug} size={20} />
@@ -152,9 +146,9 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
 
           <div className="flex flex-wrap items-center gap-3 pt-1">
             <CopyApiIdButton apiId={model.apiId} />
-            {model.providerDocsUrl && (
+            {safeProviderDocsUrl && (
               <a
-                href={model.providerDocsUrl}
+                href={safeProviderDocsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="touch-target-44 inline-flex items-center rounded-full bg-[var(--ink)] px-4 py-1.5 text-xs font-medium text-[var(--paper)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
@@ -201,7 +195,20 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                           </span>
                         </p>
                       )}
-                      <p className="text-[11px] text-[var(--mute)]">{pricingSourceNote}</p>
+                      <p className="text-[11px] text-[var(--mute)]">
+                        {safePriceSourceUrl ? (
+                          <a
+                            href={safePriceSourceUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline underline-offset-2 hover:text-[var(--ink)]"
+                          >
+                            {pricingSourceNote} ↗
+                          </a>
+                        ) : (
+                          pricingSourceNote
+                        )}
+                      </p>
                       {model.lastCheckedAt && model.lastCheckedAt !== model.priceCheckedAt && (
                         <p className="font-mono text-[10px] text-[var(--mute)]">
                           Last checked {model.lastCheckedAt}
@@ -235,7 +242,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                     </p>
                     <div className="mt-2 space-y-1">
                       <p className="text-sm font-semibold text-[var(--ink)]">
-                        {formatAccessLabel(model.openWeights, model.license, "Hosted API only")}
+                        {formatAccessLabel(model.openWeights, model.license, "Closed")}
                       </p>
                       <p className="font-mono text-xs text-[var(--mute)]">
                         {localMemoryTiers?.[0]
@@ -389,14 +396,16 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                     >
                       Download JSON
                     </a>
-                    <a
-                      href={model.priceSourceUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
-                    >
-                      Primary pricing source ↗
-                    </a>
+                    {safePriceSourceUrl && (
+                      <a
+                        href={safePriceSourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+                      >
+                        Pricing source ↗
+                      </a>
+                    )}
                   </div>
                 </div>
 
