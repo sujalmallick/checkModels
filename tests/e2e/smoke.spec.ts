@@ -105,7 +105,7 @@ test.describe("checkModels E2E Smoke Suite", () => {
     });
   }
 
-  test("Explore opens Model List, All labs tab + Sort + Compare dock opens CompareModal", async ({
+  test("Explore opens Model List, All labs tab + Sort + Compare dock links straight to /compare", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -120,7 +120,6 @@ test.describe("checkModels E2E Smoke Suite", () => {
     const allLabsTab = page.getByRole("tab", { name: "All labs" });
     await expect(allLabsTab).toBeVisible();
     await allLabsTab.click();
-    await expect(page).toHaveURL(/company=all/);
     await expect(page.getByRole("heading", { name: "All Labs" })).toBeVisible();
 
     const sortButton = page.getByRole("button", { name: "Sort models" });
@@ -150,7 +149,7 @@ test.describe("checkModels E2E Smoke Suite", () => {
 
     const lastUpdated = page.getByTestId("list-last-updated");
     await expect(lastUpdated).toBeVisible();
-    const backBtnBox = await page.getByRole("button", { name: /Back to Orbit/i }).boundingBox();
+    const backBtnBox = await page.getByRole("button", { name: /Back to all models/i }).boundingBox();
     const lastRowBox = await page.locator("article").last().boundingBox();
     const lastUpdatedBox = await lastUpdated.boundingBox();
     expect(backBtnBox).not.toBeNull();
@@ -164,12 +163,11 @@ test.describe("checkModels E2E Smoke Suite", () => {
 
     const compareDock = page.getByTestId("compare-dock-button");
     await expect(compareDock).toBeVisible();
-    await expect(compareDock).toContainText("Compare (1/3)");
+    await expect(compareDock).toContainText("Compare (1/4)");
     await compareDock.click();
 
-    const dialog = page.getByRole("dialog", { name: "Compare AI models" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog).toContainText("Compare models (1/3)");
+    await expect(page).toHaveURL(/\/compare\?models=/);
+    await expect(page.getByRole("heading", { name: "Compare models (1/4)" })).toBeVisible();
 
     await expectNoHorizontalOverflow(page);
     expect(errors).toEqual([]);
@@ -454,7 +452,7 @@ test.describe("checkModels E2E Smoke Suite", () => {
 
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/?view=list&company=all", { waitUntil: "load" });
-    const toolNav = page.getByRole("navigation", { name: "Model tools" });
+    const toolNav = page.getByRole("navigation", { name: "Primary navigation" });
     const pickerBox = await toolNav.getByRole("link", { name: "Model Picker" }).boundingBox();
     const glossaryBox = await toolNav.getByRole("link", { name: "Glossary" }).boundingBox();
     expect(pickerBox).not.toBeNull();

@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ModelItem } from "@/lib/data/types";
+import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { formatTokens } from "@/lib/pricing";
 import { formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -33,44 +33,15 @@ export function ModelRow({
   onToggleCompare,
 }: ModelRowProps) {
   const router = useRouter();
-  const [copied, setCopied] = useState(false);
-  const clickTimerRef = useRef<number | null>(null);
-  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { copied, copy } = useCopyToClipboard(1500);
 
-  const clearClickTimer = () => {
-    if (clickTimerRef.current !== null) {
-      window.clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-    }
-  };
-
-  useEffect(
-    () => () => {
-      clearClickTimer();
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-    },
-    [],
-  );
-
-  const handleNameClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    clearClickTimer();
-    if (e.detail === 0) {
-      onSelect(model.slug);
+  const handleNameClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    // Allow Cmd/Ctrl/Shift/Alt/middle-click to open the real /m/<slug> page natively.
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
       return;
     }
-    if (e.detail >= 2) {
-      return;
-    }
-    clickTimerRef.current = window.setTimeout(() => {
-      clickTimerRef.current = null;
-      onSelect(model.slug);
-    }, 180);
-  };
-
-  const handleNameDoubleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    clearClickTimer();
-    e.stopPropagation();
-    router.push(`/m/${model.slug}`);
+    e.preventDefault();
+    onSelect(model.slug);
   };
 
   const handleRowDoubleClick = (e: React.MouseEvent<HTMLElement>) => {
@@ -78,22 +49,20 @@ export function ModelRow({
     if (target?.closest("input, label, a, button")) {
       return;
     }
-    clearClickTimer();
     e.stopPropagation();
     router.push(`/m/${model.slug}`);
   };
 
-  const handleCopyApiId = async (e: React.MouseEvent) => {
+  const handleNameDoubleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    router.push(`/m/${model.slug}`);
+  };
+
+  const handleCopyApiId = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!model.apiId) return;
-    try {
-      await navigator.clipboard.writeText(model.apiId);
-      setCopied(true);
-      if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
+    void copy(model.apiId);
   };
 
   return (
@@ -106,15 +75,15 @@ export function ModelRow({
         <div className="min-w-0 overflow-hidden">
           <div className="flex min-w-0 items-center gap-2">
             <CompanyLogo slug={model.companySlug} size={16} />
-            <button
-              type="button"
+            <Link
+              href={`/m/${model.slug}`}
               onClick={handleNameClick}
               onDoubleClick={handleNameDoubleClick}
-              title="Click for quick preview · Double-click for full page"
+              title="Click for quick preview · Double-click or Cmd/Ctrl+click for full page"
               className="font-display min-w-0 truncate text-left text-base font-semibold tracking-tight hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
             >
               {model.name}
-            </button>
+            </Link>
             {showCompany && (
               <span className="shrink-0 text-xs text-[var(--mute)]">{model.companyName}</span>
             )}

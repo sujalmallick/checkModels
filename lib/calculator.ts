@@ -8,6 +8,12 @@ export interface WorkloadParams {
   outputTokensPerReq: number;
   requestsPerDay: number;
   cacheHitRatio: number;
+  /** Extra reasoning/thinking tokens as a fraction of outputTokensPerReq (billed at output rate). Default 0. */
+  reasoningTokenMultiplier?: number;
+  /** Multiplier applied to uncached input tokens for prompt-cache writes (e.g. 1.25 for Anthropic). Default 1. */
+  cacheWriteMultiplier?: number;
+  /** Applies a 50% batch API discount when true. Default false. */
+  batchDiscount?: boolean;
 }
 
 export interface WorkloadPreset extends WorkloadParams {
@@ -69,16 +75,31 @@ export interface CheaperAlternative {
   intelligenceIndex: number | null;
 }
 
+export interface CheaperAlternativesOptions {
+  /** Require candidates to support all non-text input modalities (image/audio/video) of the target model. */
+  matchInputModalities?: boolean;
+  /** Exclude candidates that add output modalities (image/audio/video) absent from the target model. */
+  matchOutputModalities?: boolean;
+  /** Require candidates to offer at least the target model's context window when known. */
+  minContextMatch?: boolean;
+}
+
+export type ApiProviderMode = "auto" | "openrouter" | "direct";
+
 export interface ApiSnippets {
   modelId: string;
   curl: string;
   typescript: string;
   python: string;
   ollama?: string;
+  provider: "openrouter" | "direct";
+  hasDirectProvider: boolean;
 }
 
 export const MAX_REQUESTS_PER_DAY = 100_000_000;
 export const MAX_TOKENS_PER_REQ = 10_000_000;
+export const MAX_REASONING_MULTIPLIER = 20;
+export const MAX_CACHE_WRITE_MULTIPLIER = 10;
 
 function isValidPrice(value: number | null): value is number {
   return value !== null && Number.isFinite(value) && value >= 0;
@@ -94,6 +115,87 @@ function sanitizeCacheHitRatio(value: number): number {
   if (value === Number.POSITIVE_INFINITY) return 1;
   if (!Number.isFinite(value)) return 0;
   return Math.min(1, Math.max(0, value));
+}
+
+function sanitizeReasoningMultiplier(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value) || value < 0) return 0;
+  return Math.min(MAX_REASONING_MULTIPLIER, value);
+}
+
+function sanitizeCacheWriteMultiplier(value: number | undefined): number {
+  if (value === undefined || !Number.isFinite(value) || value <= 0) return 1;
+  return Math.min(MAX_CACHE_WRITE_MULTIPLIER, value);
+}
+
+export function isDefaultChatWorkload(params: WorkloadParams): boolean {
+  const base = WORKLOAD_PRESETS.chat;
+  return (
+    params.inputTokensPerReq === base.inputTokensPerReq &&
+    params.outputTokensPerReq === base.outputTokensPerReq &&
+    params.requestsPerDay === base.requestsPerDay &&
+    Math.abs(params.cacheHitRatio - base.cacheHitRatio) < 1e-6 &&
+    sanitizeReasoningMultiplier(params.reasoningTokenMultiplier) === 0 &&
+    Math.abs(sanitizeCacheWriteMultiplier(params.cacheWriteMultiplier) - 1) < 1e-6 &&
+    !params.batchDiscount
+  );
+}
+
+export function parseWorkloadParamsFromSearchParams(params: URLSearchParams): WorkloadParams | null {
+  const hasAny =
+    params.has("in") ||
+    params.has("out") ||
+    params.has("rpd") ||
+    params.has("cache") ||
+    params.has("reason") ||
+    params.has("cwrite") ||
+    params.has("batch");
+  if (!hasAny) return null;
+
+  const base = WORKLOAD_PRESETS.chat;
+  const readNum = (key: string, fallback: number, max: number) => {
+    const raw = params.get(key);
+    if (raw === null) return fallback;
+    const n = Number(raw);
+    return sanitizeNonNegative(n, max);
+  };
+
+  return {
+    inputTokensPerReq: readNum("in", base.inputTokensPerReq, MAX_TOKENS_PER_REQ),
+    outputTokensPerReq: readNum("out", base.outputTokensPerReq, MAX_TOKENS_PER_REQ),
+    requestsPerDay: readNum("rpd", base.requestsPerDay, MAX_REQUESTS_PER_DAY),
+    cacheHitRatio: params.has("cache")
+      ? sanitizeCacheHitRatio(Number(params.get("cache")))
+      : base.cacheHitRatio,
+    reasoningTokenMultiplier: params.has("reason")
+      ? sanitizeReasoningMultiplier(Number(params.get("reason")))
+      : 0,
+    cacheWriteMultiplier: params.has("cwrite")
+      ? sanitizeCacheWriteMultiplier(Number(params.get("cwrite")))
+      : 1,
+    batchDiscount: params.get("batch") === "1",
+  };
+}
+
+export function serializeWorkloadParamsToSearchParams(
+  params: WorkloadParams,
+  target: URLSearchParams,
+): void {
+  const keys = ["in", "out", "rpd", "cache", "reason", "cwrite", "batch"];
+  for (const key of keys) target.delete(key);
+  if (isDefaultChatWorkload(params)) return;
+
+  target.set("in", String(Math.round(sanitizeNonNegative(params.inputTokensPerReq, MAX_TOKENS_PER_REQ))));
+  target.set("out", String(Math.round(sanitizeNonNegative(params.outputTokensPerReq, MAX_TOKENS_PER_REQ))));
+  target.set("rpd", String(Math.round(sanitizeNonNegative(params.requestsPerDay, MAX_REQUESTS_PER_DAY))));
+  target.set("cache", String(Number(sanitizeCacheHitRatio(params.cacheHitRatio).toFixed(2))));
+
+  const reason = sanitizeReasoningMultiplier(params.reasoningTokenMultiplier);
+  if (reason > 0) target.set("reason", String(Number(reason.toFixed(2))));
+
+  const cwrite = sanitizeCacheWriteMultiplier(params.cacheWriteMultiplier);
+  if (Math.abs(cwrite - 1) >= 1e-6) target.set("cwrite", String(Number(cwrite.toFixed(2))));
+
+  if (params.batchDiscount) target.set("batch", "1");
 }
 
 export function estimateWorkloadCost(
@@ -120,16 +222,21 @@ export function estimateWorkloadCost(
   const outputTokens = sanitizeNonNegative(params.outputTokensPerReq, MAX_TOKENS_PER_REQ);
   const requestsPerDay = sanitizeNonNegative(params.requestsPerDay, MAX_REQUESTS_PER_DAY);
   const cacheHitRatio = sanitizeCacheHitRatio(params.cacheHitRatio);
+  const reasoningMultiplier = sanitizeReasoningMultiplier(params.reasoningTokenMultiplier);
+  const cacheWriteMultiplier =
+    cacheHitRatio > 0 ? sanitizeCacheWriteMultiplier(params.cacheWriteMultiplier) : 1;
+  const batchFactor = params.batchDiscount ? 0.5 : 1;
 
   const uncachedInputTokens = inputTokens * (1 - cacheHitRatio);
   const cachedInputTokens = inputTokens * cacheHitRatio;
 
   const inputCostPerReq =
-    (uncachedInputTokens / 1_000_000) * inputPerMtok +
+    (uncachedInputTokens / 1_000_000) * inputPerMtok * cacheWriteMultiplier +
     (cachedInputTokens / 1_000_000) * cachedInputPerMtok;
-  const outputCostPerReq = (outputTokens / 1_000_000) * outputPerMtok;
+  const effectiveOutputTokens = outputTokens * (1 + reasoningMultiplier);
+  const outputCostPerReq = (effectiveOutputTokens / 1_000_000) * outputPerMtok;
 
-  const perRequestUsd = inputCostPerReq + outputCostPerReq;
+  const perRequestUsd = (inputCostPerReq + outputCostPerReq) * batchFactor;
   const dailyUsd = perRequestUsd * requestsPerDay;
   const monthlyUsd = dailyUsd * 30;
   const annualUsd = dailyUsd * 365;
@@ -237,11 +344,37 @@ function hasScoredIntelligence(model: Pick<ModelItem, "intelligenceIndex">): boo
   return model.intelligenceIndex !== null && Number.isFinite(model.intelligenceIndex);
 }
 
+function hasRequiredInputModalities(source: ModelItem, candidate: ModelItem): boolean {
+  const required = (source.modalitiesIn ?? [])
+    .map((m) => m.trim().toLowerCase())
+    .filter((m) => m === "image" || m === "audio" || m === "video");
+  if (required.length === 0) return true;
+
+  const supported = new Set((candidate.modalitiesIn ?? []).map((m) => m.trim().toLowerCase()));
+  return required.every((mod) => supported.has(mod));
+}
+
+function hasCompatibleOutputModalities(source: ModelItem, candidate: ModelItem): boolean {
+  const sourceOut = new Set((source.modalitiesOut ?? []).map((m) => m.trim().toLowerCase()));
+  const candOut = (candidate.modalitiesOut ?? []).map((m) => m.trim().toLowerCase());
+  // Prevent specialized audio/image/video generators from appearing as drop-in replacements for plain text models.
+  return !candOut.some(
+    (mod) => (mod === "audio" || mod === "image" || mod === "video") && !sourceOut.has(mod),
+  );
+}
+
+function matchesMinContext(source: ModelItem, candidate: ModelItem): boolean {
+  if (source.contextTokens === null || source.contextTokens <= 0) return true;
+  if (candidate.contextTokens === null || candidate.contextTokens <= 0) return false;
+  return candidate.contextTokens >= source.contextTokens;
+}
+
 export function findCheaperAlternatives(
   model: ModelItem,
-  allModels: ModelItem[],
+  allModels: readonly ModelItem[],
   params: WorkloadParams,
   limit = 3,
+  options?: CheaperAlternativesOptions,
 ): CheaperAlternative[] {
   const safeLimit = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
   if (safeLimit === 0) return [];
@@ -265,6 +398,15 @@ export function findCheaperAlternatives(
     if (!isActiveModel(candidate)) continue;
     if (isLegacyGenerationSlug(candidate.slug)) continue;
     if (getModalityCategory(candidate) !== targetCategory) continue;
+    if (options?.matchOutputModalities && !hasCompatibleOutputModalities(model, candidate)) {
+      continue;
+    }
+    if (options?.matchInputModalities && !hasRequiredInputModalities(model, candidate)) {
+      continue;
+    }
+    if (options?.minContextMatch && !matchesMinContext(model, candidate)) {
+      continue;
+    }
 
     const estimate = estimateWorkloadCost(candidate, params);
     if (!estimate.hasPricing || estimate.monthlyUsd === null) continue;
@@ -359,28 +501,26 @@ interface ProviderApiConfig {
   baseUrl: string;
   envVar: string;
   kind: "anthropic" | "openai";
+  provider: "openrouter" | "direct";
 }
 
-function resolveProviderApiConfig(
-  model: Pick<ModelItem, "companySlug">,
-  modelId: string,
-): ProviderApiConfig {
-  if (modelId.includes("/")) {
-    return {
-      endpointUrl: "https://openrouter.ai/api/v1/chat/completions",
-      baseUrl: "https://openrouter.ai/api/v1",
-      envVar: "OPENROUTER_API_KEY",
-      kind: "openai",
-    };
-  }
+const OPENROUTER_API_CONFIG: ProviderApiConfig = {
+  endpointUrl: "https://openrouter.ai/api/v1/chat/completions",
+  baseUrl: "https://openrouter.ai/api/v1",
+  envVar: "OPENROUTER_API_KEY",
+  kind: "openai",
+  provider: "openrouter",
+};
 
-  switch (model.companySlug) {
+function getDirectProviderConfig(companySlug: string): ProviderApiConfig | null {
+  switch (companySlug) {
     case "anthropic":
       return {
         endpointUrl: "https://api.anthropic.com/v1/messages",
         baseUrl: "https://api.anthropic.com",
         envVar: "ANTHROPIC_API_KEY",
         kind: "anthropic",
+        provider: "direct",
       };
     case "openai":
       return {
@@ -388,6 +528,7 @@ function resolveProviderApiConfig(
         baseUrl: "https://api.openai.com/v1",
         envVar: "OPENAI_API_KEY",
         kind: "openai",
+        provider: "direct",
       };
     case "deepseek":
       return {
@@ -395,6 +536,7 @@ function resolveProviderApiConfig(
         baseUrl: "https://api.deepseek.com/v1",
         envVar: "DEEPSEEK_API_KEY",
         kind: "openai",
+        provider: "direct",
       };
     case "google":
       return {
@@ -402,6 +544,7 @@ function resolveProviderApiConfig(
         baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai/",
         envVar: "GEMINI_API_KEY",
         kind: "openai",
+        provider: "direct",
       };
     case "xai":
       return {
@@ -409,6 +552,7 @@ function resolveProviderApiConfig(
         baseUrl: "https://api.x.ai/v1",
         envVar: "XAI_API_KEY",
         kind: "openai",
+        provider: "direct",
       };
     case "mistral":
       return {
@@ -416,24 +560,56 @@ function resolveProviderApiConfig(
         baseUrl: "https://api.mistral.ai/v1",
         envVar: "MISTRAL_API_KEY",
         kind: "openai",
+        provider: "direct",
       };
     default:
-      return {
-        endpointUrl: "https://openrouter.ai/api/v1/chat/completions",
-        baseUrl: "https://openrouter.ai/api/v1",
-        envVar: "OPENROUTER_API_KEY",
-        kind: "openai",
-      };
+      return null;
   }
+}
+
+function resolveProviderApiConfig(
+  model: Pick<ModelItem, "companySlug">,
+  modelId: string,
+  providerMode: ApiProviderMode = "auto",
+): { config: ProviderApiConfig; modelId: string; hasDirectProvider: boolean } {
+  const directConfig = getDirectProviderConfig(model.companySlug);
+  const hasDirectProvider = directConfig !== null;
+
+  if (providerMode === "openrouter") {
+    return { config: OPENROUTER_API_CONFIG, modelId, hasDirectProvider };
+  }
+
+  if (providerMode === "direct" && directConfig) {
+    // Strip OpenRouter vendor prefix (e.g. "anthropic/claude-..." -> "claude-...") for direct API calls.
+    const slashIdx = modelId.indexOf("/");
+    const directId =
+      slashIdx > 0 && slashIdx < modelId.length - 1 ? modelId.slice(slashIdx + 1) : modelId;
+    return { config: directConfig, modelId: directId, hasDirectProvider };
+  }
+
+  if (modelId.includes("/")) {
+    return { config: OPENROUTER_API_CONFIG, modelId, hasDirectProvider };
+  }
+
+  return {
+    config: directConfig ?? OPENROUTER_API_CONFIG,
+    modelId,
+    hasDirectProvider,
+  };
 }
 
 export function buildApiSnippets(
   model: Pick<ModelItem, "apiId" | "slug" | "companySlug" | "openWeights"> & { name?: string },
+  options?: { providerMode?: ApiProviderMode },
 ): ApiSnippets {
-  const cleanId =
+  const rawId =
     sanitizeModelId(model.apiId ?? model.slug) || sanitizeModelId(model.slug) || "model";
+  const { config, modelId: cleanId, hasDirectProvider } = resolveProviderApiConfig(
+    model,
+    rawId,
+    options?.providerMode ?? "auto",
+  );
   const jsonModelId = JSON.stringify(cleanId);
-  const config = resolveProviderApiConfig(model, cleanId);
 
   let curl: string;
   let typescript: string;
@@ -532,10 +708,28 @@ export function buildApiSnippets(
       name: model.name ?? model.slug,
       openWeights: model.openWeights,
     });
-    if (entry?.command) {
-      return { modelId: cleanId, curl, typescript, python, ollama: entry.command };
+    if (entry) {
+      const ollama = entry.command
+        ? entry.command
+        : `# No verified Ollama tag mapped yet — search Ollama Library:\n# ${entry.url}`;
+      return {
+        modelId: cleanId,
+        curl,
+        typescript,
+        python,
+        ollama,
+        provider: config.provider,
+        hasDirectProvider,
+      };
     }
   }
 
-  return { modelId: cleanId, curl, typescript, python };
+  return {
+    modelId: cleanId,
+    curl,
+    typescript,
+    python,
+    provider: config.provider,
+    hasDirectProvider,
+  };
 }

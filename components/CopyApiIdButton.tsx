@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 
 interface CopyApiIdButtonProps {
   apiId: string | null;
@@ -8,28 +8,14 @@ interface CopyApiIdButtonProps {
 }
 
 export function CopyApiIdButton({ apiId, compact = false }: CopyApiIdButtonProps) {
-  const [copied, setCopied] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    };
-  }, []);
+  const { copied, copy } = useCopyToClipboard(1500);
 
   if (!apiId) {
     return <span className="font-mono text-xs text-[var(--mute)]">—</span>;
   }
 
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(apiId);
-      setCopied(true);
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
+  const handleCopy = () => {
+    void copy(apiId);
   };
 
   if (compact) {
