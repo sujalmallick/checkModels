@@ -1,5 +1,6 @@
 import type { BenchmarkScoreItem } from "@/lib/data/types";
 import { expandBenchmarkScores } from "@/lib/benchmarks/format";
+import { getSafeExternalUrl } from "@/lib/model-display";
 import { TermHint } from "@/components/TermHint";
 
 interface BenchmarkListProps {
@@ -38,7 +39,9 @@ export function BenchmarkList({ scores }: BenchmarkListProps) {
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--line)]">
-            {expanded.map((item) => (
+            {expanded.map((item) => {
+              const safeSourceUrl = getSafeExternalUrl(item.sourceUrl);
+              return (
               <tr key={item.key} className="align-top transition-colors hover:bg-[var(--surface)]">
                 <td className="px-3 py-2.5 font-medium text-[var(--ink)]">{item.name}</td>
                 <td className="px-3 py-2.5">
@@ -75,21 +78,26 @@ export function BenchmarkList({ scores }: BenchmarkListProps) {
                     >
                       {item.kind === "lab" ? "Lab-reported" : "Independent"}
                     </span>
-                    <a
-                      href={item.sourceUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[11px] text-[var(--mute)] underline decoration-[var(--line)] underline-offset-2 hover:text-[var(--ink)]"
-                    >
-                      {item.publisher}
-                    </a>
+                    {safeSourceUrl ? (
+                      <a
+                        href={safeSourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[11px] text-[var(--mute)] underline decoration-[var(--line)] underline-offset-2 hover:text-[var(--ink)]"
+                      >
+                        {item.publisher}
+                      </a>
+                    ) : (
+                      <span className="text-[11px] text-[var(--mute)]">{item.publisher}</span>
+                    )}
                   </div>
                 </td>
                 <td className="whitespace-nowrap px-3 py-2.5 text-right font-mono text-[11px] tabular-nums text-[var(--mute)]">
                   {item.measuredAt}
                 </td>
               </tr>
-            ))}
+              );
+            })}
           </tbody>
         </table>
       </div>

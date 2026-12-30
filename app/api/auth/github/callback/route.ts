@@ -124,7 +124,7 @@ export async function GET(request: Request) {
   } catch {
     const errRes = NextResponse.redirect(`${origin}/admin?error=oauth_failed`);
     errRes.headers.set("Cache-Control", "no-store");
-    errRes.cookies.delete(OAUTH_STATE_COOKIE);
+    errRes.cookies.set(OAUTH_STATE_COOKIE, "", getCookieOptions(0));
     return errRes;
   }
 }

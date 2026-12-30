@@ -14,11 +14,12 @@ import { getAdminRateLimiter } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+const BATCH_DEADLINE_MS = 45_000;
 
 export const AdminBatchActionSchema = z
   .object({
     action: z.enum(["approve", "reject"]),
-    ids: z.array(z.number().int().min(1).max(2_147_483_647)).min(1).max(100),
+    ids: z.array(z.number().int().min(1).max(2_147_483_647)).min(1).max(50),
     reason: z.string().trim().max(300).optional(),
   })
   .strict();
@@ -120,8 +121,26 @@ export async function POST(request: Request) {
     );
   }
 
+  const deadlineAt = Date.now() + BATCH_DEADLINE_MS;
+
   try {
-    for (const id of uniqueIds) {
+    for (let i = 0; i < uniqueIds.length; i += 1) {
+      if (Date.now() >= deadlineAt) {
+        for (let j = i; j < uniqueIds.length; j += 1) {
+          const unprocessedId = uniqueIds[j];
+          if (unprocessedId !== undefined) {
+            failed.push({
+              id: unprocessedId,
+              error: "Batch request deadline exceeded; item unprocessed.",
+              statusCode: 504,
+            });
+          }
+        }
+        break;
+      }
+
+      const id = uniqueIds[i];
+      if (id === undefined) continue;
       try {
         if (parsed.data.action === "approve") {
           await approveStagedChange({
