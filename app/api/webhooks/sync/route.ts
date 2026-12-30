@@ -39,7 +39,9 @@ function claimMemoryReplay(key: string, nowMs: number): boolean {
   return true;
 }
 
-async function claimReplayKey(key: string, nowMs: number): Promise<boolean> {
+type ReplayClaimResult = "claimed" | "duplicate" | "unavailable";
+
+async function claimReplayKey(key: string, nowMs: number): Promise<ReplayClaimResult> {
   const upstash = getUpstashRedisConfig();
   if (upstash) {
     try {
@@ -56,16 +58,32 @@ async function claimReplayKey(key: string, nowMs: number): Promise<boolean> {
       });
       if (res.ok) {
         const data = (await res.json()) as Array<{ result?: string | null }>;
-        return data[0]?.result === "OK";
+        if (!Array.isArray(data)) {
+          logError("webhook_replay_upstash_invalid_payload", {
+            message: "Upstash replay check returned non-array payload",
+          });
+        } else {
+          return data[0]?.result === "OK" ? "claimed" : "duplicate";
+        }
+      } else {
+        logError("webhook_replay_upstash_http_error", { status: res.status });
       }
-      logError("webhook_replay_upstash_http_error", { status: res.status });
     } catch (err) {
       logError("webhook_replay_upstash_claim_failed", {
         message: err instanceof Error ? err.message : "unknown",
       });
     }
+  } else if (process.env.NODE_ENV === "production") {
+    logError("webhook_replay_upstash_missing_in_production", {
+      message: "Distributed replay store is required in production",
+    });
   }
-  return claimMemoryReplay(key, nowMs);
+
+  if (process.env.NODE_ENV === "production") {
+    return "unavailable";
+  }
+
+  return claimMemoryReplay(key, nowMs) ? "claimed" : "duplicate";
 }
 
 async function releaseReplayKey(key: string): Promise<void> {
@@ -186,14 +204,20 @@ export async function POST(request: Request) {
     ? createHash("sha256").update(`id:${deliveryId}`).digest("hex")
     : null;
   const nowMs = Date.now();
-  const claimed = await claimReplayKey(replayKey, nowMs);
-  if (!claimed) {
+  const claimResult = await claimReplayKey(replayKey, nowMs);
+  if (claimResult === "unavailable") {
+    return noStoreJson({ error: "Replay protection service unavailable" }, 503);
+  }
+  if (claimResult === "duplicate") {
     return noStoreJson({ error: "Duplicate webhook delivery" }, 409);
   }
   if (deliveryReplayKey) {
-    const claimedDelivery = await claimReplayKey(deliveryReplayKey, nowMs);
-    if (!claimedDelivery) {
+    const deliveryClaimResult = await claimReplayKey(deliveryReplayKey, nowMs);
+    if (deliveryClaimResult !== "claimed") {
       await releaseReplayKey(replayKey);
+      if (deliveryClaimResult === "unavailable") {
+        return noStoreJson({ error: "Replay protection service unavailable" }, 503);
+      }
       return noStoreJson({ error: "Duplicate webhook delivery" }, 409);
     }
   }
