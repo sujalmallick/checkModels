@@ -2,6 +2,11 @@
   "name": "checkmodels",
   "version": "0.1.0",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sujalmallick/checkModels.git"
+  },
   "description": "checkModels — fast, minimal public directory of AI models",
   "scripts": {
     "dev": "next dev",

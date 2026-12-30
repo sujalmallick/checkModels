@@ -19,7 +19,7 @@ export const BENCHMARK_GUIDE: BenchmarkDirectoryEntry[] = [
   {
     slug: "livebench-overall",
     name: "LiveBench Overall",
-    publisher: "LiveBench (Apache-2.0)",
+    publisher: "LiveBench (CC BY 4.0)",
     kind: "independent",
     url: "https://livebench.ai/",
     plainDescription:
@@ -28,7 +28,7 @@ export const BENCHMARK_GUIDE: BenchmarkDirectoryEntry[] = [
   {
     slug: "livebench-coding",
     name: "LiveBench Coding",
-    publisher: "LiveBench (Apache-2.0)",
+    publisher: "LiveBench (CC BY 4.0)",
     kind: "independent",
     url: "https://livebench.ai/",
     plainDescription:
@@ -37,7 +37,7 @@ export const BENCHMARK_GUIDE: BenchmarkDirectoryEntry[] = [
   {
     slug: "livebench-agentic-coding",
     name: "LiveBench Agentic Coding",
-    publisher: "LiveBench (Apache-2.0)",
+    publisher: "LiveBench (CC BY 4.0)",
     kind: "independent",
     url: "https://livebench.ai/",
     plainDescription:

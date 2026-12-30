@@ -109,7 +109,7 @@ export default function OpenGraphImage() {
         }}
       >
         <span>Pricing: OpenRouter &amp; primary providers</span>
-        <span>Benchmarks: LiveBench · Artificial Analysis · Lab-reported</span>
+        <span>Benchmarks: LiveBench · Lab-reported</span>
       </div>
     </div>,
     { ...size },

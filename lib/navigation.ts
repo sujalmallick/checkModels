@@ -32,6 +32,8 @@ export const CANONICAL_ROUTES = {
   changelog: { href: "/changelog", label: "Changelog" },
   api: { href: "/api/v1/models", label: "JSON API" },
   rss: { href: "/rss.xml", label: "RSS feed" },
+  privacy: { href: "/privacy", label: "Privacy" },
+  terms: { href: "/terms", label: "Terms" },
 } as const;
 
 export const USE_CASE_NAV_LINKS: UseCaseNavLink[] = [
@@ -95,6 +97,8 @@ export const FOOTER_RESOURCE_LINKS: FooterLinkItem[] = [
   { href: CANONICAL_ROUTES.changelog.href, label: CANONICAL_ROUTES.changelog.label },
   { href: CANONICAL_ROUTES.api.href, label: CANONICAL_ROUTES.api.label },
   { href: CANONICAL_ROUTES.rss.href, label: CANONICAL_ROUTES.rss.label },
+  { href: CANONICAL_ROUTES.privacy.href, label: CANONICAL_ROUTES.privacy.label },
+  { href: CANONICAL_ROUTES.terms.href, label: CANONICAL_ROUTES.terms.label },
 ];
 
 /**

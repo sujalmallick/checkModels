@@ -66,17 +66,8 @@ export function Footer({ onSelectView }: FooterProps) {
                 className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
               >
                 LiveBench
-              </a>
-              ,{" "}
-              <a
-                href="https://artificialanalysis.ai/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
-              >
-                Artificial Analysis
-              </a>
-              , and lab-reported release posts.
+              </a>{" "}
+              and lab-reported release posts.
             </p>
             <p className="text-xs text-[var(--mute)]">
               Made by Sujal Mallick (

@@ -46,6 +46,8 @@ describe("canonical navigation config", () => {
       "/changelog",
       "/api/v1/models",
       "/rss.xml",
+      "/privacy",
+      "/terms",
     ]);
   });
 

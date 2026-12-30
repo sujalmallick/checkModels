@@ -95,7 +95,7 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
             rel="noopener noreferrer"
             className="text-[var(--ink)] underline underline-offset-2"
           >
-            LiveBench (Apache-2.0) ↗
+            LiveBench (CC BY 4.0) ↗
           </a>{" "}
           and never guessed.
         </p>
