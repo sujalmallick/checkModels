@@ -1,10 +1,15 @@
 import { isIP } from "node:net";
 
 /**
- * Strip ASCII control characters (except standard newline/tab) from untrusted strings.
+ * Strip ASCII control characters (except standard newline/tab), C1 control
+ * characters (\u0080-\u009F), and Unicode bidirectional override/isolate
+ * characters (\u202A-\u202E, \u2066-\u2069) from untrusted strings.
  */
 export function stripControlChars(input: string): string {
-  return input.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+  return input.replace(
+    /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u0080-\u009F\u202A-\u202E\u2066-\u2069]/g,
+    "",
+  );
 }
 
 /**

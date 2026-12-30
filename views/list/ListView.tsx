@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { MAX_COMPARE_MODELS } from "@/lib/compare-matrix";
 import type { CompanyItem, CompanySlug, ModelItem, UsePickerPreset } from "@/lib/data/types";
+import { getSafeExternalUrl } from "@/lib/model-display";
 import {
   buildModelsCsv,
   buildPublicModelsExportJson,
@@ -180,14 +181,21 @@ export function ListView({
               >
                 Lab page &rarr;
               </Link>
-              <a
-                href={company.website}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
-              >
-                Official site &rarr;
-              </a>
+              {(() => {
+                const safeWebsite = getSafeExternalUrl(company.website);
+                return safeWebsite ? (
+                  <a
+                    href={safeWebsite}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+                  >
+                    Official site &rarr;
+                  </a>
+                ) : (
+                  <span className="text-[var(--mute)]">Official site</span>
+                );
+              })()}
             </div>
           </div>
           <p className="mt-1 text-sm text-[var(--mute)]">{company.blurb}</p>

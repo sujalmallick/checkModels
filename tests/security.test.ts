@@ -146,7 +146,7 @@ describe("Security baseline & hostile input tests", () => {
       expect(getClientIp(reqOffVercel)).toBe("127.0.0.1");
 
       process.env.TRUST_PROXY_HEADERS = "1";
-      expect(getClientIp(reqOffVercel)).toBe("9.9.9.9");
+      expect(getClientIp(reqOffVercel)).toBe("5.6.7.8");
 
       process.env.VERCEL = "1";
       expect(getClientIp(reqOffVercel)).toBe("203.0.113.5");

@@ -1,14 +1,19 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
+import { logError } from "@/lib/logging";
+import { getUpstashRedisConfig } from "@/lib/rate-limit";
 
 export const ADMIN_SESSION_COOKIE = "cm_admin_session";
 export const OAUTH_STATE_COOKIE = "cm_oauth_state";
 const SESSION_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
+const SESSION_TTL_SECONDS = Math.ceil(SESSION_TTL_MS / 1000);
+const REVOKED_JTI_PREFIX = "admin:session:revoked:";
 
 export interface AdminSession {
   githubId: string;
   login: string;
   exp: number;
+  jti?: string;
 }
 
 export interface AdminAuthConfig {
@@ -84,6 +89,7 @@ export function createAdminSessionToken(
     githubId: String(githubId),
     login: login.slice(0, 64),
     exp: Date.now() + ttlMs,
+    jti: randomUUID(),
   };
   const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
   const sig = signHmac(encoded, secret);
@@ -111,7 +117,10 @@ export function verifyAdminSessionToken(
     if (
       typeof parsed.githubId !== "string" ||
       typeof parsed.login !== "string" ||
-      typeof parsed.exp !== "number"
+      typeof parsed.exp !== "number" ||
+      typeof parsed.jti !== "string" ||
+      parsed.jti.length === 0 ||
+      parsed.jti.length > 128
     ) {
       return null;
     }
@@ -121,6 +130,7 @@ export function verifyAdminSessionToken(
       githubId: parsed.githubId,
       login: parsed.login,
       exp: parsed.exp,
+      jti: parsed.jti,
     };
   } catch {
     return null;
@@ -137,16 +147,97 @@ export function getCookieOptions(maxAgeSeconds: number) {
   };
 }
 
+export async function isAdminSessionRevoked(jti: string | undefined): Promise<boolean> {
+  if (!jti) return false;
+  const upstash = getUpstashRedisConfig();
+  if (!upstash) return false;
+
+  try {
+    const res = await fetch(`${upstash.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${upstash.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([["GET", `${REVOKED_JTI_PREFIX}${jti}`]]),
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) {
+      throw new Error(`Upstash revocation check failed with ${res.status}`);
+    }
+    const data = (await res.json()) as Array<{ result?: string | null }>;
+    return Boolean(Array.isArray(data) && data[0]?.result);
+  } catch (err) {
+    logError("admin_session_revocation_check_failed", {
+      message: err instanceof Error ? err.message : "unknown",
+    });
+    return false;
+  }
+}
+
+export async function revokeAdminSessionToken(session: AdminSession): Promise<void> {
+  if (!session.jti) return;
+  const upstash = getUpstashRedisConfig();
+  if (!upstash) return;
+
+  const remainingSeconds = Math.ceil((session.exp - Date.now()) / 1000);
+  if (remainingSeconds <= 0) return;
+  const ttlSeconds = Math.min(SESSION_TTL_SECONDS, Math.max(1, remainingSeconds));
+
+  try {
+    const res = await fetch(`${upstash.url}/pipeline`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${upstash.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify([
+        ["SET", `${REVOKED_JTI_PREFIX}${session.jti}`, "1", "EX", String(ttlSeconds)],
+      ]),
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!res.ok) {
+      throw new Error(`Upstash revocation write failed with ${res.status}`);
+    }
+  } catch (err) {
+    logError("admin_session_revoke_failed", {
+      message: err instanceof Error ? err.message : "unknown",
+    });
+  }
+}
+
 export async function getAdminSession(): Promise<AdminSession | null> {
   const config = getAdminAuthConfig();
   if (!config) return null;
   const store = await cookies();
   const token = store.get(ADMIN_SESSION_COOKIE)?.value;
-  return verifyAdminSessionToken(token, config.sessionSecret, config.adminGithubId);
+  const session = verifyAdminSessionToken(token, config.sessionSecret, config.adminGithubId);
+  if (!session) return null;
+  if (await isAdminSessionRevoked(session.jti)) return null;
+  return session;
+}
+
+function hasConfiguredProductionOrigin(): boolean {
+  if (process.env.NODE_ENV !== "production") return false;
+  for (const raw of [process.env.NEXT_PUBLIC_SITE_URL, process.env.SITE_URL]) {
+    if (!raw) continue;
+    try {
+      new URL(raw.trim());
+      return true;
+    } catch {
+      // Ignore malformed env origin
+    }
+  }
+  return false;
 }
 
 function getAllowedRequestOrigins(requestUrl: URL): Set<string> {
-  const allowed = new Set<string>([requestUrl.origin.toLowerCase()]);
+  const allowed = new Set<string>();
+  if (!hasConfiguredProductionOrigin()) {
+    allowed.add(requestUrl.origin.toLowerCase());
+  }
   const configured = [
     process.env.NEXT_PUBLIC_SITE_URL,
     process.env.SITE_URL,
@@ -189,6 +280,9 @@ export function isValidSameOrigin(request: Request): boolean {
   }
 
   const requestUrl = new URL(request.url);
+  const allowed = getAllowedRequestOrigins(requestUrl);
+  if (!allowed.has(origin)) return false;
+
   const resolvedOrigin = resolveRequestOrigin(request).toLowerCase();
   return origin === resolvedOrigin || origin === requestUrl.origin.toLowerCase();
 }

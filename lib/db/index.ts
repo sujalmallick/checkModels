@@ -95,10 +95,10 @@ export function createNeonPool(connectionString: string, opts?: { max?: number }
  * Neon (Pool over serverless driver) and standard PostgreSQL.
  */
 export function createWriteDbClient(connectionString?: string) {
-  const url = connectionString ?? process.env.DATABASE_WRITE_URL ?? process.env.DATABASE_URL;
-  if (!url) {
+  const url = (connectionString ?? process.env.DATABASE_WRITE_URL)?.trim();
+  if (!url || url.includes("replace-with")) {
     throw new Error(
-      "DATABASE_WRITE_URL or DATABASE_URL environment variable is required for writes.",
+      "DATABASE_WRITE_URL environment variable is required for writes (never falls back to DATABASE_URL).",
     );
   }
 
