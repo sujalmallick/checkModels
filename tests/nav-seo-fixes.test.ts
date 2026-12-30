@@ -41,11 +41,8 @@ describe("canonical navigation config", () => {
       "Analytics",
     ]);
     expect(FOOTER_RESOURCE_LINKS.map((i) => i.href)).toEqual([
-      "/benchmarks",
-      "/glossary",
       "/changelog",
       "/api/v1/models",
-      "/rss.xml",
       "/privacy",
       "/terms",
     ]);
