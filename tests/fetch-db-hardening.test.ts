@@ -11,8 +11,7 @@ import { triggerRemoteRevalidate } from "@/lib/sync/remote-revalidate";
 
 describe("stripControlChars C1 and bidi hardening", () => {
   it("strips ASCII control chars, C1 control chars, and Unicode bidi override/isolate chars", () => {
-    const dirty =
-      "gpt\u0000-4\u0080o\u009F\u202Aadmin\u202E\u2066user\u2069\u0007";
+    const dirty = "gpt\u0000-4\u0080o\u009F\u202Aadmin\u202E\u2066user\u2069\u0007";
     expect(stripControlChars(dirty)).toBe("gpt-4oadminuser");
   });
 
@@ -152,9 +151,7 @@ describe("bounded response streaming", () => {
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(new Response(null, { status: 302 }))
-      .mockResolvedValueOnce(
-        new Response('<html>"stargazersCount":42</html>', { status: 200 }),
-      );
+      .mockResolvedValueOnce(new Response('<html>"stargazersCount":42</html>', { status: 200 }));
 
     const stars = await getGitHubStars();
     expect(stars).toBe(42);
