@@ -62,7 +62,16 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
 
   const { db, client } = createDbClient();
   try {
-    const rows = await db.select().from(companies).orderBy(asc(companies.sortOrder));
+    const rows = await db
+      .select({
+        slug: companies.slug,
+        name: companies.name,
+        website: companies.website,
+        blurb: companies.blurb,
+        sortOrder: companies.sortOrder,
+      })
+      .from(companies)
+      .orderBy(asc(companies.sortOrder));
     if (rows.length === 0) {
       throw new DatabaseUnavailableError("Companies table is empty.");
     }
@@ -102,8 +111,36 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
   const { db, client } = createDbClient();
   try {
     const [modelRows, companyRows, activePrices, scoreRows] = await Promise.all([
-      db.select().from(models).orderBy(desc(models.releasedAt)),
-      db.select().from(companies),
+      db
+        .select({
+          id: models.id,
+          companyId: models.companyId,
+          slug: models.slug,
+          name: models.name,
+          family: models.family,
+          apiId: models.apiId,
+          tier: models.tier,
+          status: models.status,
+          modalitiesIn: models.modalitiesIn,
+          modalitiesOut: models.modalitiesOut,
+          contextTokens: models.contextTokens,
+          maxOutputTokens: models.maxOutputTokens,
+          openWeights: models.openWeights,
+          license: models.license,
+          releasedAt: models.releasedAt,
+          bestFor: models.bestFor,
+          description: models.description,
+        })
+        .from(models)
+        .orderBy(desc(models.releasedAt)),
+      db
+        .select({
+          id: companies.id,
+          slug: companies.slug,
+          name: companies.name,
+          website: companies.website,
+        })
+        .from(companies),
       db
         .select({
           modelId: prices.modelId,
@@ -444,6 +481,6 @@ export async function getModelPriceHistory(slug: string): Promise<ModelPriceHist
   return withPublicCache(
     () => fetchModelPriceHistoryFromDb(slug),
     [`repository:price-history:${slug}`],
-    [MODELS_PUBLIC_TAG, modelTag(slug)],
+    [modelTag(slug)],
   );
 }

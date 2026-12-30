@@ -1,7 +1,7 @@
 import { unstable_cache } from "next/cache";
 import { asc, desc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { MODELS_PUBLIC_TAG, modelTag } from "@/lib/cache/tags";
+import { modelTag } from "@/lib/cache/tags";
 import { stripAaNoteSegments } from "@/lib/api/models-payload";
 import { MODELS } from "@/lib/data/models";
 import { DatabaseUnavailableError, getModel } from "@/lib/data/repository";
@@ -402,7 +402,7 @@ export async function getCachedPublicModelHistory(params: {
           limit: MAX_HISTORY_CACHE_LIMIT,
         }),
       [`api:v1:model-history:${params.slug}:${params.type}`],
-      { tags: [MODELS_PUBLIC_TAG, modelTag(params.slug)], revalidate: 300 },
+      { tags: [modelTag(params.slug)], revalidate: 300 },
     );
     const full = await cached();
     return full ? sliceCachedHistory(full, params.limit) : null;

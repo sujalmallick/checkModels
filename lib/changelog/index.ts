@@ -1,4 +1,4 @@
-import { and, desc, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, ilike, isNull, or } from "drizzle-orm";
 import { unstable_cache } from "next/cache";
 import { MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
 import { createDbClient, type DbClient } from "@/lib/db";
@@ -230,7 +230,8 @@ async function fetchChangelogDataFromDb(): Promise<ChangelogDataResult> {
           companyName: companies.name,
         })
         .from(models)
-        .innerJoin(companies, eq(models.companyId, companies.id)),
+        .innerJoin(companies, eq(models.companyId, companies.id))
+        .where(or(ilike(models.status, "%deprecat%"), ilike(models.status, "%sunset%"))),
     ]);
 
     const items: ChangelogItem[] = dbLogs.map((r) => {
