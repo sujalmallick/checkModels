@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { createHmac } from "node:crypto";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  ADMIN_SESSION_COOKIE,
   createAdminSessionToken,
   getAdminAuthConfig,
+  getAdminSession,
   isValidSameOrigin,
   verifyAdminSessionToken,
 } from "@/lib/auth/admin";
+import { POST as postLogout } from "@/app/api/auth/logout/route";
 import { GET as listStaging } from "@/app/api/admin/staging/route";
 import {
   AdminReviewActionSchema,
@@ -16,6 +20,16 @@ import {
 } from "@/app/api/admin/staging/batch/route";
 import { POST as postAdminSync } from "@/app/api/admin/sync/route";
 
+const { mockCookieGet } = vi.hoisted(() => ({
+  mockCookieGet: vi.fn<(name: string) => { value: string } | undefined>(),
+}));
+
+vi.mock("next/headers", () => ({
+  cookies: vi.fn(async () => ({
+    get: mockCookieGet,
+  })),
+}));
+
 const TEST_SECRET = "a".repeat(48);
 const ADMIN_ID = "12345678";
 
@@ -23,6 +37,9 @@ const originalEnv = { ...process.env };
 
 afterEach(() => {
   process.env = { ...originalEnv };
+  mockCookieGet.mockReset();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("Admin auth & security hardening", () => {
@@ -47,10 +64,23 @@ describe("Admin auth & security hardening", () => {
     expect(getAdminAuthConfig()).not.toBeNull();
   });
 
-  it("signs and verifies admin session tokens and rejects tampering, expiry, or wrong user", () => {
+  it("signs and verifies admin session tokens with jti and rejects tampering, expiry, missing jti, or wrong user", () => {
     const token = createAdminSessionToken(ADMIN_ID, "owner", TEST_SECRET, 60_000);
+    const token2 = createAdminSessionToken(ADMIN_ID, "owner", TEST_SECRET, 60_000);
     const verified = verifyAdminSessionToken(token, TEST_SECRET, ADMIN_ID);
+    const verified2 = verifyAdminSessionToken(token2, TEST_SECRET, ADMIN_ID);
     expect(verified).toMatchObject({ githubId: ADMIN_ID, login: "owner" });
+    expect(typeof verified?.jti).toBe("string");
+    expect(verified?.jti?.length).toBeGreaterThan(0);
+    expect(verified?.jti).not.toBe(verified2?.jti);
+
+    // Missing jti rejected
+    const noJtiEncoded = Buffer.from(
+      JSON.stringify({ githubId: ADMIN_ID, login: "owner", exp: Date.now() + 60_000 }),
+      "utf8",
+    ).toString("base64url");
+    const noJtiSig = createHmac("sha256", TEST_SECRET).update(noJtiEncoded).digest("base64url");
+    expect(verifyAdminSessionToken(`${noJtiEncoded}.${noJtiSig}`, TEST_SECRET, ADMIN_ID)).toBeNull();
 
     // Tampered signature
     const [payload] = token.split(".");
@@ -65,6 +95,77 @@ describe("Admin auth & security hardening", () => {
     // Expired
     const expired = createAdminSessionToken(ADMIN_ID, "owner", TEST_SECRET, -1000);
     expect(verifyAdminSessionToken(expired, TEST_SECRET, ADMIN_ID)).toBeNull();
+  });
+
+  it("checks jti revocation in getAdminSession and revokes on POST /api/auth/logout", async () => {
+    process.env.GITHUB_CLIENT_ID = "cid";
+    process.env.GITHUB_CLIENT_SECRET = "csecret";
+    process.env.ADMIN_GITHUB_ID = ADMIN_ID;
+    process.env.SESSION_SECRET = TEST_SECRET;
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    delete process.env.KV_REST_API_URL;
+    delete process.env.KV_REST_API_TOKEN;
+
+    const token = createAdminSessionToken(ADMIN_ID, "owner", TEST_SECRET, 4 * 60 * 60 * 1000);
+    const parsed = verifyAdminSessionToken(token, TEST_SECRET, ADMIN_ID);
+    expect(parsed?.jti).toBeTruthy();
+
+    mockCookieGet.mockImplementation((name) =>
+      name === ADMIN_SESSION_COOKIE ? { value: token } : undefined,
+    );
+
+    // Graceful no-op when Upstash env vars are absent
+    const sessionWithoutRedis = await getAdminSession();
+    expect(sessionWithoutRedis?.jti).toBe(parsed?.jti);
+
+    // With Upstash configured: not revoked -> returns session; revoked -> returns null
+    process.env.UPSTASH_REDIS_REST_URL = "https://redis.example.upstash.io";
+    process.env.UPSTASH_REDIS_REST_TOKEN = "upstash-test-token";
+
+    const fetchMock = vi.fn<typeof fetch>();
+    vi.stubGlobal("fetch", fetchMock);
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify([{ result: null }]), { status: 200 }),
+    );
+    expect(await getAdminSession()).toMatchObject({ githubId: ADMIN_ID, jti: parsed?.jti });
+
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify([{ result: "1" }]), { status: 200 }),
+    );
+    expect(await getAdminSession()).toBeNull();
+
+    // Logout checks auth rate limit then revokes jti with TTL and clears session cookie
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify([{ result: 1 }]), { status: 200 }),
+    );
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify([{ result: "OK" }]), { status: 200 }),
+    );
+    const logoutRes = await postLogout(
+      new Request("http://localhost:3000/api/auth/logout", {
+        method: "POST",
+        headers: { host: "localhost:3000", origin: "http://localhost:3000" },
+      }),
+    );
+    expect(logoutRes.status).toBe(200);
+    expect(logoutRes.headers.get("set-cookie")).toContain(`${ADMIN_SESSION_COOKIE}=`);
+    expect(logoutRes.headers.get("set-cookie")).toContain("Max-Age=0");
+
+    const revokeCall = fetchMock.mock.calls.find((call) => {
+      const parsedBody = JSON.parse(String(call[1]?.body)) as string[][];
+      return parsedBody[0]?.[0] === "SET";
+    });
+    expect(revokeCall).toBeDefined();
+    const body = JSON.parse(String(revokeCall?.[1]?.body)) as string[][];
+    const firstCmd = body[0];
+    expect(firstCmd).toBeDefined();
+    expect(firstCmd?.[0]).toBe("SET");
+    expect(firstCmd?.[1]).toContain(parsed?.jti ?? "");
+    expect(firstCmd?.[3]).toBe("EX");
+    expect(Number(firstCmd?.[4])).toBeGreaterThan(0);
+    expect(Number(firstCmd?.[4])).toBeLessThanOrEqual(4 * 60 * 60);
   });
 
   it("validates same-origin headers for CSRF defense", () => {
@@ -85,6 +186,25 @@ describe("Admin auth & security hardening", () => {
       headers: { host: "localhost:3000" },
     });
     expect(isValidSameOrigin(missing)).toBe(false);
+  });
+
+  it("enforces canonical configured origin allowlist in production", () => {
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+    process.env.SITE_URL = "https://checkmodels.dev";
+    delete process.env.NEXT_PUBLIC_SITE_URL;
+    delete process.env.VERCEL_URL;
+
+    const unconfiguredOrigin = new Request("https://evil.example/api/admin/sync", {
+      method: "POST",
+      headers: { host: "evil.example", origin: "https://evil.example" },
+    });
+    expect(isValidSameOrigin(unconfiguredOrigin)).toBe(false);
+
+    const canonicalOrigin = new Request("https://checkmodels.dev/api/admin/sync", {
+      method: "POST",
+      headers: { host: "checkmodels.dev", origin: "https://checkmodels.dev" },
+    });
+    expect(isValidSameOrigin(canonicalOrigin)).toBe(true);
   });
 
   it("blocks logged-out requests to /api/admin/staging* with 401", async () => {
@@ -137,6 +257,18 @@ describe("Admin auth & security hardening", () => {
     expect(res.status).toBe(401);
 
     expect(AdminBatchActionSchema.safeParse({ action: "approve", ids: [1, 2] }).success).toBe(true);
+    expect(
+      AdminBatchActionSchema.safeParse({
+        action: "approve",
+        ids: Array.from({ length: 50 }, (_, i) => i + 1),
+      }).success,
+    ).toBe(true);
+    expect(
+      AdminBatchActionSchema.safeParse({
+        action: "approve",
+        ids: Array.from({ length: 51 }, (_, i) => i + 1),
+      }).success,
+    ).toBe(false);
     expect(AdminBatchActionSchema.safeParse({ action: "reject", ids: [] }).success).toBe(false);
     expect(AdminBatchActionSchema.safeParse({ action: "delete", ids: [1] }).success).toBe(false);
     expect(

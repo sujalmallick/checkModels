@@ -1,5 +1,13 @@
+import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { ADMIN_SESSION_COOKIE, isValidSameOrigin } from "@/lib/auth/admin";
+import {
+  ADMIN_SESSION_COOKIE,
+  getAdminAuthConfig,
+  getCookieOptions,
+  isValidSameOrigin,
+  revokeAdminSessionToken,
+  verifyAdminSessionToken,
+} from "@/lib/auth/admin";
 import { trackSecuritySpike } from "@/lib/logging";
 import { getAuthRateLimiter, getClientIp } from "@/lib/rate-limit";
 
@@ -28,13 +36,17 @@ export async function POST(request: Request) {
     );
   }
 
+  const config = getAdminAuthConfig();
+  if (config) {
+    const store = await cookies();
+    const token = store.get(ADMIN_SESSION_COOKIE)?.value;
+    const session = verifyAdminSessionToken(token, config.sessionSecret, config.adminGithubId);
+    if (session) {
+      await revokeAdminSessionToken(session);
+    }
+  }
+
   const res = NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
-  res.cookies.set(ADMIN_SESSION_COOKIE, "", {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    maxAge: 0,
-  });
+  res.cookies.set(ADMIN_SESSION_COOKIE, "", getCookieOptions(0));
   return res;
 }

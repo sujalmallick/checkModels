@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNeonHostname } from "@/lib/db";
+import { createNeonPool, isNeonHostname } from "@/lib/db";
 import { scrubObject } from "@/lib/logging";
 import { isBlockedIp, validateIngestionUrl } from "@/lib/security/sanitize";
 
@@ -44,5 +44,16 @@ describe("Wave 10: SSRF IPv6 hex, log scrubbing, Neon hostname check", () => {
     expect(isNeonHostname("postgresql://u:p@evil.example/db?ref=foo.neon.tech")).toBe(false);
     expect(isNeonHostname("postgresql://u:p@localhost:5432/checkmodels")).toBe(false);
     expect(isNeonHostname("not-a-url")).toBe(false);
+  });
+
+  it("createNeonPool omits PgBouncer-incompatible startup options and attaches an error listener", async () => {
+    const pool = createNeonPool(
+      "postgresql://user:pass@ep-demo-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require",
+      { max: 3 },
+    );
+    expect((pool.options as { options?: string }).options).toBeUndefined();
+    expect(pool.options.max).toBe(3);
+    expect(pool.listenerCount("error")).toBeGreaterThanOrEqual(1);
+    await pool.end();
   });
 });
