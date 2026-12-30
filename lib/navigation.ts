@@ -92,11 +92,8 @@ export const FOOTER_VIEW_LINKS: FooterLinkItem[] = [
 ];
 
 export const FOOTER_RESOURCE_LINKS: FooterLinkItem[] = [
-  { href: CANONICAL_ROUTES.benchmarks.href, label: CANONICAL_ROUTES.benchmarks.label },
-  { href: CANONICAL_ROUTES.glossary.href, label: CANONICAL_ROUTES.glossary.label },
   { href: CANONICAL_ROUTES.changelog.href, label: CANONICAL_ROUTES.changelog.label },
   { href: CANONICAL_ROUTES.api.href, label: CANONICAL_ROUTES.api.label },
-  { href: CANONICAL_ROUTES.rss.href, label: CANONICAL_ROUTES.rss.label },
   { href: CANONICAL_ROUTES.privacy.href, label: CANONICAL_ROUTES.privacy.label },
   { href: CANONICAL_ROUTES.terms.href, label: CANONICAL_ROUTES.terms.label },
 ];
