@@ -29,8 +29,13 @@ export async function triggerRemoteRevalidate(): Promise<boolean> {
     const res = await fetch(parsed.toString(), {
       method: "POST",
       headers: { Authorization: `Bearer ${revalidateSecret}` },
+      redirect: "manual",
       signal: AbortSignal.timeout(10_000),
     });
+    if (res.status >= 300 && res.status < 400) {
+      logWarn("remote_revalidate_redirect_blocked", { status: res.status });
+      return false;
+    }
     if (!res.ok) {
       logWarn("remote_revalidate_http_error", { status: res.status });
       return false;

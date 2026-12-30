@@ -16,7 +16,7 @@ import {
   syncRuns,
 } from "@/lib/db/schema";
 import { createStagingReviewPool, StagingReviewError } from "@/lib/db/staging-review";
-import { logError } from "@/lib/logging";
+import { logError, scrubObject } from "@/lib/logging";
 
 export class RollbackError extends Error {
   constructor(
@@ -99,6 +99,12 @@ export async function recordSyncRun(input: SyncRunRecordInput): Promise<void> {
     const { db, client } = createWriteDbClient();
     try {
       const durationMs = Math.max(0, input.finishedAt.getTime() - input.startedAt.getTime());
+      const scrubbedWarnings = (input.warnings ?? [])
+        .slice(0, 20)
+        .map((w) => String(scrubObject(w)));
+      const scrubbedError = input.errorMessage
+        ? String(scrubObject(input.errorMessage)).slice(0, 500)
+        : null;
       await db.insert(syncRuns).values({
         source: input.source.slice(0, 64),
         trigger: input.trigger.slice(0, 64),
@@ -115,8 +121,8 @@ export async function recordSyncRun(input: SyncRunRecordInput): Promise<void> {
         droppedRows: input.droppedRows ?? 0,
         unmatchedCount: input.unmatchedCount ?? 0,
         snapshotRef: input.snapshotRef ? input.snapshotRef.slice(0, 120) : null,
-        warnings: (input.warnings ?? []).slice(0, 20),
-        errorMessage: input.errorMessage ? input.errorMessage.slice(0, 500) : null,
+        warnings: scrubbedWarnings,
+        errorMessage: scrubbedError,
       });
     } finally {
       await client.end();
