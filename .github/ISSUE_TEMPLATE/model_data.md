@@ -6,14 +6,18 @@ labels: data
 ---
 
 ## Model & Lab
+
 - **Company / Lab:**
 - **Model name / slug:**
 
 ## What needs updating?
+
 - **Current value on checkModels:**
 - **Updated value:**
 
 ## Official Source (Required)
+
 Paste the official provider pricing page, release announcement, or documentation URL:
+
 - Source URL:
 - Date checked:

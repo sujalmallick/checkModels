@@ -1,7 +1,9 @@
 ## Summary
+
 Brief description of what this PR changes and why.
 
 ## Checklist
+
 - [ ] `npm run typecheck` passes
 - [ ] `npm run lint` passes
 - [ ] `npm test` passes

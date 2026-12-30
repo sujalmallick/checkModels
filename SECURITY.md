@@ -2,10 +2,10 @@
 
 ## Supported Versions
 
-| Version / Branch | Supported |
-| --- | --- |
-| `main` (Production) | Yes |
-| Other branches | Best-effort only |
+| Version / Branch    | Supported        |
+| ------------------- | ---------------- |
+| `main` (Production) | Yes              |
+| Other branches      | Best-effort only |
 
 ## Reporting a Vulnerability
 

@@ -43,8 +43,8 @@ export default function TermsPage() {
             informational and comparison purposes only. While every figure includes its source and
             check date, providers change pricing and specifications frequently. Always verify
             current pricing and limits directly with the model provider before making production or
-            financial commitments. The service is provided &ldquo;as is&rdquo; without warranties
-            of any kind.
+            financial commitments. The service is provided &ldquo;as is&rdquo; without warranties of
+            any kind.
           </p>
         </section>
 
