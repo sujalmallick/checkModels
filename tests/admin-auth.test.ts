@@ -80,7 +80,9 @@ describe("Admin auth & security hardening", () => {
       "utf8",
     ).toString("base64url");
     const noJtiSig = createHmac("sha256", TEST_SECRET).update(noJtiEncoded).digest("base64url");
-    expect(verifyAdminSessionToken(`${noJtiEncoded}.${noJtiSig}`, TEST_SECRET, ADMIN_ID)).toBeNull();
+    expect(
+      verifyAdminSessionToken(`${noJtiEncoded}.${noJtiSig}`, TEST_SECRET, ADMIN_ID),
+    ).toBeNull();
 
     // Tampered signature
     const [payload] = token.split(".");
@@ -137,9 +139,7 @@ describe("Admin auth & security hardening", () => {
     expect(await getAdminSession()).toBeNull();
 
     // Logout checks auth rate limit then revokes jti with TTL and clears session cookie
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify([{ result: 1 }]), { status: 200 }),
-    );
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify([{ result: 1 }]), { status: 200 }));
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify([{ result: "OK" }]), { status: 200 }),
     );
