@@ -1,9 +1,10 @@
-import { neon, Pool } from "@neondatabase/serverless";
+import { neon, type Pool } from "@neondatabase/serverless";
 import { and, count, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { drizzle as drizzleHttp } from "drizzle-orm/neon-http";
 import { drizzle } from "drizzle-orm/neon-serverless";
 import { revalidateTag } from "next/cache";
 import { IMMEDIATE_REVALIDATE_PROFILE, MODELS_PUBLIC_TAG } from "@/lib/cache/tags";
+import { createNeonPool } from "@/lib/db";
 import { lockModelSlugWrite, lockModelWrite } from "@/lib/db/locks";
 import * as schema from "@/lib/db/schema";
 import {
@@ -87,12 +88,7 @@ function samePriceValue(a: unknown, b: unknown): boolean {
 }
 
 export function createStagingReviewPool(): Pool {
-  return new Pool({
-    connectionString: getWriteUrl(),
-    max: 3,
-    connectionTimeoutMillis: 15_000,
-    options: "-c statement_timeout=15000",
-  });
+  return createNeonPool(getWriteUrl(), { max: 3 });
 }
 
 export function revalidatePublicModelsCache(): void {
