@@ -26,7 +26,7 @@ import { OrbitStage } from "@/views/orbit/OrbitStage";
 
 const ListView = dynamic(() => import("@/views/list/ListView").then((m) => m.ListView), {
   loading: () => (
-    <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-[var(--mute)] sm:px-6">
+    <div className="mx-auto min-h-[60vh] max-w-6xl px-4 py-12 text-sm text-[var(--mute)] sm:px-6">
       Loading model list&hellip;
     </div>
   ),
@@ -40,7 +40,7 @@ const loadExploreView = () => import("@/views/explore/ExploreView").then((m) => 
 
 const ExploreView = dynamic(loadExploreView, {
   loading: () => (
-    <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-[var(--mute)] sm:px-6">
+    <div className="mx-auto min-h-[60vh] max-w-6xl px-4 py-12 text-sm text-[var(--mute)] sm:px-6">
       Loading Explore chart&hellip;
     </div>
   ),
@@ -154,23 +154,10 @@ export function CheckModelsApp({
     return () => window.removeEventListener("popstate", syncFromLocation);
   }, [companies, models, initialView, initialCompany, router]);
 
-  // Warm the D3 Analytics chunk on idle so switching to Analytics feels instant
+  // Prefetch the D3 Analytics chunk on hover/focus so switching feels instant
   const prefetchExploreView = useCallback(() => {
     void loadExploreView();
   }, []);
-
-  useEffect(() => {
-    const win = window as Window & {
-      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
-      cancelIdleCallback?: (id: number) => void;
-    };
-    if (win.requestIdleCallback && win.cancelIdleCallback) {
-      const id = win.requestIdleCallback(prefetchExploreView, { timeout: 2500 });
-      return () => win.cancelIdleCallback?.(id);
-    }
-    const timer = window.setTimeout(prefetchExploreView, 1500);
-    return () => window.clearTimeout(timer);
-  }, [prefetchExploreView]);
 
   const handleSearchChange = useCallback((nextQuery: string) => {
     setSearchQuery(nextQuery);
@@ -206,7 +193,8 @@ export function CheckModelsApp({
     return () => observer.disconnect();
   }, []);
 
-  // Sync URL state
+  // Sync URL state (debounce searchQuery updates so typing stays snappy)
+  const prevSearchQueryRef = useRef(searchQuery);
   useEffect(() => {
     if (!didInitFromUrlRef.current) return;
     let params = new URLSearchParams();
@@ -223,6 +211,17 @@ export function CheckModelsApp({
     if (mobilePrototype) params.set("m", mobilePrototype);
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+
+    const searchChanged = prevSearchQueryRef.current !== searchQuery;
+    prevSearchQueryRef.current = searchQuery;
+
+    if (searchChanged) {
+      const timer = window.setTimeout(() => {
+        window.history.replaceState(null, "", nextUrl);
+      }, 200);
+      return () => window.clearTimeout(timer);
+    }
+
     window.history.replaceState(null, "", nextUrl);
   }, [view, activeCompany, searchQuery, selectedSlug, exploreFilters, mobilePrototype]);
 
@@ -361,11 +360,12 @@ export function CheckModelsApp({
   );
 
   useEffect(() => {
+    if (view !== "orbit") return;
     const id = requestAnimationFrame(() => {
       setOrbitModels(pickOrbitModels(filteredModels, { count: 12 }));
     });
     return () => cancelAnimationFrame(id);
-  }, [filteredModels]);
+  }, [filteredModels, view]);
 
   const handleShuffleOrbit = useCallback(() => {
     setOrbitModels((prev) =>
@@ -568,7 +568,7 @@ export function CheckModelsApp({
         {mobileMenuOpen && (
           <div
             id="mobile-nav-menu"
-            className="absolute inset-x-0 top-full max-h-[calc(100dvh-var(--header-h,56px))] overflow-y-auto border-b border-[var(--line)] bg-[var(--paper)] px-3 py-4 shadow-2xl backdrop-blur-md sm:hidden"
+            className="absolute inset-x-0 top-full max-h-[calc(100dvh-var(--header-h,56px))] overflow-y-auto border-b border-[var(--line)] bg-[var(--paper)] px-3 py-4 shadow-2xl sm:hidden"
           >
             <div className="mx-auto max-w-md space-y-4">
               <SearchBox
@@ -602,6 +602,8 @@ export function CheckModelsApp({
                         key={item.id}
                         type="button"
                         aria-pressed={active}
+                        onMouseEnter={item.id === "explore" ? prefetchExploreView : undefined}
+                        onFocus={item.id === "explore" ? prefetchExploreView : undefined}
                         onClick={() => {
                           setView(item.id);
                           setMobileMenuOpen(false);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { memo, useEffect, useId, useRef, useState } from "react";
 import type { ModelItem } from "@/lib/data/types";
 import type { ParsedQuery } from "@/lib/query";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -16,7 +16,7 @@ interface SearchBoxProps {
   onHiddenSlash?: () => void;
 }
 
-export function SearchBox({
+export const SearchBox = memo(function SearchBox({
   value,
   onChange,
   parsedQuery,
@@ -112,7 +112,7 @@ export function SearchBox({
             inputRef.current?.focus();
           }
         }}
-        className="flex min-h-[44px] cursor-text items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)]/90 px-3.5 py-2 shadow-xs backdrop-blur-md transition-colors focus-within:border-[var(--ink)]"
+        className="flex min-h-[44px] cursor-text items-center gap-2 rounded-full border border-[var(--line)] bg-[var(--surface)]/90 px-3.5 py-2 shadow-xs transition-colors focus-within:border-[var(--ink)]"
       >
         <svg
           width="15"
@@ -222,4 +222,4 @@ export function SearchBox({
       )}
     </div>
   );
-}
+});
