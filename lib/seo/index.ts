@@ -124,6 +124,7 @@ export function buildSubpageMetadata(params: {
       description: params.description,
       url: canonicalUrl,
       siteName: "checkModels",
+      locale: "en_US",
       type: params.type ?? "website",
     },
     twitter: {
@@ -218,5 +219,30 @@ export function buildBreadcrumbJsonLd(items: Array<{ name: string; path: string 
       name: item.name,
       item: `${SITE_URL}${item.path}`,
     })),
+  };
+}
+
+export function buildItemListJsonLd(params: {
+  name: string;
+  description: string;
+  path: string;
+  items: Array<{ name: string; path: string }>;
+}) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    name: params.name,
+    description: params.description,
+    url: `${SITE_URL}${params.path}`,
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: params.items.length,
+      itemListElement: params.items.map((item, idx) => ({
+        "@type": "ListItem",
+        position: idx + 1,
+        name: item.name,
+        url: `${SITE_URL}${item.path}`,
+      })),
+    },
   };
 }
