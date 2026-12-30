@@ -13,6 +13,13 @@ interface ExplorePeekCardProps {
 }
 
 export function ExplorePeekCard({ cardRef, point, isPinned, isTouchHint }: ExplorePeekCardProps) {
+  const versionLabel =
+    point?.intelligenceIndexVersion &&
+    point.intelligenceIndexVersion.trim() !== "" &&
+    point.intelligenceIndexVersion.trim() !== "—"
+      ? point.intelligenceIndexVersion.trim()
+      : null;
+
   return (
     <>
       {/* Screen reader polite announcement */}
@@ -20,7 +27,7 @@ export function ExplorePeekCard({ cardRef, point, isPinned, isTouchHint }: Explo
         {point
           ? `${point.name} by ${point.companyName}. Blended price ${formatPrice(point.blendedPerMtok)} per million tokens. ${
               point.intelligenceIndex !== null
-                ? `${point.intelligenceIndexName} ${point.intelligenceIndexVersion}: ${point.intelligenceIndex}.`
+                ? `${point.intelligenceIndexName}${versionLabel ? ` ${versionLabel}` : ""}: ${point.intelligenceIndex}.`
                 : "No intelligence score."
             } ${point.openWeights ? "Open weights." : "Closed weights."}`
           : ""}
@@ -73,7 +80,8 @@ export function ExplorePeekCard({ cardRef, point, isPinned, isTouchHint }: Explo
               </div>
               <div>
                 <span className="block font-sans text-[10px] text-[var(--mute)]">
-                  {point.intelligenceIndexName} ({point.intelligenceIndexVersion})
+                  {point.intelligenceIndexName}
+                  {versionLabel ? ` (${versionLabel})` : ""}
                 </span>
                 <span className="font-semibold text-[var(--ink)]">
                   {point.intelligenceIndex !== null ? point.intelligenceIndex : "—"}
@@ -99,7 +107,11 @@ export function ExplorePeekCard({ cardRef, point, isPinned, isTouchHint }: Explo
                 Released {point.releasedAt} · Data {point.measuredAt}
               </span>
               <span className="font-medium text-[var(--ink)]">
-                {isPinned ? "Pinned" : isTouchHint ? "Tap again to pin" : "Click to pin"}
+                {isPinned
+                  ? "In compare"
+                  : isTouchHint
+                    ? "Tap again to compare"
+                    : "Click to compare"}
               </span>
             </div>
           </div>

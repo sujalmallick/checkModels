@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readBoundedText } from "@/lib/api/read-bounded-text";
 import {
   LIVEBENCH_CATEGORY_MAP,
   LIVEBENCH_FALLBACK_DATE,
@@ -283,11 +284,18 @@ async function fetchLiveBenchTextWithRetry(
       if (Number.isFinite(cl) && cl > LIVEBENCH_MAX_BYTES) {
         throw new Error(`LiveBench response exceeded ${LIVEBENCH_MAX_BYTES} bytes`);
       }
-      const text = await res.text();
-      if (Buffer.byteLength(text, "utf8") > LIVEBENCH_MAX_BYTES) {
-        throw new Error(`LiveBench body exceeded ${LIVEBENCH_MAX_BYTES} bytes`);
+      const bounded = await readBoundedText(
+        res as unknown as Request,
+        LIVEBENCH_MAX_BYTES,
+        LIVEBENCH_FETCH_TIMEOUT_MS,
+      );
+      if (!bounded.ok) {
+        if (bounded.reason === "too_large") {
+          throw new Error(`LiveBench body exceeded ${LIVEBENCH_MAX_BYTES} bytes`);
+        }
+        throw new Error(`LiveBench body read failed for ${url}`);
       }
-      return text;
+      return bounded.text;
     } catch (err) {
       lastErr = err;
       const msg = err instanceof Error ? err.message : "";

@@ -12,6 +12,17 @@ interface CategoryBenchmarksViewProps {
   models: ModelItem[];
 }
 
+export function computeSnapshotDateLabel(dates: readonly string[]): string {
+  const valid = dates
+    .map((d) => d.trim())
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+  if (valid.length === 0) return "—";
+  const oldest = valid[0]!;
+  const newest = valid[valid.length - 1]!;
+  return oldest === newest ? newest : `${oldest}–${newest}`;
+}
+
 export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) {
   const availableCategories = useMemo(() => {
     return LIVEBENCH_CATEGORY_MAP.filter((cat) =>
@@ -84,7 +95,7 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
             rel="noopener noreferrer"
             className="text-[var(--ink)] underline underline-offset-2"
           >
-            LiveBench (Apache-2.0) ↗
+            LiveBench (CC BY 4.0) ↗
           </a>{" "}
           and never guessed.
         </p>
@@ -92,7 +103,6 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
     );
   }
 
-  const maxScore = Math.max(...rankedRows.map((r) => r.score), 1);
   const scatterRows = rankedRows.filter((r) => r.blended !== null && r.blended > 0);
   const minPrice = scatterRows.length > 0 ? Math.min(...scatterRows.map((r) => r.blended!)) : 0.1;
   const maxPrice = scatterRows.length > 0 ? Math.max(...scatterRows.map((r) => r.blended!)) : 20;
@@ -103,7 +113,7 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
 
   const logMin = Math.log10(Math.max(0.01, minPrice * 0.75));
   const logMax = Math.log10(Math.max(0.1, maxPrice * 1.35));
-  const latestDate = rankedRows[0]?.measuredAt ?? "—";
+  const snapshotDateLabel = computeSnapshotDateLabel(rankedRows.map((r) => r.measuredAt));
 
   return (
     <section aria-label="Category benchmarks" className="space-y-4">
@@ -153,7 +163,9 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
         <div className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-4">
           <div className="mb-2 flex items-center justify-between text-xs">
             <h3 className="font-display font-semibold text-[var(--ink)]">Score vs. blended cost</h3>
-            <span className="text-[10px] text-[var(--mute)]">Top-left = best value</span>
+            <span className="text-[10px] text-[var(--mute)]">
+              Top-left = higher score, lower cost
+            </span>
           </div>
           {scatterRows.length < 2 ? (
             <p className="py-12 text-center text-xs text-[var(--mute)]">
@@ -166,13 +178,9 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
               className="block w-full"
               aria-label="Score vs cost scatter"
             >
-              <rect x="38" y="14" width="110" height="72" fill="rgba(16,163,127,0.08)" />
               <line x1="38" y1="200" x2="366" y2="200" stroke="var(--line)" />
               <line x1="38" y1="14" x2="38" y2="200" stroke="var(--line)" />
               <line x1="38" y1="107" x2="366" y2="107" stroke="var(--line)" strokeDasharray="3 3" />
-              <text x="42" y="26" className="fill-[#34d399] text-[9px] font-medium">
-                Best value
-              </text>
               <text x="42" y="218" className="fill-[var(--mute)] font-mono text-[9px]">
                 {formatPrice(minPrice)}
               </text>
@@ -261,7 +269,8 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
           </div>
           <div className="space-y-2">
             {rankedRows.slice(0, 10).map((row) => {
-              const pct = Math.max(3, Math.round((row.score / maxScore) * 100));
+              const clampedScore = Math.max(0, Math.min(100, row.score));
+              const pct = Math.round((clampedScore / 100) * 100);
               const color = getCompanyPalette(row.model.companySlug).accent;
               return (
                 <Link
@@ -311,7 +320,7 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
         >
           LiveBench (Apache-2.0) ↗
         </a>{" "}
-        · Independent evaluation · Snapshot {latestDate}
+        · Independent evaluation · Snapshot {snapshotDateLabel}
       </p>
     </section>
   );

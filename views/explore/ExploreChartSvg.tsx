@@ -9,7 +9,6 @@ import type { CompanySlug } from "@/lib/data/types";
 import {
   buildDelaunayIndex,
   computeDominatedSlugs,
-  computeMemoryJitterPx,
   computeValueFrontier,
   createChartScales,
   findNearestNeighborInDirection,
@@ -51,32 +50,6 @@ function getCompanyDotColor(slug: string): string {
   return COMPANY_COLORS[slug] ?? getCompanyPalette(slug).accent;
 }
 
-type MarkerShape = "circle" | "square" | "diamond" | "triangle";
-
-const COMPANY_SHAPES: Record<CompanySlug, MarkerShape> = {
-  anthropic: "circle",
-  openai: "diamond",
-  google: "square",
-  deepseek: "triangle",
-  meta: "circle",
-  mistral: "square",
-  xai: "diamond",
-  cohere: "triangle",
-  qwen: "circle",
-  "alibaba-qwen": "circle",
-  perplexity: "diamond",
-  moonshot: "square",
-  "z-ai": "triangle",
-  minimax: "circle",
-  microsoft: "square",
-  amazon: "diamond",
-  nvidia: "triangle",
-  tencent: "circle",
-  xiaomi: "square",
-  thinkingmachines: "diamond",
-  liquid: "triangle",
-};
-
 export interface ChartRendererProps {
   points: ChartPoint[];
   lens: ExploreLens;
@@ -93,62 +66,6 @@ export interface ChartRendererProps {
 
 const PAD: ChartPadding = { top: 32, right: 24, bottom: 40, left: 52 };
 const CHART_HEIGHT = 400;
-
-function MarkerGlyph({
-  shape,
-  cx,
-  cy,
-  r,
-  fill,
-  stroke,
-  strokeWidth,
-  opacity,
-}: {
-  shape: MarkerShape;
-  cx: number;
-  cy: number;
-  r: number;
-  fill: string;
-  stroke: string;
-  strokeWidth: number;
-  opacity: number;
-}) {
-  if (shape === "square") {
-    return (
-      <rect
-        x={cx - r}
-        y={cy - r}
-        width={r * 2}
-        height={r * 2}
-        rx={2}
-        fill={fill}
-        stroke={stroke}
-        strokeWidth={strokeWidth}
-        opacity={opacity}
-      />
-    );
-  }
-  if (shape === "diamond") {
-    const d = `M ${cx} ${cy - r * 1.25} L ${cx + r * 1.25} ${cy} L ${cx} ${cy + r * 1.25} L ${cx - r * 1.25} ${cy} Z`;
-    return <path d={d} fill={fill} stroke={stroke} strokeWidth={strokeWidth} opacity={opacity} />;
-  }
-  if (shape === "triangle") {
-    const h = r * 1.2;
-    const d = `M ${cx} ${cy - h} L ${cx + h} ${cy + h * 0.85} L ${cx - h} ${cy + h * 0.85} Z`;
-    return <path d={d} fill={fill} stroke={stroke} strokeWidth={strokeWidth} opacity={opacity} />;
-  }
-  return (
-    <circle
-      cx={cx}
-      cy={cy}
-      r={r}
-      fill={fill}
-      stroke={stroke}
-      strokeWidth={strokeWidth}
-      opacity={opacity}
-    />
-  );
-}
 
 interface StaticPlotLayerProps {
   width: number;
@@ -201,30 +118,34 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
     [transformedPoints],
   );
 
-  const prioritySlugs = useMemo(() => {
+  const pinnedTier = useMemo(() => {
     const set = new Set<string>(pinnedSlugs);
     if (highlightedSlug) set.add(highlightedSlug);
+    return set;
+  }, [pinnedSlugs, highlightedSlug]);
+
+  const prioritySlugs = useMemo(() => {
+    const set = new Set<string>(pinnedTier);
     for (const s of frontierSlugs) set.add(s);
     for (const s of searchHighlightSlugs) set.add(s);
     return set;
-  }, [frontierSlugs, pinnedSlugs, highlightedSlug, searchHighlightSlugs]);
+  }, [frontierSlugs, pinnedTier, searchHighlightSlugs]);
 
   const labels = useMemo(
     () =>
-      selectVisibleLabels(transformedPoints, prioritySlugs, {
-        left: PAD.left,
-        right: innerRight,
-        top: PAD.top,
-        bottom: innerBottom,
-      }),
-    [transformedPoints, prioritySlugs, innerRight, innerBottom],
+      selectVisibleLabels(
+        transformedPoints,
+        prioritySlugs,
+        {
+          left: PAD.left,
+          right: innerRight,
+          top: PAD.top,
+          bottom: innerBottom,
+        },
+        { pinned: pinnedTier, frontier: frontierSlugs },
+      ),
+    [transformedPoints, prioritySlugs, innerRight, innerBottom, pinnedTier, frontierSlugs],
   );
-
-  const quadW = Math.round(innerW * 0.34);
-  const quadH = Math.round(innerH * 0.34);
-  const quadX = lens === "memory" || lens === "speed" ? innerRight - quadW : PAD.left;
-  const quadY = lens === "memory" ? innerBottom - quadH : PAD.top;
-  const quadLabel = lens === "memory" ? "Larger ctx · Lower cost" : "Best value";
 
   return (
     <>
@@ -233,19 +154,6 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
           <rect x={PAD.left} y={PAD.top} width={innerW} height={innerH} />
         </clipPath>
       </defs>
-
-      {/* Subtle best-value quadrant tint (Artificial Analysis pattern) */}
-      <g aria-hidden="true" clipPath={`url(#${clipId})`}>
-        <rect x={quadX} y={quadY} width={quadW} height={quadH} fill="rgba(16, 163, 127, 0.06)" />
-        <text
-          x={lens === "memory" || lens === "speed" ? innerRight - 8 : PAD.left + 8}
-          y={lens === "memory" ? innerBottom - 10 : PAD.top + 14}
-          textAnchor={lens === "memory" || lens === "speed" ? "end" : "start"}
-          className="fill-[#34d399]/90 text-[10px] font-medium"
-        >
-          {quadLabel}
-        </text>
-      </g>
 
       {/* Subtle grid + thinned ticks */}
       <g aria-hidden="true">
@@ -327,7 +235,6 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
             (fadeNonFrontier && showFrontier && lens === "value" && !isFrontier && !isPinned) ||
             (dominatedSlugs.size > 0 && isDominated && !isPinned && !isHighlighted);
           const color = getCompanyDotColor(item.point.companySlug);
-          const shape = COMPANY_SHAPES[item.point.companySlug] ?? "circle";
           const radius = isPinned || isHighlighted ? 7.5 : isFrontier ? 6.5 : 5;
 
           return (
@@ -365,8 +272,7 @@ const StaticPlotLayer = memo(function StaticPlotLayer({
                   strokeDasharray="2 2"
                 />
               )}
-              <MarkerGlyph
-                shape={shape}
+              <circle
                 cx={item.sx}
                 cy={item.sy}
                 r={radius}
@@ -473,8 +379,7 @@ export function ExploreChartSvg({
       const yVal = config.getY(p);
       if (xVal === null || yVal === null) continue;
       const baseSx = xScaleTransformed(xVal);
-      const jitter = lens === "memory" ? computeMemoryJitterPx(p.slug, width < 480 ? 6 : 10) : 0;
-      const sx = Math.max(PAD.left + 4, Math.min(width - PAD.right - 4, baseSx + jitter));
+      const sx = Math.max(PAD.left + 4, Math.min(width - PAD.right - 4, baseSx));
       result.push({
         point: p,
         xVal,
@@ -766,7 +671,7 @@ export function ExploreChartSvg({
         ref={containerRef}
         tabIndex={0}
         role="application"
-        aria-label="Interactive AI model scatter chart. Use arrow keys to move between models, Enter to pin, Escape to unpin."
+        aria-label="Interactive AI model scatter chart. Use arrow keys to move between models, Enter to add to compare, Escape to clear."
         onKeyDown={handleKeyDown}
         data-testid="explore-chart-container"
         className="relative select-none rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
@@ -900,12 +805,10 @@ export function ExploreChartSvg({
         </div>
         <span className="shrink-0 text-[10px]">
           {dominanceTarget
-            ? "Dimmed dots are strictly worse than your pinned model"
-            : lens === "memory"
-              ? "Dots slightly jittered horizontally inside discrete context tiers"
-              : measuredRangeLabel
-                ? `Data ${measuredRangeLabel}`
-                : ""}
+            ? "Dimmed dots are strictly worse than your selected model"
+            : measuredRangeLabel
+              ? `Data ${measuredRangeLabel}`
+              : ""}
         </span>
       </div>
     </div>

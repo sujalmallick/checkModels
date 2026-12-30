@@ -23,9 +23,18 @@ interface WorkloadCostCalculatorProps {
   allModels?: ModelItem[];
   headingId?: string;
   defaultExpanded?: boolean;
+  initialParams?: WorkloadParams;
+  onParamsChange?: (params: WorkloadParams) => void;
 }
 
 const PRESET_LIST = [WORKLOAD_PRESETS.chat, WORKLOAD_PRESETS.coding, WORKLOAD_PRESETS.bulk];
+
+const REASONING_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
+  { value: 0, label: "None (0%)" },
+  { value: 0.5, label: "+50% output" },
+  { value: 1, label: "+100% (2×)" },
+  { value: 2, label: "+200% (3×)" },
+];
 
 function parsePositiveInt(raw: string, max: number): number {
   const cleaned = raw.replace(/,/g, "").trim();
@@ -65,20 +74,48 @@ function getLimitWarnings(models: readonly ModelItem[], params: WorkloadParams):
   return warnings;
 }
 
+function matchesPreset(params: WorkloadParams): WorkloadPresetId | null {
+  for (const preset of PRESET_LIST) {
+    if (
+      params.inputTokensPerReq === preset.inputTokensPerReq &&
+      params.outputTokensPerReq === preset.outputTokensPerReq &&
+      params.requestsPerDay === preset.requestsPerDay &&
+      Math.abs(params.cacheHitRatio - preset.cacheHitRatio) < 1e-6 &&
+      (params.reasoningTokenMultiplier ?? 0) === 0 &&
+      Math.abs((params.cacheWriteMultiplier ?? 1) - 1) < 1e-6 &&
+      !params.batchDiscount
+    ) {
+      return preset.id;
+    }
+  }
+  return null;
+}
+
 export function WorkloadCostCalculator({
   models,
   allModels,
   headingId = "cost-calculator-heading",
   defaultExpanded = false,
+  initialParams,
+  onParamsChange,
 }: WorkloadCostCalculatorProps) {
   const [expanded, setExpanded] = useState(defaultExpanded);
-  const [activePreset, setActivePreset] = useState<WorkloadPresetId | null>("chat");
-  const [params, setParams] = useState<WorkloadParams>({
-    inputTokensPerReq: WORKLOAD_PRESETS.chat.inputTokensPerReq,
-    outputTokensPerReq: WORKLOAD_PRESETS.chat.outputTokensPerReq,
-    requestsPerDay: WORKLOAD_PRESETS.chat.requestsPerDay,
-    cacheHitRatio: WORKLOAD_PRESETS.chat.cacheHitRatio,
-  });
+  const [params, setParams] = useState<WorkloadParams>(() => ({
+    inputTokensPerReq: initialParams?.inputTokensPerReq ?? WORKLOAD_PRESETS.chat.inputTokensPerReq,
+    outputTokensPerReq:
+      initialParams?.outputTokensPerReq ?? WORKLOAD_PRESETS.chat.outputTokensPerReq,
+    requestsPerDay: initialParams?.requestsPerDay ?? WORKLOAD_PRESETS.chat.requestsPerDay,
+    cacheHitRatio: initialParams?.cacheHitRatio ?? WORKLOAD_PRESETS.chat.cacheHitRatio,
+    reasoningTokenMultiplier: initialParams?.reasoningTokenMultiplier ?? 0,
+    cacheWriteMultiplier: initialParams?.cacheWriteMultiplier ?? 1,
+    batchDiscount: initialParams?.batchDiscount ?? false,
+  }));
+  const [draftRequests, setDraftRequests] = useState(() => String(params.requestsPerDay));
+  const [draftInput, setDraftInput] = useState(() => String(params.inputTokensPerReq));
+  const [draftOutput, setDraftOutput] = useState(() => String(params.outputTokensPerReq));
+  const [activePreset, setActivePreset] = useState<WorkloadPresetId | null>(() =>
+    matchesPreset(params),
+  );
 
   const baseId = useId();
   const panelId = `${baseId}-panel`;
@@ -86,21 +123,34 @@ export function WorkloadCostCalculator({
   const inputTokensId = `${baseId}-input-tokens`;
   const outputTokensId = `${baseId}-output-tokens`;
   const cacheSliderId = `${baseId}-cache-pct`;
+  const reasoningId = `${baseId}-reasoning`;
+
+  const commitParams = (next: WorkloadParams, presetId: WorkloadPresetId | null) => {
+    setActivePreset(presetId);
+    setParams(next);
+    onParamsChange?.(next);
+  };
 
   const applyPreset = (presetId: WorkloadPresetId) => {
     const preset = WORKLOAD_PRESETS[presetId];
-    setActivePreset(presetId);
-    setParams({
+    const next: WorkloadParams = {
       inputTokensPerReq: preset.inputTokensPerReq,
       outputTokensPerReq: preset.outputTokensPerReq,
       requestsPerDay: preset.requestsPerDay,
       cacheHitRatio: preset.cacheHitRatio,
-    });
+      reasoningTokenMultiplier: 0,
+      cacheWriteMultiplier: 1,
+      batchDiscount: false,
+    };
+    setDraftRequests(String(next.requestsPerDay));
+    setDraftInput(String(next.inputTokensPerReq));
+    setDraftOutput(String(next.outputTokensPerReq));
+    commitParams(next, presetId);
   };
 
-  const updateParam = <K extends keyof WorkloadParams>(key: K, value: number) => {
-    setActivePreset(null);
-    setParams((prev) => ({ ...prev, [key]: value }));
+  const updateParam = <K extends keyof WorkloadParams>(key: K, value: WorkloadParams[K]) => {
+    const next = { ...params, [key]: value };
+    commitParams(next, null);
   };
 
   const singleModel = models.length === 1 ? models[0]! : null;
@@ -272,16 +322,21 @@ export function WorkloadCostCalculator({
             <input
               id={requestsId}
               type="number"
+              inputMode="numeric"
               min={0}
               max={MAX_REQUESTS_PER_DAY}
               step={50}
-              value={params.requestsPerDay}
-              onChange={(e) =>
-                updateParam(
-                  "requestsPerDay",
-                  parsePositiveInt(e.target.value, MAX_REQUESTS_PER_DAY),
-                )
-              }
+              value={draftRequests}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setDraftRequests(raw);
+                updateParam("requestsPerDay", parsePositiveInt(raw, MAX_REQUESTS_PER_DAY));
+              }}
+              onBlur={() => {
+                if (!draftRequests.trim()) setDraftRequests("0");
+                else
+                  setDraftRequests(String(parsePositiveInt(draftRequests, MAX_REQUESTS_PER_DAY)));
+              }}
               className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
             />
           </div>
@@ -293,16 +348,20 @@ export function WorkloadCostCalculator({
             <input
               id={inputTokensId}
               type="number"
+              inputMode="numeric"
               min={0}
               max={MAX_TOKENS_PER_REQ}
               step={100}
-              value={params.inputTokensPerReq}
-              onChange={(e) =>
-                updateParam(
-                  "inputTokensPerReq",
-                  parsePositiveInt(e.target.value, MAX_TOKENS_PER_REQ),
-                )
-              }
+              value={draftInput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setDraftInput(raw);
+                updateParam("inputTokensPerReq", parsePositiveInt(raw, MAX_TOKENS_PER_REQ));
+              }}
+              onBlur={() => {
+                if (!draftInput.trim()) setDraftInput("0");
+                else setDraftInput(String(parsePositiveInt(draftInput, MAX_TOKENS_PER_REQ)));
+              }}
               className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
             />
           </div>
@@ -317,16 +376,20 @@ export function WorkloadCostCalculator({
             <input
               id={outputTokensId}
               type="number"
+              inputMode="numeric"
               min={0}
               max={MAX_TOKENS_PER_REQ}
               step={50}
-              value={params.outputTokensPerReq}
-              onChange={(e) =>
-                updateParam(
-                  "outputTokensPerReq",
-                  parsePositiveInt(e.target.value, MAX_TOKENS_PER_REQ),
-                )
-              }
+              value={draftOutput}
+              onChange={(e) => {
+                const raw = e.target.value;
+                setDraftOutput(raw);
+                updateParam("outputTokensPerReq", parsePositiveInt(raw, MAX_TOKENS_PER_REQ));
+              }}
+              onBlur={() => {
+                if (!draftOutput.trim()) setDraftOutput("0");
+                else setDraftOutput(String(parsePositiveInt(draftOutput, MAX_TOKENS_PER_REQ)));
+              }}
               className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
             />
           </div>
@@ -358,6 +421,64 @@ export function WorkloadCostCalculator({
               />
             </div>
           </div>
+        </div>
+
+        {/* Advanced modifiers: reasoning tokens, cache write surcharge, batch 50% discount */}
+        <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-[var(--line)] bg-[var(--paper)]/60 px-3.5 py-2.5 text-xs">
+          <div className="flex items-center gap-2">
+            <label htmlFor={reasoningId} className="font-medium text-[var(--mute)]">
+              Reasoning tokens
+            </label>
+            <select
+              id={reasoningId}
+              value={params.reasoningTokenMultiplier ?? 0}
+              onChange={(e) => updateParam("reasoningTokenMultiplier", Number(e.target.value))}
+              className="min-h-[34px] rounded-lg border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 font-mono text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+            >
+              {REASONING_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <label
+            title={
+              cachePct === 0
+                ? "Applies when Cached input % is greater than 0"
+                : "Multiplies uncached input tokens by 1.25× (e.g. Anthropic prompt cache writes)"
+            }
+            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1 transition-colors ${
+              (params.cacheWriteMultiplier ?? 1) > 1
+                ? "border-[var(--ink)] bg-[var(--surface)] text-[var(--ink)]"
+                : "border-[var(--line)] bg-[var(--paper)] text-[var(--mute)]"
+            } ${cachePct === 0 ? "opacity-60" : ""}`}
+          >
+            <input
+              type="checkbox"
+              checked={(params.cacheWriteMultiplier ?? 1) > 1}
+              onChange={(e) => updateParam("cacheWriteMultiplier", e.target.checked ? 1.25 : 1)}
+              className="h-3.5 w-3.5 accent-[var(--ink)]"
+            />
+            <span>Cache write 1.25×</span>
+          </label>
+
+          <label
+            className={`inline-flex min-h-[34px] cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1 transition-colors ${
+              params.batchDiscount
+                ? "border-emerald-500/50 bg-emerald-500/10 text-emerald-300"
+                : "border-[var(--line)] bg-[var(--paper)] text-[var(--mute)]"
+            }`}
+          >
+            <input
+              type="checkbox"
+              checked={Boolean(params.batchDiscount)}
+              onChange={(e) => updateParam("batchDiscount", e.target.checked)}
+              className="h-3.5 w-3.5 accent-[var(--ink)]"
+            />
+            <span>Batch API (−50%)</span>
+          </label>
         </div>
 
         {limitWarnings.length > 0 && (

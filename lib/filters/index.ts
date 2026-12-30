@@ -220,13 +220,14 @@ export function filterChartPoints(
       }
     }
 
-    // SearchBox "under $X" filters by output price (matching List/Orbit SearchBox label),
-    // while ExploreFilterBar's Max $/1M dropdown filters by blended price independently.
+    // SearchBox "under $X" aligns to 3:1 blended price (matching Explore maxPrice & ListView "Cheapest" sort).
     if (parsedSearch.maxOutputPrice !== null) {
       if (
-        p.outputPerMtok === null ||
-        !Number.isFinite(p.outputPerMtok) ||
-        p.outputPerMtok > parsedSearch.maxOutputPrice
+        p.blendedPerMtok === null ||
+        !Number.isFinite(p.blendedPerMtok) ||
+        p.blendedPerMtok > parsedSearch.maxOutputPrice ||
+        (p.outputPerMtok !== null && !Number.isFinite(p.outputPerMtok)) ||
+        (p.inputPerMtok !== null && !Number.isFinite(p.inputPerMtok))
       ) {
         return false;
       }

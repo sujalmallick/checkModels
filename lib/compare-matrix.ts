@@ -1,7 +1,10 @@
 import type { ModelItem } from "@/lib/data/types";
 import { expandBenchmarkScores, type ExpandedBenchmarkItem } from "@/lib/benchmarks/format";
+import { formatUsd } from "@/lib/calculator";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
-import { formatAccessLabel, resolveBestFor } from "@/lib/model-display";
+import { formatAccessLabel, getSafeExternalUrl, resolveBestFor } from "@/lib/model-display";
+
+export const MAX_COMPARE_MODELS = 4;
 
 export interface AlignedBenchmarkRow {
   key: string;
@@ -184,10 +187,18 @@ function escapeMdCode(value: string): string {
   return `${fence}${sanitized}${fence}`;
 }
 
+export interface FormatCompareMarkdownOptions {
+  /** Optional 30-day monthly cost estimate per model (aligned by index with `models`). */
+  monthlyEstimates?: Array<number | null>;
+}
+
 /**
  * Formats selected models as a clean Markdown table ready to paste into PRs, docs, or Slack.
  */
-export function formatCompareMarkdown(models: readonly ModelItem[]): string {
+export function formatCompareMarkdown(
+  models: readonly ModelItem[],
+  options?: FormatCompareMarkdownOptions,
+): string {
   if (models.length === 0) return "";
 
   const header = `| Metric | ${models.map((m) => escapeMdCell(m.name)).join(" | ")} |`;
@@ -221,6 +232,18 @@ export function formatCompareMarkdown(models: readonly ModelItem[]): string {
       "Blended (3:1)",
       models.map((m) => formatPrice(computeBlendedPrice(m.inputPerMtok, m.outputPerMtok))),
     ),
+  ];
+
+  if (options?.monthlyEstimates && options.monthlyEstimates.length === models.length) {
+    lines.push(
+      row(
+        "Est. monthly cost (30d)",
+        options.monthlyEstimates.map((val) => formatUsd(val)),
+      ),
+    );
+  }
+
+  lines.push(
     row(
       "Context",
       models.map((m) => formatTokens(m.contextTokens)),
@@ -255,13 +278,27 @@ export function formatCompareMarkdown(models: readonly ModelItem[]): string {
     ),
     row(
       "Access",
-      models.map((m) => formatAccessLabel(m.openWeights, m.license)),
+      models.map((m) => formatAccessLabel(m.openWeights, m.license, "Closed")),
+    ),
+    row(
+      "Price checked",
+      models.map((m) => m.priceCheckedAt ?? "—"),
+    ),
+    rawRow(
+      "Pricing source",
+      models.map((m) => {
+        const safeUrl = getSafeExternalUrl(m.priceSourceUrl);
+        if (!safeUrl) return "—";
+        const label = escapeMdCell(m.priceSourcePublisher?.trim() || "Source");
+        const escapedUrl = safeUrl.replace(/\)/g, "%29").replace(/\|/g, "%7C");
+        return `[${label}](${escapedUrl})`;
+      }),
     ),
     row(
       "Best for",
       models.map((m) => resolveBestFor(m)),
     ),
-  ];
+  );
 
   const aligned = alignBenchmarks(models);
   for (const b of aligned) {

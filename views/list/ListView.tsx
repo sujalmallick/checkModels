@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { MAX_COMPARE_MODELS } from "@/lib/compare-matrix";
 import type { CompanyItem, CompanySlug, ModelItem, UsePickerPreset } from "@/lib/data/types";
+import { getSafeExternalUrl } from "@/lib/model-display";
 import {
   buildModelsCsv,
   buildPublicModelsExportJson,
@@ -11,7 +13,7 @@ import {
 } from "@/lib/list-export";
 import { CompanyTabs } from "@/components/CompanyTabs";
 import { ModelRow } from "@/components/ModelRow";
-import { ModelToolIcon } from "@/components/ModelToolIcon";
+import { ModelToolsPillNav } from "@/components/ModelToolsPillNav";
 import type { PriceDisplayMode } from "@/components/PriceCell";
 import { SortDropdown } from "@/components/SortDropdown";
 import { ExportDropdown } from "@/components/ExportDropdown";
@@ -36,8 +38,16 @@ interface ListViewProps {
   onToggleCompare: (slug: string) => void;
   onBackToOrbit?: () => void;
   onOpenAnalytics?: () => void;
+  onPrefetchAnalytics?: () => void;
   onClearSearch?: () => void;
 }
+
+const MIN_QUALITY_OPTIONS: ReadonlyArray<{ value: number | null; label: string }> = [
+  { value: null, label: "All" },
+  { value: 40, label: "≥ 40" },
+  { value: 50, label: "≥ 50" },
+  { value: 60, label: "≥ 60" },
+];
 
 function triggerFileDownload(content: string, filename: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
@@ -68,10 +78,12 @@ export function ListView({
   onToggleCompare,
   onBackToOrbit,
   onOpenAnalytics,
+  onPrefetchAnalytics,
   onClearSearch,
 }: ListViewProps) {
   const [sortMode, setSortMode] = useState<ListSortMode>("default");
   const [priceMode, setPriceMode] = useState<PriceDisplayMode>("per-mtok");
+  const [minIntelligence, setMinIntelligence] = useState<number | null>(null);
   const isSearching = searchQuery.trim().length > 0;
   const isAllLabs = activeCompany === "all";
   const company = isAllLabs
@@ -79,10 +91,18 @@ export function ListView({
     : (companies.find((c) => c.slug === activeCompany) ?? companies[0] ?? null);
 
   const visibleModels = useMemo(() => {
-    const scoped =
+    let scoped =
       isSearching || isAllLabs ? models : models.filter((m) => m.companySlug === activeCompany);
+    if (minIntelligence !== null) {
+      scoped = scoped.filter(
+        (m) =>
+          typeof m.intelligenceIndex === "number" &&
+          Number.isFinite(m.intelligenceIndex) &&
+          m.intelligenceIndex >= minIntelligence,
+      );
+    }
     return sortListModels(scoped, sortMode);
-  }, [activeCompany, isAllLabs, isSearching, models, sortMode]);
+  }, [activeCompany, isAllLabs, isSearching, minIntelligence, models, sortMode]);
 
   const exportPrefix = isSearching
     ? "search"
@@ -102,56 +122,12 @@ export function ListView({
     <div className="mx-auto w-full max-w-5xl px-3 pb-24 pt-5 sm:px-6 sm:pt-6">
       <h1 className="sr-only">AI Model List</h1>
       <div className="flex flex-col items-stretch gap-2.5 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
-        <div className="flex items-center gap-3">
-          {onBackToOrbit ? (
-            <button
-              type="button"
-              onClick={onBackToOrbit}
-              className="touch-target-44 self-start text-xs text-[var(--mute)] transition-colors hover:text-[var(--ink)] sm:self-auto"
-            >
-              &larr; Back to Orbit
-            </button>
-          ) : null}
-        </div>
-        <nav
-          aria-label="Model tools"
-          className="grid w-full grid-cols-2 gap-1 rounded-2xl border border-[var(--line)] bg-[var(--surface)]/80 p-1 sm:inline-flex sm:w-auto sm:flex-wrap sm:items-center sm:rounded-xl"
-        >
-          <Link
-            href="/use/coding-agents"
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
-          >
-            <ModelToolIcon id="picker" />
-            <span>Model Picker</span>
-          </Link>
-          <Link
-            href="/benchmarks"
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
-          >
-            <ModelToolIcon id="benchmarks" />
-            <span>Benchmarks</span>
-          </Link>
-          <Link
-            href="/glossary"
-            className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
-          >
-            <ModelToolIcon id="glossary" />
-            <span>Glossary</span>
-          </Link>
-          {onOpenAnalytics && (
-            <>
-              <span aria-hidden="true" className="hidden h-3.5 w-px bg-[var(--line)] sm:block" />
-              <button
-                type="button"
-                onClick={onOpenAnalytics}
-                className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl px-3 py-1.5 text-center text-xs font-medium text-[var(--mute)] transition-colors hover:bg-[var(--paper)] hover:text-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] sm:min-h-[34px] sm:rounded-lg"
-              >
-                <ModelToolIcon id="analytics" />
-                <span>Analytics</span>
-              </button>
-            </>
-          )}
-        </nav>
+        <ModelToolsPillNav
+          onBackToList={onBackToOrbit}
+          onOpenAnalytics={onOpenAnalytics}
+          onPrefetchAnalytics={onPrefetchAnalytics}
+          backLabel="Orbit"
+        />
       </div>
       <div className="flex flex-col items-stretch gap-3 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
         <UsePicker presets={presets} activeQuery={searchQuery} onSelect={onSelectPreset} />
@@ -198,20 +174,37 @@ export function ListView({
                 id={`heading-${company.slug}`}
                 className="font-display text-xl font-semibold sm:text-2xl"
               >
-                {company.name}
+                <Link href={`/c/${company.slug}`} className="hover:underline">
+                  {company.name}
+                </Link>
               </h2>
               <span className="text-xs text-[var(--mute)]">
                 {visibleModels.length} {visibleModels.length === 1 ? "model" : "models"}
               </span>
             </div>
-            <a
-              href={company.website}
-              target="_blank"
-              rel="noreferrer"
-              className="text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
-            >
-              Official site &rarr;
-            </a>
+            <div className="flex flex-wrap items-center gap-3 text-xs">
+              <Link
+                href={`/c/${company.slug}`}
+                className="font-medium text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
+              >
+                Lab page &rarr;
+              </Link>
+              {(() => {
+                const safeWebsite = getSafeExternalUrl(company.website);
+                return safeWebsite ? (
+                  <a
+                    href={safeWebsite}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+                  >
+                    Official site &rarr;
+                  </a>
+                ) : (
+                  <span className="text-[var(--mute)]">Official site</span>
+                );
+              })()}
+            </div>
           </div>
           <p className="mt-1 text-sm text-[var(--mute)]">{company.blurb}</p>
           {company.guide && (
@@ -232,7 +225,7 @@ export function ListView({
         </p>
       )}
 
-      {/* Sort & Export toolbar */}
+      {/* Sort, Quality Floor & Export toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] py-3">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
@@ -240,6 +233,34 @@ export function ListView({
               Sort
             </span>
             <SortDropdown value={sortMode} onChange={setSortMode} />
+          </div>
+
+          <div
+            role="group"
+            aria-label="Minimum Intelligence Index"
+            className="flex flex-wrap items-center gap-1.5 text-xs"
+          >
+            <span className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+              Min II
+            </span>
+            {MIN_QUALITY_OPTIONS.map((opt) => {
+              const active = minIntelligence === opt.value;
+              return (
+                <button
+                  key={opt.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setMinIntelligence(opt.value)}
+                  className={`min-h-[30px] rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                    active
+                      ? "border-[var(--ink)] bg-[var(--ink)] font-medium text-[var(--paper)]"
+                      : "border-[var(--line)] bg-[var(--surface)] text-[var(--mute)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
           </div>
 
           <div
@@ -306,27 +327,38 @@ export function ListView({
       {visibleModels.length === 0 ? (
         <div className="space-y-3 py-12 text-center">
           <p className="text-sm text-[var(--mute)]">No models match your current filter.</p>
-          {isSearching && onClearSearch && (
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              {presets.slice(0, 3).map((preset) => (
-                <button
-                  key={preset.id}
-                  type="button"
-                  onClick={() => onSelectPreset(preset.query)}
-                  className="inline-flex min-h-[36px] items-center rounded-full border border-dashed border-[var(--line)] px-3 text-xs text-[var(--mute)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
-                >
-                  Try {preset.label}
-                </button>
-              ))}
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {minIntelligence !== null && (
               <button
                 type="button"
-                onClick={onClearSearch}
-                className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] px-4 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                onClick={() => setMinIntelligence(null)}
+                className="inline-flex min-h-[36px] items-center rounded-full border border-[var(--line)] px-3 text-xs text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
               >
-                Clear search
+                Reset Min II filter
               </button>
-            </div>
-          )}
+            )}
+            {isSearching && onClearSearch && (
+              <>
+                {presets.slice(0, 3).map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => onSelectPreset(preset.query)}
+                    className="inline-flex min-h-[36px] items-center rounded-full border border-dashed border-[var(--line)] px-3 text-xs text-[var(--mute)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
+                  >
+                    Try {preset.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={onClearSearch}
+                  className="inline-flex min-h-[44px] items-center rounded-full border border-[var(--line)] px-4 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                >
+                  Clear search
+                </button>
+              </>
+            )}
+          </div>
         </div>
       ) : (
         <div>
@@ -338,7 +370,7 @@ export function ListView({
               nerdStats={nerdStats}
               priceMode={priceMode}
               isCompared={compareSlugs.includes(model.slug)}
-              canAddCompare={compareSlugs.length < 3}
+              canAddCompare={compareSlugs.length < MAX_COMPARE_MODELS}
               onSelect={onSelectModel}
               onToggleCompare={onToggleCompare}
             />
@@ -377,13 +409,17 @@ export function ListView({
             {lastUpdatedLabel}
           </span>
           <span className="flex flex-wrap items-center gap-2">
-            <span>Sources:</span>
-            <Link
-              href="/benchmarks"
-              className="underline decoration-[var(--line)] underline-offset-2 hover:text-[var(--ink)]"
-            >
-              LiveBench
-            </Link>
+            <span>Pricing: official provider pages &amp; OpenRouter</span>
+            <span aria-hidden="true">·</span>
+            <span>
+              Benchmarks:{" "}
+              <Link
+                href="/benchmarks"
+                className="underline decoration-[var(--line)] underline-offset-2 hover:text-[var(--ink)]"
+              >
+                LiveBench &amp; lab releases
+              </Link>
+            </span>
             <span aria-hidden="true">·</span>
             <Link
               href="/changelog"

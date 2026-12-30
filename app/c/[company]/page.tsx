@@ -1,15 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCompanies, getModelsByCompany } from "@/lib/data/repository";
-import { formatTokens } from "@/lib/pricing";
-import { formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
 import { buildBreadcrumbJsonLd, buildCompanySeoMetadata, buildSubpageMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
-import { CopyApiIdButton } from "@/components/CopyApiIdButton";
-import { PriceCell } from "@/components/PriceCell";
 import { Footer } from "@/components/Footer";
+import { StaticModelRow, StaticModelRowHeader } from "@/components/StaticModelRow";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
 export const revalidate = 300;
@@ -81,12 +77,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
           <h2 id="models-heading" className="sr-only">
             {company.name} models
           </h2>
-          <div className="hidden border-b border-[var(--line)] py-2 text-xs font-medium uppercase tracking-wider text-[var(--mute)] sm:grid sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto] sm:gap-5">
-            <span>Model & API ID</span>
-            <span>Best for</span>
-            <span className="text-right">Context</span>
-            <span className="min-w-[120px]">In / Out per 1M</span>
-          </div>
+          <StaticModelRowHeader />
 
           {companyModels.length === 0 ? (
             <div className="mt-4 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)]/50 px-6 py-10 text-center text-sm text-[var(--mute)]">
@@ -95,33 +86,7 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
           ) : (
             <div className="divide-y divide-[var(--line)]">
               {companyModels.map((model) => (
-                <article
-                  key={model.slug}
-                  className="grid grid-cols-1 items-start gap-3 py-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto] sm:items-center sm:gap-5"
-                >
-                  <div className="min-w-0">
-                    <Link
-                      href={`/m/${model.slug}`}
-                      className="font-display text-base font-semibold hover:underline"
-                    >
-                      {model.name}
-                    </Link>
-                    <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-[var(--mute)]">
-                      <CopyApiIdButton apiId={model.apiId} compact />
-                      {formatOpenWeightsInline(model.openWeights, model.license) && (
-                        <span>· {formatOpenWeightsInline(model.openWeights, model.license)}</span>
-                      )}
-                    </div>
-                  </div>
-                  <p className="min-w-0 text-sm text-[var(--ink)]/90">{resolveBestFor(model)}</p>
-                  <span className="font-mono text-[13px] tabular-nums sm:text-right">
-                    {formatTokens(model.contextTokens)}
-                  </span>
-                  <PriceCell
-                    inputPerMtok={model.inputPerMtok}
-                    outputPerMtok={model.outputPerMtok}
-                  />
-                </article>
+                <StaticModelRow key={model.slug} model={model} />
               ))}
             </div>
           )}

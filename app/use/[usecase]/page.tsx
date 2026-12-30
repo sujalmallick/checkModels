@@ -2,14 +2,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getModels } from "@/lib/data/repository";
-import { formatTokens } from "@/lib/pricing";
-import { formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
+import { slimModelsForClient } from "@/lib/model-display";
+import { CANONICAL_ROUTES, USE_CASE_NAV_LINKS } from "@/lib/navigation";
 import { buildBreadcrumbJsonLd, buildSubpageMetadata, USE_CASE_PAGES } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
-import { CompanyLogo } from "@/components/CompanyLogo";
-import { CopyApiIdButton } from "@/components/CopyApiIdButton";
 import { Footer } from "@/components/Footer";
-import { PriceCell } from "@/components/PriceCell";
+import { StaticModelRow, StaticModelRowHeader } from "@/components/StaticModelRow";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { UseCasePickerHelper } from "@/components/UseCasePickerHelper";
 
@@ -54,6 +52,26 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
       />
       <SubpageHeader />
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
+        <nav aria-label="Use-case guides" className="mb-6 flex flex-wrap gap-2">
+          {USE_CASE_NAV_LINKS.map((item) => {
+            const active = item.slug === entry.slug;
+            return (
+              <Link
+                key={item.slug}
+                href={item.href}
+                aria-current={active ? "page" : undefined}
+                className={`inline-flex min-h-[34px] items-center rounded-full border px-3.5 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                  active
+                    ? "border-[var(--ink)] bg-[var(--ink)] font-medium text-[var(--paper)]"
+                    : "border-[var(--line)] bg-[var(--surface)] text-[var(--mute)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
         <header className="space-y-3 border-b border-[var(--line)] pb-8">
           <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
             Use-case guide
@@ -78,50 +96,46 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
           )}
         </header>
 
-        <UseCasePickerHelper models={allModels} initialUseCase={entry.slug} />
+        <UseCasePickerHelper models={slimModelsForClient(allModels)} initialUseCase={entry.slug} />
 
-        {matchingModels.length === 0 ? (
-          <div className="mt-6 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)]/50 px-6 py-10 text-center text-sm text-[var(--mute)]">
-            No models currently match this use case. Browse{" "}
-            <Link href="/?view=list&company=all" className="text-[var(--ink)] underline">
-              all models
-            </Link>{" "}
-            instead.
+        <section aria-labelledby="curated-directory-heading" className="mt-10 pt-2">
+          <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2 border-b border-[var(--line)] pb-3">
+            <div>
+              <h2 id="curated-directory-heading" className="font-display text-xl font-semibold">
+                Curated directory ({matchingModels.length})
+              </h2>
+              <p className="mt-0.5 text-xs text-[var(--mute)]">
+                Every model matching this guide&apos;s criteria, independent of the quick picker
+                filters above.
+              </p>
+            </div>
+            <Link
+              href={CANONICAL_ROUTES.list.href}
+              className="text-xs text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+            >
+              Browse full {CANONICAL_ROUTES.list.label.toLowerCase()} &rarr;
+            </Link>
           </div>
-        ) : (
-          <div className="mt-6 divide-y divide-[var(--line)]">
-            {matchingModels.map((model) => (
-              <article
-                key={model.slug}
-                className="grid grid-cols-1 items-start gap-3 py-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_auto_auto] sm:items-center sm:gap-5"
-              >
-                <div className="min-w-0">
-                  <div className="flex min-w-0 flex-wrap items-center gap-2">
-                    <CompanyLogo slug={model.companySlug} size={16} />
-                    <Link
-                      href={`/m/${model.slug}`}
-                      className="font-display text-base font-semibold hover:underline"
-                    >
-                      {model.name}
-                    </Link>
-                    <span className="text-xs text-[var(--mute)]">{model.companyName}</span>
-                  </div>
-                  <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 pl-6 text-xs text-[var(--mute)]">
-                    <CopyApiIdButton apiId={model.apiId} compact />
-                    {formatOpenWeightsInline(model.openWeights, model.license) && (
-                      <span>· {formatOpenWeightsInline(model.openWeights, model.license)}</span>
-                    )}
-                  </div>
-                </div>
-                <p className="min-w-0 text-sm text-[var(--ink)]/90">{resolveBestFor(model)}</p>
-                <span className="font-mono text-[13px] tabular-nums sm:text-right">
-                  {formatTokens(model.contextTokens)}
-                </span>
-                <PriceCell inputPerMtok={model.inputPerMtok} outputPerMtok={model.outputPerMtok} />
-              </article>
-            ))}
-          </div>
-        )}
+
+          {matchingModels.length === 0 ? (
+            <div className="mt-4 rounded-2xl border border-dashed border-[var(--line)] bg-[var(--surface)]/50 px-6 py-10 text-center text-sm text-[var(--mute)]">
+              No models currently match this use case. Browse{" "}
+              <Link href={CANONICAL_ROUTES.list.href} className="text-[var(--ink)] underline">
+                all models
+              </Link>{" "}
+              instead.
+            </div>
+          ) : (
+            <>
+              <StaticModelRowHeader />
+              <div className="divide-y divide-[var(--line)]">
+                {matchingModels.map((model) => (
+                  <StaticModelRow key={model.slug} model={model} showCompany />
+                ))}
+              </div>
+            </>
+          )}
+        </section>
       </main>
       <Footer />
     </div>

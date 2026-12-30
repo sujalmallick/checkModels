@@ -1,5 +1,7 @@
 import { z } from "zod";
-import type { CompanySlug } from "@/lib/data/types";
+import type { ChartPoint, CompanySlug } from "@/lib/data/types";
+
+export type { ChartPoint };
 
 export const AA_FREE_ENDPOINT_NOTE =
   "Saved fixture shaped like Artificial Analysis /api/v2/language/models/free. No live API calls; AA_API_KEY is server-side only.";
@@ -9,7 +11,7 @@ export const AA_INDEX_VERSION = "v5";
 export const AA_SPEED_FIELD = "performance_v3";
 export const AA_FIXTURE_DATE = "2026-11-21";
 
-export const ChartPointSchema = z
+export const ChartPointSchema: z.ZodType<ChartPoint> = z
   .object({
     slug: z.string().min(1),
     externalSlug: z.string().min(1),
@@ -25,9 +27,9 @@ export const ChartPointSchema = z
     /** Intelligence Index score; null means not measured (never 0) */
     intelligenceIndex: z.number().nonnegative().nullable(),
     intelligenceIndexName: z.string().min(1),
-    intelligenceIndexVersion: z.string().min(1),
+    intelligenceIndexVersion: z.string().min(1).nullable(),
     /** Highest-effort variant recorded for the score */
-    highestEffortVariant: z.string().min(1),
+    highestEffortVariant: z.string().min(1).nullable(),
     /** Speed from performance_v3.mean_output_tokens_per_second */
     speedTokensPerSec: z.number().positive().nullable(),
     /** Context window in tokens */
@@ -42,8 +44,6 @@ export const ChartPointSchema = z
     sourceUrl: z.string().url(),
   })
   .strict();
-
-export type ChartPoint = z.infer<typeof ChartPointSchema>;
 
 interface RawAAFixtureEntry {
   slug: string;

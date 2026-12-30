@@ -16,6 +16,7 @@ import {
   sources,
   stagingChanges,
 } from "@/lib/db/schema";
+import { readBoundedText } from "@/lib/api/read-bounded-text";
 import { stripControlChars, validateIngestionUrl } from "@/lib/security/sanitize";
 
 export const MAX_AUTO_PRICE_RATIO = 3;
@@ -619,11 +620,18 @@ export async function fetchJsonWithRetry(
       if (Number.isFinite(contentLength) && contentLength > MAX_SYNC_RESPONSE_BYTES) {
         throw new Error(`Sync API ${safeUrl.hostname} exceeded max response size`);
       }
-      const text = await res.text();
-      if (Buffer.byteLength(text, "utf8") > MAX_SYNC_RESPONSE_BYTES) {
-        throw new Error(`Sync API ${safeUrl.hostname} body exceeded max response size`);
+      const bounded = await readBoundedText(
+        res as unknown as Request,
+        MAX_SYNC_RESPONSE_BYTES,
+        SYNC_FETCH_TIMEOUT_MS,
+      );
+      if (!bounded.ok) {
+        if (bounded.reason === "too_large") {
+          throw new Error(`Sync API ${safeUrl.hostname} body exceeded max response size`);
+        }
+        throw new Error(`Sync API ${safeUrl.hostname} body read failed`);
       }
-      return JSON.parse(text) as unknown;
+      return JSON.parse(bounded.text) as unknown;
     } catch (err) {
       lastError = err;
       const msg = err instanceof Error ? err.message : "";
@@ -969,12 +977,12 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             fetchedAt: now,
           })
           .onConflictDoNothing();
-        orSourceId = await findSourceId(txDb, OPENROUTER_SOURCE_URL);
+        orSourceId = await findSourceId(txDb, OPENROUTER_SOURCE_URL, "OpenRouter");
       }
       if (!orSourceId) {
         throw new Error("Failed to resolve OpenRouter source row in sources table.");
       }
-      let aaSourceId = await findSourceId(txDb, AA_SOURCE_URL);
+      let aaSourceId = await findSourceId(txDb, AA_SOURCE_URL, "Artificial Analysis");
       if (aaModels.length > 0 && !aaSourceId) {
         await txDb
           .insert(sources)
@@ -985,7 +993,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             fetchedAt: now,
           })
           .onConflictDoNothing();
-        aaSourceId = await findSourceId(txDb, AA_SOURCE_URL);
+        aaSourceId = await findSourceId(txDb, AA_SOURCE_URL, "Artificial Analysis");
       }
       aaSourceId = aaSourceId ?? orSourceId;
 
@@ -1227,10 +1235,17 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
           continue;
         }
         processedSlugs.add(slug);
+        const safeApiId = stripControlChars(model.id).trim();
         const displayName = cleanDisplayName(model.name, companyMeta.name);
         const releasedAt = model.created ? new Date(model.created * 1000).toISOString() : null;
-        const modalitiesIn = model.architecture?.input_modalities ?? ["text"];
-        const modalitiesOut = model.architecture?.output_modalities ?? ["text"];
+        const cleanModalitiesIn = (model.architecture?.input_modalities ?? ["text"])
+          .map((m) => stripControlChars(m).trim())
+          .filter(Boolean);
+        const cleanModalitiesOut = (model.architecture?.output_modalities ?? ["text"])
+          .map((m) => stripControlChars(m).trim())
+          .filter(Boolean);
+        const modalitiesIn = cleanModalitiesIn.length > 0 ? cleanModalitiesIn : ["text"];
+        const modalitiesOut = cleanModalitiesOut.length > 0 ? cleanModalitiesOut : ["text"];
         const contextTokens =
           model.context_length && model.context_length > 0 ? model.context_length : null;
         const maxOutputTokens =
@@ -1276,7 +1291,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
               companyId,
               name: displayName,
               family: inferModelFamily(displayName),
-              apiId: model.id,
+              apiId: safeApiId,
               tier: "General",
               status: "active",
               modalitiesIn,
@@ -1300,7 +1315,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             id: newModelId,
             slug,
             name: displayName,
-            apiId: model.id,
+            apiId: safeApiId,
             status: "active",
             contextTokens,
             maxOutputTokens,
@@ -1365,7 +1380,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             action: "auto_publish_model",
             targetType: "model",
             targetId: String(newModelId),
-            details: { slug, apiId: model.id, source: "OpenRouter" },
+            details: { slug, apiId: safeApiId, source: "OpenRouter" },
           });
 
           autoPublishedModels += 1;

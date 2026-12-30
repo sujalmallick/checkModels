@@ -301,35 +301,32 @@ describe("Explore V2 shared filter state & parseQuery", () => {
     expect(cleared).toEqual(manual);
   });
 
-  it("filters SearchBox maxOutputPrice consistently in Analytics while keeping blended maxPrice dropdown", () => {
+  it("aligns SearchBox 'under $X' price filter to 3:1 blended price matching Explore maxPrice dropdown", () => {
     const basePoint = getExploreFixturePoints()[0]!;
     const models: ChartPoint[] = [
       {
         ...basePoint,
-        slug: "cheap-output",
-        inputPerMtok: 1,
-        outputPerMtok: 3,
-        blendedPerMtok: 1.5,
-      },
-      {
-        ...basePoint,
-        slug: "expensive-output-low-blended",
+        slug: "cheap-blended",
         inputPerMtok: 2,
         outputPerMtok: 8,
         blendedPerMtok: 3.5,
+      },
+      {
+        ...basePoint,
+        slug: "over-budget-blended",
+        inputPerMtok: 4,
+        outputPerMtok: 8,
+        blendedPerMtok: 5,
       },
     ];
 
     const fromSearch = applySearchQueryToFilterState(clearExploreFilters(), "under $4");
     const searchFiltered = filterChartPoints(models, fromSearch);
-    expect(searchFiltered.map((p) => p.slug)).toEqual(["cheap-output"]);
+    expect(searchFiltered.map((p) => p.slug)).toEqual(["cheap-blended"]);
 
     const fromDropdown = { ...clearExploreFilters(), maxPrice: 5 };
     const dropdownFiltered = filterChartPoints(models, fromDropdown);
-    expect(dropdownFiltered.map((p) => p.slug)).toEqual([
-      "cheap-output",
-      "expensive-output-low-blended",
-    ]);
+    expect(dropdownFiltered.map((p) => p.slug)).toEqual(["cheap-blended", "over-budget-blended"]);
   });
 });
 
@@ -339,11 +336,9 @@ describe("Analytics redesign math helpers", () => {
     expect(thinTicksByPixelGap([1, 2, 3, 6, 10, 11, 20], linearScale, 40)).toEqual([1, 6, 10, 20]);
   });
 
-  it("produces deterministic bounded horizontal jitter for Memory context columns", () => {
-    const a1 = computeMemoryJitterPx("claude-opus-5-6", 10);
-    const a2 = computeMemoryJitterPx("claude-opus-5-6", 10);
-    expect(a1).toBe(a2);
-    expect(Math.abs(a1)).toBeLessThanOrEqual(10);
+  it("disables horizontal jitter on Memory context columns so equal tiers align honestly", () => {
+    expect(computeMemoryJitterPx("claude-opus-5-6", 10)).toBe(0);
+    expect(computeMemoryJitterPx("gpt-4-1", 10)).toBe(0);
   });
 
   it("computes strictly dominated slugs on value and memory lenses", () => {

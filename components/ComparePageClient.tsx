@@ -1,15 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ModelItem } from "@/lib/data/types";
 import {
+  WORKLOAD_PRESETS,
+  estimateWorkloadCost,
+  parseWorkloadParamsFromSearchParams,
+  serializeWorkloadParamsToSearchParams,
+  type WorkloadParams,
+} from "@/lib/calculator";
+import {
+  MAX_COMPARE_MODELS,
   alignBenchmarks,
   findWinnerIndexes,
   formatCompareMarkdown,
   summarizeModelDelta,
 } from "@/lib/compare-matrix";
+import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { formatAccessLabel, resolveBestFor } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
@@ -18,49 +27,82 @@ import { WorkloadCostCalculator } from "@/components/WorkloadCostCalculator";
 
 interface ComparePageClientProps {
   models: ModelItem[];
+  initialSelectedSlugs?: string[];
 }
 
-export function ComparePageClient({ models }: ComparePageClientProps) {
+const DEFAULT_PICKER_LIMIT = 24;
+
+export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageClientProps) {
   const searchParams = useSearchParams();
   const [selectedSlugs, setSelectedSlugs] = useState<string[]>(() => {
+    if (initialSelectedSlugs && initialSelectedSlugs.length > 0) {
+      return initialSelectedSlugs
+        .filter((s) => models.some((m) => m.slug === s))
+        .slice(0, MAX_COMPARE_MODELS);
+    }
     const raw = searchParams.get("models") ?? searchParams.get("compare");
     if (!raw) return [];
-    return raw
-      .split(",")
-      .filter((s) => models.some((m) => m.slug === s))
-      .slice(0, 3);
+    return Array.from(
+      new Set(raw.split(",").filter((s) => models.some((m) => m.slug === s))),
+    ).slice(0, MAX_COMPARE_MODELS);
+  });
+  const [workloadParams, setWorkloadParams] = useState<WorkloadParams>(() => {
+    const parsed = parseWorkloadParamsFromSearchParams(searchParams);
+    return (
+      parsed ?? {
+        inputTokensPerReq: WORKLOAD_PRESETS.chat.inputTokensPerReq,
+        outputTokensPerReq: WORKLOAD_PRESETS.chat.outputTokensPerReq,
+        requestsPerDay: WORKLOAD_PRESETS.chat.requestsPerDay,
+        cacheHitRatio: WORKLOAD_PRESETS.chat.cacheHitRatio,
+        reasoningTokenMultiplier: 0,
+        cacheWriteMultiplier: 1,
+        batchDiscount: false,
+      }
+    );
   });
   const [query, setQuery] = useState("");
-  const [copiedLink, setCopiedLink] = useState(false);
-  const [copiedMd, setCopiedMd] = useState(false);
-  const linkTimerRef = useRef<number | null>(null);
-  const mdTimerRef = useRef<number | null>(null);
+  const [companyFilter, setCompanyFilter] = useState<string>("all");
+  const [showAllPicker, setShowAllPicker] = useState(false);
+  const { copiedKey, copy } = useCopyToClipboard(1800);
 
-  useEffect(() => {
-    return () => {
-      if (linkTimerRef.current !== null) window.clearTimeout(linkTimerRef.current);
-      if (mdTimerRef.current !== null) window.clearTimeout(mdTimerRef.current);
-    };
-  }, []);
+  const companies = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const m of models) {
+      if (!map.has(m.companySlug)) map.set(m.companySlug, m.companyName);
+    }
+    return Array.from(map.entries())
+      .map(([slug, name]) => ({ slug, name }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [models]);
 
-  const filteredModels = useMemo(() => {
+  const matchingModels = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return models.slice(0, 24);
-    return models.filter(
-      (m) =>
+    return models.filter((m) => {
+      if (companyFilter !== "all" && m.companySlug !== companyFilter) return false;
+      if (!q) return true;
+      return (
         m.name.toLowerCase().includes(q) ||
         m.companyName.toLowerCase().includes(q) ||
-        (m.apiId && m.apiId.toLowerCase().includes(q)),
-    );
-  }, [models, query]);
+        (m.apiId && m.apiId.toLowerCase().includes(q))
+      );
+    });
+  }, [models, query, companyFilter]);
+
+  const isPickerFiltered = Boolean(query.trim()) || companyFilter !== "all";
+  const filteredModels =
+    isPickerFiltered || showAllPicker
+      ? matchingModels
+      : matchingModels.slice(0, DEFAULT_PICKER_LIMIT);
+  const hiddenCount = matchingModels.length - filteredModels.length;
 
   useEffect(() => {
     const params = new URLSearchParams();
     if (selectedSlugs.length > 0) params.set("models", selectedSlugs.join(","));
+    serializeWorkloadParamsToSearchParams(workloadParams, params);
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
     window.history.replaceState(null, "", nextUrl);
-  }, [selectedSlugs]);
+  }, [selectedSlugs, workloadParams]);
 
   const selectedModels = useMemo(
     () =>
@@ -73,6 +115,15 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
   const blendedPrices = useMemo(
     () => selectedModels.map((m) => computeBlendedPrice(m.inputPerMtok, m.outputPerMtok)),
     [selectedModels],
+  );
+
+  const monthlyEstimates = useMemo(
+    () =>
+      selectedModels.map((m) => {
+        const est = estimateWorkloadCost(m, workloadParams);
+        return est.hasPricing ? est.monthlyUsd : null;
+      }),
+    [selectedModels, workloadParams],
   );
 
   const winners = useMemo(
@@ -113,33 +164,19 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
   const toggleSlug = (slug: string) => {
     setSelectedSlugs((prev) => {
       if (prev.includes(slug)) return prev.filter((s) => s !== slug);
-      if (prev.length >= 3) return prev;
+      if (prev.length >= MAX_COMPARE_MODELS) return prev;
       return [...prev, slug];
     });
   };
 
-  const handleCopyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(window.location.href);
-      setCopiedLink(true);
-      if (linkTimerRef.current !== null) window.clearTimeout(linkTimerRef.current);
-      linkTimerRef.current = window.setTimeout(() => setCopiedLink(false), 1500);
-    } catch {
-      setCopiedLink(false);
-    }
+  const handleCopyLink = () => {
+    void copy(window.location.href, "link");
   };
 
-  const handleCopyMarkdown = async () => {
-    const md = formatCompareMarkdown(selectedModels);
+  const handleCopyMarkdown = () => {
+    const md = formatCompareMarkdown(selectedModels, { monthlyEstimates });
     if (!md) return;
-    try {
-      await navigator.clipboard.writeText(md);
-      setCopiedMd(true);
-      if (mdTimerRef.current !== null) window.clearTimeout(mdTimerRef.current);
-      mdTimerRef.current = window.setTimeout(() => setCopiedMd(false), 1800);
-    } catch {
-      setCopiedMd(false);
-    }
+    void copy(md, "markdown");
   };
 
   const winClass = (list: number[], idx: number) =>
@@ -156,10 +193,10 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--line)] pb-6">
         <div>
           <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-            Compare models ({selectedModels.length}/3)
+            Compare models ({selectedModels.length}/{MAX_COMPARE_MODELS})
           </h1>
           <p className="mt-1 text-sm text-[var(--mute)]">
-            Pick up to three models side by side. Winning values are marked{" "}
+            Pick up to {MAX_COMPARE_MODELS} models side by side. Winning values are marked{" "}
             <span className="text-emerald-300">Best</span>.
           </p>
         </div>
@@ -170,7 +207,7 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
               onClick={handleCopyMarkdown}
               className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-2 text-xs font-medium hover:border-[var(--ink)]"
             >
-              {copiedMd ? "Markdown copied ✓" : "Copy Markdown"}
+              {copiedKey === "markdown" ? "Markdown copied ✓" : "Copy Markdown"}
             </button>
           )}
           <button
@@ -178,7 +215,7 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
             onClick={handleCopyLink}
             className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-2 text-xs font-medium hover:border-[var(--ink)]"
           >
-            {copiedLink ? "Link copied ✓" : "Copy share link"}
+            {copiedKey === "link" ? "Link copied ✓" : "Copy share link"}
           </button>
         </div>
       </div>
@@ -187,21 +224,36 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
       <section aria-label="Select models to compare" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
-            Search and choose up to 3 models
+            Search and choose up to {MAX_COMPARE_MODELS} models
           </p>
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search models or providers..."
-            aria-label="Search models to compare"
-            className="w-full max-w-xs rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none"
-          />
+          <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+            <select
+              value={companyFilter}
+              onChange={(e) => setCompanyFilter(e.target.value)}
+              aria-label="Filter models by lab"
+              className="min-h-[36px] rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
+            >
+              <option value="all">All labs ({models.length})</option>
+              {companies.map((c) => (
+                <option key={c.slug} value={c.slug}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search models or providers..."
+              aria-label="Search models to compare"
+              className="min-h-[36px] w-full max-w-xs rounded-full border border-[var(--line)] bg-[var(--surface)] px-3.5 py-1.5 text-xs text-[var(--ink)] placeholder:text-[var(--mute)] focus:border-[var(--ink)] focus:outline-none sm:w-64"
+            />
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           {filteredModels.map((m) => {
             const active = selectedSlugs.includes(m.slug);
-            const disabled = !active && selectedSlugs.length >= 3;
+            const disabled = !active && selectedSlugs.length >= MAX_COMPARE_MODELS;
             return (
               <button
                 key={m.slug}
@@ -220,14 +272,32 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
             );
           })}
         </div>
-        {!query.trim() && models.length > 24 && (
-          <p className="text-xs text-[var(--mute)]">
-            Showing 24 of {models.length} models — search to filter all
-          </p>
+        {hiddenCount > 0 && (
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--mute)]">
+            <span>
+              Showing {filteredModels.length} of {matchingModels.length} models
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowAllPicker(true)}
+              className="font-medium text-[var(--ink)] underline underline-offset-2 hover:opacity-80"
+            >
+              Show all {matchingModels.length} models
+            </button>
+          </div>
         )}
-        {query.trim() && filteredModels.length === 0 && (
+        {!isPickerFiltered && showAllPicker && matchingModels.length > DEFAULT_PICKER_LIMIT && (
+          <button
+            type="button"
+            onClick={() => setShowAllPicker(false)}
+            className="text-xs font-medium text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
+          >
+            Show fewer models
+          </button>
+        )}
+        {isPickerFiltered && matchingModels.length === 0 && (
           <p className="text-xs text-[var(--mute)]">
-            No models match &ldquo;{query.trim()}&rdquo;.
+            No models match your current lab or search filter.
           </p>
         )}
       </section>
@@ -239,8 +309,8 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
             No models selected yet
           </p>
           <p className="mt-1 text-sm text-[var(--mute)]">
-            Search or pick up to 3 models above to compare pricing, context window, and benchmarks
-            side by side.
+            Search, filter by lab, or pick up to {MAX_COMPARE_MODELS} models above to compare
+            pricing, context window, and benchmarks side by side.
           </p>
         </div>
       ) : (
@@ -438,7 +508,7 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
                   </td>
                   {selectedModels.map((m) => (
                     <td key={m.slug} className="py-3 pr-4">
-                      {formatAccessLabel(m.openWeights, m.license)}
+                      {formatAccessLabel(m.openWeights, m.license, "Closed")}
                     </td>
                   ))}
                 </tr>
@@ -498,7 +568,11 @@ export function ComparePageClient({ models }: ComparePageClientProps) {
           </div>
 
           <section aria-labelledby="cost-calculator-heading">
-            <WorkloadCostCalculator models={selectedModels} />
+            <WorkloadCostCalculator
+              models={selectedModels}
+              initialParams={workloadParams}
+              onParamsChange={setWorkloadParams}
+            />
           </section>
         </>
       )}

@@ -15,7 +15,7 @@ export interface RateLimiter {
 const DEFAULT_LIMIT = 60;
 const SENSITIVE_LIMIT = 20;
 const DEFAULT_WINDOW_MS = 60_000;
-const MAX_MEMORY_BUCKETS = 5000;
+export const MAX_MEMORY_BUCKETS = 5000;
 const PRUNE_COOLDOWN_MS = 10_000;
 const MAX_RATE_LIMIT_KEY_LENGTH = 128;
 
@@ -54,16 +54,15 @@ export class MemoryRateLimiter implements RateLimiter {
     const existing = this.buckets.get(key);
 
     if (!existing || now >= existing.resetAt) {
-      if (!existing && this.buckets.size >= MAX_MEMORY_BUCKETS) {
-        // Re-prune once before rejecting new keys so active buckets cannot be evicted by IP flooding
+      if (existing) {
+        this.buckets.delete(key);
+      } else if (this.buckets.size >= MAX_MEMORY_BUCKETS) {
+        // Prune expired entries first, then evict least-recently-used entries to prevent bucket-exhaustion DoS
         this.pruneExpired(now);
-        if (this.buckets.size >= MAX_MEMORY_BUCKETS) {
-          return {
-            allowed: false,
-            limit: this.limit,
-            remaining: 0,
-            resetSeconds: Math.max(Math.ceil(this.windowMs / 1000), 1),
-          };
+        while (this.buckets.size >= MAX_MEMORY_BUCKETS) {
+          const oldestKey = this.buckets.keys().next().value;
+          if (oldestKey === undefined) break;
+          this.buckets.delete(oldestKey);
         }
       }
       const resetAt = now + this.windowMs;
@@ -77,6 +76,9 @@ export class MemoryRateLimiter implements RateLimiter {
     }
 
     existing.count += 1;
+    // Refresh insertion order so active keys are not evicted before idle ones
+    this.buckets.delete(key);
+    this.buckets.set(key, existing);
     const allowed = existing.count <= this.limit;
     const remaining = Math.max(this.limit - existing.count, 0);
     const resetSeconds = Math.max(Math.ceil((existing.resetAt - now) / 1000), 1);
@@ -157,16 +159,33 @@ let sharedSensitiveLimiter: RateLimiter | null = null;
 let sharedAdminLimiter: RateLimiter | null = null;
 let sharedAuthLimiter: RateLimiter | null = null;
 
+export function getUpstashRedisConfig(): { url: string; token: string } | null {
+  const isValid = (
+    url: string | undefined,
+    token: string | undefined,
+  ): { url: string; token: string } | null => {
+    const u = url?.trim();
+    const t = token?.trim();
+    if (!u || !t || u.includes("replace-with") || t.includes("replace-with")) {
+      return null;
+    }
+    return { url: u.replace(/\/+$/, ""), token: t };
+  };
+  return (
+    isValid(process.env.UPSTASH_REDIS_REST_URL, process.env.UPSTASH_REDIS_REST_TOKEN) ??
+    isValid(process.env.KV_REST_API_URL, process.env.KV_REST_API_TOKEN)
+  );
+}
+
 function createLimiter(limit: number, prefix: string): RateLimiter {
-  const url = process.env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-  if (url && token && !url.includes("replace-with") && !token.includes("replace-with")) {
-    return new UpstashRateLimiter(url.replace(/\/+$/, ""), token, limit, 60, prefix);
+  const upstash = getUpstashRedisConfig();
+  if (upstash) {
+    return new UpstashRateLimiter(upstash.url, upstash.token, limit, 60, prefix);
   }
   if (process.env.NODE_ENV === "production") {
     logError("upstash_rate_limiter_missing_in_production", {
       message:
-        "CRITICAL: UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN is missing in production; falling back to per-instance memory limiter.",
+        "CRITICAL: UPSTASH_REDIS_REST_URL/TOKEN (or KV_REST_API_URL/TOKEN) is missing in production; falling back to per-instance memory limiter.",
     });
   }
   return new MemoryRateLimiter(limit, DEFAULT_WINDOW_MS);
@@ -218,25 +237,34 @@ function normalizeValidIp(raw: string | undefined): string | null {
   return isIP(trimmed) ? trimmed : null;
 }
 
+function getRightmostForwardedIp(request: Request): string | null {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (!forwarded) return null;
+  const parts = forwarded
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  return normalizeValidIp(parts[parts.length - 1]);
+}
+
 export function getClientIp(request: Request): string {
   if (process.env.VERCEL === "1") {
     const vercelIp = normalizeValidIp(request.headers.get("x-vercel-forwarded-for")?.split(",")[0]);
     if (vercelIp) return vercelIp;
+
+    const forwardedIp = getRightmostForwardedIp(request);
+    if (forwardedIp) return forwardedIp;
+
+    const realIp = normalizeValidIp(request.headers.get("x-real-ip") ?? undefined);
+    if (realIp) return realIp;
   }
 
   if (process.env.TRUST_PROXY_HEADERS === "1") {
+    const forwardedIp = getRightmostForwardedIp(request);
+    if (forwardedIp) return forwardedIp;
+
     const realIp = normalizeValidIp(request.headers.get("x-real-ip") ?? undefined);
     if (realIp) return realIp;
-
-    const forwarded = request.headers.get("x-forwarded-for");
-    if (forwarded) {
-      const parts = forwarded
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const rightmost = normalizeValidIp(parts[parts.length - 1]);
-      if (rightmost) return rightmost;
-    }
   }
 
   return "127.0.0.1";

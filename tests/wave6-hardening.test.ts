@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as postWebhook } from "@/app/api/webhooks/sync/route";
 import { readBoundedText } from "@/lib/api/read-bounded-text";
-import { UpstashRateLimiter } from "@/lib/rate-limit";
+import { UpstashRateLimiter, getUpstashRedisConfig } from "@/lib/rate-limit";
 import { isSafeAutoPriceChange } from "@/lib/sync/live-sync";
 import * as liveSync from "@/lib/sync/live-sync";
 import { signWebhookPayload, verifyWebhookSignature } from "@/lib/sync/webhook";
@@ -124,6 +124,40 @@ describe("Wave 6: Security & data integrity hardening", () => {
       }),
     );
     expect(r2.status).toBe(409);
+  });
+
+  it("getUpstashRedisConfig prefers UPSTASH_REDIS_REST_* and falls back to KV_REST_API_* without mixing pairs", () => {
+    delete process.env.UPSTASH_REDIS_REST_URL;
+    delete process.env.UPSTASH_REDIS_REST_TOKEN;
+    delete process.env.KV_REST_API_URL;
+    delete process.env.KV_REST_API_TOKEN;
+    expect(getUpstashRedisConfig()).toBeNull();
+
+    process.env.KV_REST_API_URL = "https://kv.example.upstash.io///";
+    process.env.KV_REST_API_TOKEN = "kv-token";
+    expect(getUpstashRedisConfig()).toEqual({
+      url: "https://kv.example.upstash.io",
+      token: "kv-token",
+    });
+
+    // Never mix UPSTASH_REDIS_REST_URL with KV_REST_API_TOKEN
+    process.env.UPSTASH_REDIS_REST_URL = "https://upstash.example.upstash.io";
+    expect(getUpstashRedisConfig()).toEqual({
+      url: "https://kv.example.upstash.io",
+      token: "kv-token",
+    });
+
+    process.env.UPSTASH_REDIS_REST_TOKEN = "upstash-token";
+    expect(getUpstashRedisConfig()).toEqual({
+      url: "https://upstash.example.upstash.io",
+      token: "upstash-token",
+    });
+
+    process.env.UPSTASH_REDIS_REST_URL = "https://replace-with.upstash.io";
+    expect(getUpstashRedisConfig()).toEqual({
+      url: "https://kv.example.upstash.io",
+      token: "kv-token",
+    });
   });
 
   it("isSafeAutoPriceChange blocks cachedInputPerMtok >3x jump and $0 transitions", () => {

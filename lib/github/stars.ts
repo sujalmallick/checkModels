@@ -1,7 +1,10 @@
 import { z } from "zod";
+import { readBoundedText } from "@/lib/api/read-bounded-text";
 
 export const GITHUB_REPO_URL = "https://github.com/sujalmallick/checkModels";
 const GITHUB_REPO_API_URL = "https://api.github.com/repos/sujalmallick/checkModels";
+const GITHUB_MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
+const GITHUB_FETCH_TIMEOUT_MS = 4000;
 
 const GitHubRepoSchema = z.object({
   stargazers_count: z.number().int().nonnegative(),
@@ -31,23 +34,42 @@ export async function getGitHubStars(): Promise<number | null> {
 
     const res = await fetch(GITHUB_REPO_API_URL, {
       headers,
-      signal: AbortSignal.timeout(4000),
+      redirect: "manual",
+      signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
       next: { revalidate: 300 },
     });
     if (res.ok) {
-      const json: unknown = await res.json();
-      const parsed = GitHubRepoSchema.safeParse(json);
-      if (parsed.success) return parsed.data.stargazers_count;
+      const bounded = await readBoundedText(
+        res as unknown as Request,
+        GITHUB_MAX_RESPONSE_BYTES,
+        GITHUB_FETCH_TIMEOUT_MS,
+      );
+      if (bounded.ok) {
+        try {
+          const json: unknown = JSON.parse(bounded.text);
+          const parsed = GitHubRepoSchema.safeParse(json);
+          if (parsed.success) return parsed.data.stargazers_count;
+        } catch {
+          // Malformed JSON falls through to HTML fallback
+        }
+      }
     }
 
     // Fallback when anonymous api.github.com hits rate limits
     const pageRes = await fetch(GITHUB_REPO_URL, {
       headers: { "User-Agent": "Mozilla/5.0" },
-      signal: AbortSignal.timeout(4000),
+      redirect: "manual",
+      signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
       next: { revalidate: 300 },
     });
     if (!pageRes.ok) return null;
-    const html = await pageRes.text();
+    const pageBounded = await readBoundedText(
+      pageRes as unknown as Request,
+      GITHUB_MAX_RESPONSE_BYTES,
+      GITHUB_FETCH_TIMEOUT_MS,
+    );
+    if (!pageBounded.ok) return null;
+    const html = pageBounded.text;
     const match = html.match(/"(?:star|stargazers)Count":(\d+)/);
     if (match?.[1]) {
       const count = Number.parseInt(match[1], 10);

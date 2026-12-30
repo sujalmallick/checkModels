@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ModelItem } from "@/lib/data/types";
 import {
+  MAX_REQUESTS_PER_DAY,
   WORKLOAD_PRESETS,
   buildApiSnippets,
   estimateWorkloadCost,
@@ -9,6 +10,8 @@ import {
   formatUsd,
   getModalityCategory,
   isLegacyGenerationSlug,
+  parseWorkloadParamsFromSearchParams,
+  serializeWorkloadParamsToSearchParams,
 } from "@/lib/calculator";
 
 function makeModel(overrides: Partial<ModelItem> = {}): ModelItem {
@@ -215,6 +218,83 @@ describe("estimateWorkloadCost", () => {
     expect(formatSavingsPct(12.6)).toBe("-13%");
     expect(formatSavingsPct(99.51)).toBe("-99%");
     expect(formatSavingsPct(100)).toBe("-100%");
+  });
+
+  it("applies reasoningTokenMultiplier, cacheWriteMultiplier, and batchDiscount safely", () => {
+    const model = makeModel({
+      inputPerMtok: 4,
+      outputPerMtok: 10,
+      cachedInputPerMtok: 1,
+    });
+    const baseParams = {
+      inputTokensPerReq: 10_000,
+      outputTokensPerReq: 1_000,
+      requestsPerDay: 100,
+      cacheHitRatio: 0.5,
+    };
+    const base = estimateWorkloadCost(model, baseParams);
+    // Uncached: 5k * 4/1M = 0.02; Cached: 5k * 1/1M = 0.005; Output: 1k * 10/1M = 0.01 -> 0.035/req
+    expect(base.perRequestUsd).toBeCloseTo(0.035, 8);
+
+    // +100% reasoning tokens doubles output cost (+0.01 -> 0.045/req)
+    const reasoning = estimateWorkloadCost(model, {
+      ...baseParams,
+      reasoningTokenMultiplier: 1,
+    });
+    expect(reasoning.perRequestUsd).toBeCloseTo(0.045, 8);
+
+    // Cache write 1.25x multiplies uncached input (0.02 * 1.25 = 0.025 + 0.005 + 0.01 = 0.04)
+    const cacheWrite = estimateWorkloadCost(model, {
+      ...baseParams,
+      cacheWriteMultiplier: 1.25,
+    });
+    expect(cacheWrite.perRequestUsd).toBeCloseTo(0.04, 8);
+
+    // Cache write does not penalize when cacheHitRatio is 0
+    const noCache = estimateWorkloadCost(model, {
+      ...baseParams,
+      cacheHitRatio: 0,
+      cacheWriteMultiplier: 1.25,
+    });
+    expect(noCache.perRequestUsd).toBeCloseTo(0.05, 8);
+
+    // Batch 50% discount halves total
+    const batch = estimateWorkloadCost(model, {
+      ...baseParams,
+      reasoningTokenMultiplier: 1,
+      batchDiscount: true,
+    });
+    expect(batch.perRequestUsd).toBeCloseTo(0.0225, 8);
+
+    // URL serialization round-trip skips default chat workload
+    const emptyQs = new URLSearchParams();
+    serializeWorkloadParamsToSearchParams(WORKLOAD_PRESETS.chat, emptyQs);
+    expect(emptyQs.toString()).toBe("");
+    expect(parseWorkloadParamsFromSearchParams(emptyQs)).toBeNull();
+
+    const customQs = new URLSearchParams();
+    serializeWorkloadParamsToSearchParams(
+      {
+        inputTokensPerReq: 5000,
+        outputTokensPerReq: 800,
+        requestsPerDay: MAX_REQUESTS_PER_DAY + 100,
+        cacheHitRatio: 0.4,
+        reasoningTokenMultiplier: 0.5,
+        cacheWriteMultiplier: 1.25,
+        batchDiscount: true,
+      },
+      customQs,
+    );
+    const hydrated = parseWorkloadParamsFromSearchParams(customQs);
+    expect(hydrated).toEqual({
+      inputTokensPerReq: 5000,
+      outputTokensPerReq: 800,
+      requestsPerDay: MAX_REQUESTS_PER_DAY,
+      cacheHitRatio: 0.4,
+      reasoningTokenMultiplier: 0.5,
+      cacheWriteMultiplier: 1.25,
+      batchDiscount: true,
+    });
   });
 });
 
@@ -546,7 +626,7 @@ describe("buildApiSnippets", () => {
     expect(snippets.ollama).toBe("ollama run llama4:maverick");
   });
 
-  it("falls back to slug when apiId is null and omits unverified ollama commands", () => {
+  it("falls back to slug when apiId is null and exposes honest comment-only ollama fallback when unverified", () => {
     const dirty = makeModel({
       slug: "custom-model",
       companySlug: "meta",
@@ -558,7 +638,9 @@ describe("buildApiSnippets", () => {
     expect(snippets.modelId).not.toMatch(/[\u0000-\u001F\u007F]/);
     expect(snippets.curl).not.toContain("\u0000");
     expect(snippets.curl).toContain("'\\''");
-    expect(snippets.ollama).toBeUndefined();
+    expect(snippets.ollama).toContain("No verified Ollama tag mapped yet");
+    expect(snippets.ollama).not.toContain("ollama run");
+    expect(snippets.ollama).toContain("https://ollama.com/search?q=");
 
     const fallback = makeModel({
       slug: "qwen3-235b",
@@ -569,5 +651,35 @@ describe("buildApiSnippets", () => {
     const fallbackSnippets = buildApiSnippets(fallback);
     expect(fallbackSnippets.modelId).toBe("qwen3-235b");
     expect(fallbackSnippets.ollama).toBe("ollama run qwen3");
+  });
+
+  it("supports explicit Direct Provider vs OpenRouter mode override", () => {
+    const routedAnthropic = makeModel({
+      slug: "claude-opus-5-5",
+      companySlug: "anthropic",
+      apiId: "anthropic/claude-opus-5-5",
+      openWeights: false,
+    });
+
+    const autoSnippets = buildApiSnippets(routedAnthropic);
+    expect(autoSnippets.provider).toBe("openrouter");
+    expect(autoSnippets.hasDirectProvider).toBe(true);
+    expect(autoSnippets.curl).toContain("openrouter.ai");
+
+    const directSnippets = buildApiSnippets(routedAnthropic, { providerMode: "direct" });
+    expect(directSnippets.provider).toBe("direct");
+    expect(directSnippets.modelId).toBe("claude-opus-5-5");
+    expect(directSnippets.curl).toContain("https://api.anthropic.com/v1/messages");
+    expect(directSnippets.typescript).toContain("@anthropic-ai/sdk");
+
+    const openaiDirect = makeModel({
+      slug: "gpt-5",
+      companySlug: "openai",
+      apiId: "gpt-5",
+      openWeights: false,
+    });
+    const forcedOr = buildApiSnippets(openaiDirect, { providerMode: "openrouter" });
+    expect(forcedOr.provider).toBe("openrouter");
+    expect(forcedOr.curl).toContain("openrouter.ai");
   });
 });

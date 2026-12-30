@@ -4,6 +4,38 @@ import { formatTokens } from "@/lib/pricing";
 const REDUNDANT_OPEN_LICENSE_RE = /^open[\s-]*weights?$/i;
 
 /**
+ * Checks whether a URL's parsed hostname is actually openrouter.ai (avoiding
+ * substring spoofing like https://evil.example/?ref=openrouter.ai).
+ */
+export function isOpenRouterSourceUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === "openrouter.ai" || host.endsWith(".openrouter.ai");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Strips verbose benchmark glossaryNote prose when passing ModelItem arrays
+ * across Server → Client boundaries.
+ */
+export function slimModelsForClient(models: ModelItem[]): ModelItem[] {
+  return models.map((m) => ({
+    ...m,
+    scores: m.scores.map((s) => (s.glossaryNote ? { ...s, glossaryNote: "" } : s)),
+  }));
+}
+
+/**
+ * Returns the short unified access badge label ("Open weights" | "Closed").
+ */
+export function formatAccessBadge(openWeights: boolean): "Open weights" | "Closed" {
+  return openWeights ? "Open weights" : "Closed";
+}
+
+/**
  * Formats model hosting/license without repeating "Open weights (Open weights)".
  */
 export function formatAccessLabel(
@@ -17,6 +49,24 @@ export function formatAccessLabel(
     return "Open weights";
   }
   return `Open weights (${trimmed})`;
+}
+
+/**
+ * Validates that an external link uses http(s) before rendering an anchor href.
+ */
+export function getSafeExternalUrl(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
 }
 
 /**

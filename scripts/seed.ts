@@ -193,7 +193,7 @@ export async function seedDatabase(db: DbClient, rawData: unknown): Promise<void
           isPreferred: price.isPreferred,
           effectiveFrom: price.effectiveFrom,
           effectiveTo: price.effectiveTo,
-          lastCheckedAt: price.effectiveFrom,
+          lastCheckedAt: null,
           sourceId,
         });
       }
@@ -419,6 +419,9 @@ export function normalizeSeedDataset(raw: unknown): SeedDataset {
         benchmarks?: string[];
         openWeights?: boolean;
         license?: string | null;
+        modalitiesIn?: string[];
+        modalitiesOut?: string[];
+        releasedAt?: string | null;
       }>;
     }>;
   };
@@ -430,22 +433,6 @@ export function normalizeSeedDataset(raw: unknown): SeedDataset {
   const asOf = obj.asOf ?? new Date().toISOString().slice(0, 10);
   const staticDataset = buildDatasetFromStaticCatalog();
   const benchmarkMap = new Map(staticDataset.benchmarks.map((b) => [b.slug, b]));
-  benchmarkMap.set("aa-intelligence-index", {
-    slug: "aa-intelligence-index",
-    name: "Artificial Analysis Intelligence Index",
-    publisher: "Artificial Analysis",
-    kind: "independent",
-    url: "https://artificialanalysis.ai/",
-    description: "Composite intelligence index published by Artificial Analysis.",
-  });
-  benchmarkMap.set("seed-reported-notes", {
-    slug: "seed-reported-notes",
-    name: "Reported Benchmarks",
-    publisher: "checkModels Seed",
-    kind: "lab",
-    url: null,
-    description: "Benchmark summary recorded in seed-models.json with named primary sources.",
-  });
 
   const canonicalSlug = (s: string) => (s === "alibaba-qwen" ? "qwen" : s);
 
@@ -454,7 +441,7 @@ export function normalizeSeedDataset(raw: unknown): SeedDataset {
     return {
       slug,
       name: slug === "qwen" ? "Qwen" : c.name,
-      website: COMPANY_WEBSITES[slug] ?? "https://checkmodels.dev",
+      website: COMPANY_WEBSITES[slug] ?? null,
       blurb: c.blurb ?? null,
       sortOrder: c.sortOrder ?? idx,
     };
@@ -463,67 +450,23 @@ export function normalizeSeedDataset(raw: unknown): SeedDataset {
   const seedModels: SeedDataset["models"] = [];
   for (const company of obj.companies) {
     const cSlug = canonicalSlug(company.slug);
-    const companyWebsite = COMPANY_WEBSITES[cSlug] ?? "https://checkmodels.dev";
+    const companyWebsite = COMPANY_WEBSITES[cSlug] ?? null;
     for (const m of company.models ?? []) {
       const slug = slugifyModelName(m.apiId ?? m.name);
       const hasPrice = m.priceInPerMTok !== null && m.priceInPerMTok !== undefined;
       const hasOut = m.priceOutPerMTok !== null && m.priceOutPerMTok !== undefined;
+      // Do not regex-scrape free-text benchmark notes into fake structured independent/lab rows.
       const scoresList: SeedDataset["models"][number]["scores"] = [];
-
-      for (const note of m.benchmarks ?? []) {
-        const aaMatch = note.match(/Artificial Analysis Index:?\s*(\d+(?:\.\d+)?)/i);
-        if (aaMatch && benchmarkMap.has("aa-intelligence-index")) {
-          scoresList.push({
-            benchmarkSlug: "aa-intelligence-index",
-            valueText: aaMatch[1]!,
-            valueNum: Number(aaMatch[1]),
-            unit: "pts",
-            harness: null,
-            conflictNote: null,
-            isPreferred: true,
-            measuredAt: new Date(asOf),
-            source: {
-              url: "https://artificialanalysis.ai/",
-              publisher: "Artificial Analysis",
-              title: `${m.name} — Artificial Analysis Index`,
-              fetchedAt: new Date(asOf),
-            },
-          });
-        }
-      }
-
-      const publicBenchmarkNotes = (m.benchmarks ?? [])
-        .map((note) =>
-          note
-            .split(/\s*·\s*/)
-            .map((part) => part.trim())
-            .filter(
-              (part) =>
-                part.length > 0 &&
-                !/artificial\s+analysis|\baa\s+(intelligence|coding|agentic)\s+index\b/i.test(part),
-            )
-            .join(" · "),
-        )
-        .filter((note) => note.length > 0);
-
-      if (publicBenchmarkNotes.length > 0) {
-        scoresList.push({
-          benchmarkSlug: "seed-reported-notes",
-          valueText: publicBenchmarkNotes.join(" · "),
-          valueNum: null,
-          unit: null,
-          harness: null,
-          conflictNote: null,
-          isPreferred: true,
-          measuredAt: new Date(asOf),
-          source: {
-            url: companyWebsite,
-            publisher: company.name,
-            title: `${m.name} benchmarks`,
-            fetchedAt: new Date(asOf),
-          },
-        });
-      }
+      const releasedAt =
+        typeof m.releasedAt === "string" && /^\d{4}-\d{2}-\d{2}/.test(m.releasedAt.trim())
+          ? new Date(m.releasedAt.trim())
+          : null;
+      const modalitiesIn = Array.isArray(m.modalitiesIn)
+        ? m.modalitiesIn.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+        : [];
+      const modalitiesOut = Array.isArray(m.modalitiesOut)
+        ? m.modalitiesOut.filter((v): v is string => typeof v === "string" && v.trim().length > 0)
+        : [];
 
       seedModels.push({
         companySlug: cSlug,
@@ -532,18 +475,18 @@ export function normalizeSeedDataset(raw: unknown): SeedDataset {
         family: m.name.split(" ")[0] ?? null,
         apiId: m.apiId ?? null,
         tier: "Seed",
-        modalitiesIn: ["text"],
-        modalitiesOut: ["text"],
+        modalitiesIn,
+        modalitiesOut,
         contextTokens: parseContextLabel(m.contextLabel),
         maxOutputTokens: null,
         openWeights: Boolean(m.openWeights),
         license: m.license ?? null,
-        releasedAt: new Date(asOf),
+        releasedAt,
         status: "active",
         bestFor: m.bestFor ?? null,
         description: m.bestFor ?? null,
         prices:
-          hasPrice || hasOut
+          (hasPrice || hasOut) && companyWebsite
             ? [
                 {
                   inputPerMtok: m.priceInPerMTok ?? null,
