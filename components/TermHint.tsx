@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { GLOSSARY_BY_ID } from "@/lib/glossary";
+import { GLOSSARY_HINTS } from "@/lib/glossary-hints";
 
 interface TermHintProps {
   termId: string;
@@ -20,7 +20,7 @@ const VIEWPORT_PAD = 12;
 const GAP = 8;
 
 export function TermHint({ termId, label }: TermHintProps) {
-  const entry = GLOSSARY_BY_ID.get(termId);
+  const entry = Object.hasOwn(GLOSSARY_HINTS, termId) ? GLOSSARY_HINTS[termId] : undefined;
   const [hovered, setHovered] = useState(false);
   const [pinned, setPinned] = useState(false);
   const open = hovered || pinned;
@@ -160,7 +160,7 @@ export function TermHint({ termId, label }: TermHintProps) {
             <span className="block font-semibold text-[#f4f1ea]">{entry.term}</span>
             <span className="mt-1 block leading-relaxed text-[#d6d2c9]">{entry.short}</span>
             <Link
-              href={`/glossary#${entry.id}`}
+              href={`/glossary#${termId}`}
               onClick={closeAll}
               className="mt-2 inline-block text-[11px] font-medium text-[#f4f1ea] underline decoration-[rgba(244,241,234,0.35)] underline-offset-2 hover:decoration-[#f4f1ea]"
             >

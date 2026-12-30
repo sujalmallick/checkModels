@@ -4,39 +4,18 @@ import { USE_PICKER_PRESETS } from "@/lib/data/models";
 import { getCompanies, getLastUpdatedLabel, getModels } from "@/lib/data/repository";
 import { getGitHubStars } from "@/lib/github/stars";
 import { slimModelsForClient } from "@/lib/model-display";
-import type { AppViewMode } from "@/lib/navigation";
 import { buildWebSiteJsonLd } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 
 export const revalidate = 300;
 
-interface HomePageProps {
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-}
-
-function firstParam(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
-}
-
-function parseInitialView(raw: string | undefined): AppViewMode | undefined {
-  if (raw === "orbit" || raw === "list" || raw === "explore") return raw;
-  return undefined;
-}
-
-export default async function HomePage({ searchParams }: HomePageProps) {
-  const emptySearchParams: Record<string, string | string[] | undefined> = {};
-  const [companies, models, githubStars, lastUpdatedLabel, resolvedSearchParams] =
-    await Promise.all([
-      getCompanies(),
-      getModels(),
-      getGitHubStars(),
-      getLastUpdatedLabel(),
-      searchParams ?? Promise.resolve(emptySearchParams),
-    ]);
-
-  const initialView = parseInitialView(firstParam(resolvedSearchParams.view));
-  const rawCompany = firstParam(resolvedSearchParams.company)?.trim();
-  const initialCompany = rawCompany || (initialView === "list" ? "all" : undefined);
+export default async function HomePage() {
+  const [companies, models, githubStars, lastUpdatedLabel] = await Promise.all([
+    getCompanies(),
+    getModels(),
+    getGitHubStars(),
+    getLastUpdatedLabel(),
+  ]);
 
   const clientModels = slimModelsForClient(models);
 
@@ -80,8 +59,6 @@ export default async function HomePage({ searchParams }: HomePageProps) {
         presets={USE_PICKER_PRESETS}
         lastUpdatedLabel={lastUpdatedLabel}
         githubStars={githubStars}
-        initialView={initialView}
-        initialCompany={initialCompany}
       />
     </>
   );

@@ -27,9 +27,40 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
+  applicationName: "checkModels",
   title: "checkModels — AI Model Directory",
   description:
     "Fast, minimal public directory to compare AI models by pricing, context, capabilities, and verified benchmarks.",
+  keywords: [
+    "AI model directory",
+    "compare AI models",
+    "LLM pricing",
+    "AI model benchmarks",
+    "context window comparison",
+    "open-weights models",
+    "AI API pricing",
+    "checkModels",
+  ],
+  authors: [{ name: "Sujal Mallick", url: "https://github.com/sujalmallick" }],
+  creator: "Sujal Mallick",
+  publisher: "checkModels",
+  category: "technology",
+  formatDetection: {
+    telephone: false,
+    address: false,
+    email: false,
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   alternates: {
     canonical: "/",
     types: {
@@ -38,6 +69,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     type: "website",
+    locale: "en_US",
     siteName: "checkModels",
     url: SITE_URL,
     title: "checkModels — AI Model Directory",
@@ -50,6 +82,9 @@ export const metadata: Metadata = {
     description:
       "Fast, minimal public directory to compare AI models by pricing, context, capabilities, and verified benchmarks.",
   },
+  ...(process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION
+    ? { verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION } }
+    : {}),
 };
 
 export default function RootLayout({

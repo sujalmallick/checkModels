@@ -1,7 +1,7 @@
 "use client";
 
+import { memo } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import type { ModelItem } from "@/lib/data/types";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { formatTokens } from "@/lib/pricing";
@@ -20,9 +20,10 @@ interface ModelRowProps {
   canAddCompare: boolean;
   onSelect: (slug: string) => void;
   onToggleCompare: (slug: string) => void;
+  onNavigateModel?: (slug: string) => void;
 }
 
-export function ModelRow({
+export const ModelRow = memo(function ModelRow({
   model,
   showCompany = false,
   nerdStats,
@@ -31,9 +32,10 @@ export function ModelRow({
   canAddCompare,
   onSelect,
   onToggleCompare,
+  onNavigateModel,
 }: ModelRowProps) {
-  const router = useRouter();
   const { copied, copy } = useCopyToClipboard(1500);
+  const openWeightsLabel = formatOpenWeightsInline(model.openWeights, model.license);
 
   const handleNameClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     // Allow Cmd/Ctrl/Shift/Alt/middle-click to open the real /m/<slug> page natively.
@@ -50,13 +52,13 @@ export function ModelRow({
       return;
     }
     e.stopPropagation();
-    router.push(`/m/${model.slug}`);
+    onNavigateModel?.(model.slug);
   };
 
   const handleNameDoubleClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     e.preventDefault();
     e.stopPropagation();
-    router.push(`/m/${model.slug}`);
+    onNavigateModel?.(model.slug);
   };
 
   const handleCopyApiId = (e: React.MouseEvent) => {
@@ -101,11 +103,7 @@ export function ModelRow({
             ) : (
               <span className="font-mono">—</span>
             )}
-            {formatOpenWeightsInline(model.openWeights, model.license) && (
-              <span className="shrink-0">
-                {formatOpenWeightsInline(model.openWeights, model.license)}
-              </span>
-            )}
+            {openWeightsLabel && <span className="shrink-0">{openWeightsLabel}</span>}
           </div>
         </div>
 
@@ -190,4 +188,4 @@ export function ModelRow({
       )}
     </article>
   );
-}
+});

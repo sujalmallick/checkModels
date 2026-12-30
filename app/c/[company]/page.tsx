@@ -1,7 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getCompanies, getModelsByCompany } from "@/lib/data/repository";
-import { buildBreadcrumbJsonLd, buildCompanySeoMetadata, buildSubpageMetadata } from "@/lib/seo";
+import {
+  buildBreadcrumbJsonLd,
+  buildCompanySeoMetadata,
+  buildItemListJsonLd,
+  buildSubpageMetadata,
+} from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { Footer } from "@/components/Footer";
@@ -45,12 +50,22 @@ export default async function CompanyPage({ params }: CompanyPageProps) {
     { name: "Home", path: "/" },
     { name: company.name, path: `/c/${company.slug}` },
   ]);
+  const collectionLd = buildItemListJsonLd({
+    name: `${company.name} AI Models`,
+    description: company.blurb,
+    path: `/c/${company.slug}`,
+    items: companyModels.map((m) => ({ name: m.name, path: `/m/${m.slug}` })),
+  });
 
   return (
     <div className="min-h-screen">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(breadcrumbLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(collectionLd) }}
       />
       <SubpageHeader />
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">

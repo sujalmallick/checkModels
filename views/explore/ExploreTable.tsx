@@ -20,6 +20,7 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin, onHoverSlug }: 
   const [sortKey, setSortKey] = useState<TableSortKey>("blended");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [limit, setLimit] = useState(40);
+  const [hasOpened, setHasOpened] = useState(false);
 
   const hasAnyScore = useMemo(() => points.some((p) => p.intelligenceIndex !== null), [points]);
   const hasAnySpeed = useMemo(() => points.some((p) => p.speedTokensPerSec !== null), [points]);
@@ -84,7 +85,14 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin, onHoverSlug }: 
       data-testid="explore-table-view"
       className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]"
     >
-      <details className="group">
+      <details
+        className="group"
+        onToggle={(e) => {
+          if (e.currentTarget.open && !hasOpened) {
+            setHasOpened(true);
+          }
+        }}
+      >
         <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
           <div>
             <h2 className="font-display inline-flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
@@ -147,78 +155,79 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin, onHoverSlug }: 
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--line)]">
-              {visiblePoints.map((p) => {
-                const isPinned = pinnedSlugs.includes(p.slug);
-                return (
-                  <tr
-                    key={p.slug}
-                    onMouseEnter={() => onHoverSlug?.(p.slug)}
-                    onMouseLeave={() => onHoverSlug?.(null)}
-                    className={`transition-colors hover:bg-[var(--paper)]/70 ${
-                      isPinned ? "bg-[var(--paper)]/50" : ""
-                    }`}
-                  >
-                    <td className="px-4 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <CompanyLogo slug={p.companySlug} size={15} />
-                        <div className="min-w-0">
-                          <div className="font-display truncate font-medium text-[var(--ink)]">
-                            {p.name}
+              {hasOpened &&
+                visiblePoints.map((p) => {
+                  const isPinned = pinnedSlugs.includes(p.slug);
+                  return (
+                    <tr
+                      key={p.slug}
+                      onMouseEnter={() => onHoverSlug?.(p.slug)}
+                      onMouseLeave={() => onHoverSlug?.(null)}
+                      className={`transition-colors hover:bg-[var(--paper)]/70 ${
+                        isPinned ? "bg-[var(--paper)]/50" : ""
+                      }`}
+                    >
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-2">
+                          <CompanyLogo slug={p.companySlug} size={15} />
+                          <div className="min-w-0">
+                            <div className="font-display truncate font-medium text-[var(--ink)]">
+                              {p.name}
+                            </div>
+                            <div className="text-[11px] text-[var(--mute)]">{p.companyName}</div>
                           </div>
-                          <div className="text-[11px] text-[var(--mute)]">{p.companyName}</div>
                         </div>
-                      </div>
-                    </td>
-                    <td className="px-3 py-2.5 font-mono font-semibold tabular-nums text-[var(--ink)]">
-                      {formatPrice(p.blendedPerMtok)}
-                    </td>
-                    <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--mute)]">
-                      {formatPrice(p.inputPerMtok)} / {formatPrice(p.outputPerMtok)}
-                    </td>
-                    {hasAnyScore && (
-                      <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--ink)]">
-                        {p.intelligenceIndex !== null ? p.intelligenceIndex : "—"}
                       </td>
-                    )}
-                    {hasAnySpeed && (
-                      <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--ink)]">
-                        {p.speedTokensPerSec !== null ? `${p.speedTokensPerSec}` : "—"}
+                      <td className="px-3 py-2.5 font-mono font-semibold tabular-nums text-[var(--ink)]">
+                        {formatPrice(p.blendedPerMtok)}
                       </td>
-                    )}
-                    <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--ink)]">
-                      {formatTokens(p.contextTokens)}
-                    </td>
-                    <td className="px-3 py-2.5 text-[var(--mute)]">
-                      {p.openWeights ? "Open" : "Closed"}
-                    </td>
-                    <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--mute)]">
-                      {p.releasedAt}
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onTogglePin(p.slug)}
-                          disabled={!isPinned && pinnedSlugs.length >= 3}
-                          className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
-                            isPinned
-                              ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
-                              : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--ink)] disabled:opacity-40"
-                          }`}
-                        >
-                          {isPinned ? "Added" : "Compare"}
-                        </button>
-                        <Link
-                          href={`/m/${p.slug}`}
-                          className="rounded-md border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 text-[11px] text-[var(--ink)] hover:border-[var(--ink)]"
-                        >
-                          Details
-                        </Link>
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
+                      <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--mute)]">
+                        {formatPrice(p.inputPerMtok)} / {formatPrice(p.outputPerMtok)}
+                      </td>
+                      {hasAnyScore && (
+                        <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--ink)]">
+                          {p.intelligenceIndex !== null ? p.intelligenceIndex : "—"}
+                        </td>
+                      )}
+                      {hasAnySpeed && (
+                        <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--ink)]">
+                          {p.speedTokensPerSec !== null ? `${p.speedTokensPerSec}` : "—"}
+                        </td>
+                      )}
+                      <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--ink)]">
+                        {formatTokens(p.contextTokens)}
+                      </td>
+                      <td className="px-3 py-2.5 text-[var(--mute)]">
+                        {p.openWeights ? "Open" : "Closed"}
+                      </td>
+                      <td className="px-3 py-2.5 font-mono tabular-nums text-[var(--mute)]">
+                        {p.releasedAt}
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onTogglePin(p.slug)}
+                            disabled={!isPinned && pinnedSlugs.length >= 3}
+                            className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                              isPinned
+                                ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
+                                : "border-[var(--line)] bg-[var(--paper)] text-[var(--ink)] hover:border-[var(--ink)] disabled:opacity-40"
+                            }`}
+                          >
+                            {isPinned ? "Added" : "Compare"}
+                          </button>
+                          <Link
+                            href={`/m/${p.slug}`}
+                            className="rounded-md border border-[var(--line)] bg-[var(--paper)] px-2.5 py-1 text-[11px] text-[var(--ink)] hover:border-[var(--ink)]"
+                          >
+                            Details
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
             </tbody>
           </table>
         </div>

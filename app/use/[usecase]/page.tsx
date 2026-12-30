@@ -4,7 +4,12 @@ import { notFound } from "next/navigation";
 import { getModels } from "@/lib/data/repository";
 import { slimModelsForClient } from "@/lib/model-display";
 import { CANONICAL_ROUTES, USE_CASE_NAV_LINKS } from "@/lib/navigation";
-import { buildBreadcrumbJsonLd, buildSubpageMetadata, USE_CASE_PAGES } from "@/lib/seo";
+import {
+  buildBreadcrumbJsonLd,
+  buildItemListJsonLd,
+  buildSubpageMetadata,
+  USE_CASE_PAGES,
+} from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { Footer } from "@/components/Footer";
 import { StaticModelRow, StaticModelRowHeader } from "@/components/StaticModelRow";
@@ -43,12 +48,22 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
     { name: "Home", path: "/" },
     { name: entry.title, path: `/use/${entry.slug}` },
   ]);
+  const collectionLd = buildItemListJsonLd({
+    name: entry.title,
+    description: entry.summary,
+    path: `/use/${entry.slug}`,
+    items: matchingModels.map((m) => ({ name: m.name, path: `/m/${m.slug}` })),
+  });
 
   return (
     <div className="min-h-screen">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(breadcrumbLd) }}
+      />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(collectionLd) }}
       />
       <SubpageHeader />
       <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
