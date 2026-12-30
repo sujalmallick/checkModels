@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { MAX_COMPARE_MODELS } from "@/lib/compare-matrix";
 import type { CompanyItem, CompanySlug, ModelItem, UsePickerPreset } from "@/lib/data/types";
 import { getSafeExternalUrl } from "@/lib/model-display";
@@ -81,6 +82,13 @@ export function ListView({
   onPrefetchAnalytics,
   onClearSearch,
 }: ListViewProps) {
+  const router = useRouter();
+  const handleNavigateModel = useCallback(
+    (slug: string) => {
+      router.push(`/m/${slug}`);
+    },
+    [router],
+  );
   const [sortMode, setSortMode] = useState<ListSortMode>("default");
   const [priceMode, setPriceMode] = useState<PriceDisplayMode>("per-mtok");
   const [minIntelligence, setMinIntelligence] = useState<number | null>(null);
@@ -373,6 +381,7 @@ export function ListView({
               canAddCompare={compareSlugs.length < MAX_COMPARE_MODELS}
               onSelect={onSelectModel}
               onToggleCompare={onToggleCompare}
+              onNavigateModel={handleNavigateModel}
             />
           ))}
         </div>

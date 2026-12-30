@@ -20,6 +20,7 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin, onHoverSlug }: 
   const [sortKey, setSortKey] = useState<TableSortKey>("blended");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [limit, setLimit] = useState(40);
+  const [hasOpened, setHasOpened] = useState(false);
 
   const hasAnyScore = useMemo(() => points.some((p) => p.intelligenceIndex !== null), [points]);
   const hasAnySpeed = useMemo(() => points.some((p) => p.speedTokensPerSec !== null), [points]);
@@ -84,7 +85,14 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin, onHoverSlug }: 
       data-testid="explore-table-view"
       className="overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]"
     >
-      <details className="group">
+      <details
+        className="group"
+        onToggle={(e) => {
+          if (e.currentTarget.open && !hasOpened) {
+            setHasOpened(true);
+          }
+        }}
+      >
         <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
           <div>
             <h2 className="font-display inline-flex items-center gap-2 text-sm font-semibold text-[var(--ink)]">
@@ -147,7 +155,8 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin, onHoverSlug }: 
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--line)]">
-              {visiblePoints.map((p) => {
+              {hasOpened &&
+                visiblePoints.map((p) => {
                 const isPinned = pinnedSlugs.includes(p.slug);
                 return (
                   <tr

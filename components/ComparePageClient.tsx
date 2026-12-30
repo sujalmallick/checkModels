@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import type { ModelItem } from "@/lib/data/types";
@@ -96,12 +96,15 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
   const hiddenCount = matchingModels.length - filteredModels.length;
 
   useEffect(() => {
-    const params = new URLSearchParams();
-    if (selectedSlugs.length > 0) params.set("models", selectedSlugs.join(","));
-    serializeWorkloadParamsToSearchParams(workloadParams, params);
-    const qs = params.toString();
-    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
-    window.history.replaceState(null, "", nextUrl);
+    const timer = window.setTimeout(() => {
+      const params = new URLSearchParams();
+      if (selectedSlugs.length > 0) params.set("models", selectedSlugs.join(","));
+      serializeWorkloadParamsToSearchParams(workloadParams, params);
+      const qs = params.toString();
+      const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+      window.history.replaceState(null, "", nextUrl);
+    }, 200);
+    return () => window.clearTimeout(timer);
   }, [selectedSlugs, workloadParams]);
 
   const selectedModels = useMemo(
@@ -161,13 +164,13 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
 
   const baselineModel = selectedModels[0] ?? null;
 
-  const toggleSlug = (slug: string) => {
+  const toggleSlug = useCallback((slug: string) => {
     setSelectedSlugs((prev) => {
       if (prev.includes(slug)) return prev.filter((s) => s !== slug);
       if (prev.length >= MAX_COMPARE_MODELS) return prev;
       return [...prev, slug];
     });
-  };
+  }, []);
 
   const handleCopyLink = () => {
     void copy(window.location.href, "link");
