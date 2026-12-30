@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { contrastRatio, getCompanyPalette } from "@/lib/brand";
@@ -170,14 +170,14 @@ export function OrbitView({
     hoveredRef.current = hoveredSlug;
   }, [hoveredSlug]);
 
-  // Mini card cycles every 2.6s
+  // Mini card cycles every 2.6s only when OrbitView renders its own hero
   useEffect(() => {
-    if (models.length === 0 || reducedMotion) return;
+    if (!showHero || models.length === 0 || reducedMotion) return;
     const id = setInterval(() => {
       setMiniIndex((prev) => (prev + 1) % models.length);
     }, 2600);
     return () => clearInterval(id);
-  }, [models.length, reducedMotion]);
+  }, [showHero, models.length, reducedMotion]);
 
   const physicsRef = useRef<Map<string, CardPhysics>>(new Map());
   const suppressClickRef = useRef(false);
@@ -304,7 +304,12 @@ export function OrbitView({
     const startTime = last;
     let isHidden = typeof document !== "undefined" && document.visibilityState === "hidden";
 
-    const lastDims = new Map<number, { w: number; h: number; z: number }>();
+    const lastDims = new Map<number, { w: number; h: number; z: number; o: number }>();
+    let cachedEllipse: {
+      key: string;
+      pts: { x: number; y: number; len: number }[];
+      total: number;
+    } | null = null;
 
     const step = (now: number) => {
       if (isHidden) {
@@ -398,7 +403,11 @@ export function OrbitView({
           (coverflowTargetRef.current - coverflowPosRef.current) * Math.min(1, dt * 12);
       }
 
-      const { pts, total } = sampleSuperellipse(ringRx, ringRy, ringCx, ringCy);
+      const ellipseKey = `${Math.round(ringRx)}:${Math.round(ringRy)}:${Math.round(ringCx)}:${Math.round(ringCy)}`;
+      if (!cachedEllipse || cachedEllipse.key !== ellipseKey) {
+        cachedEllipse = { key: ellipseKey, ...sampleSuperellipse(ringRx, ringRy, ringCx, ringCy) };
+      }
+      const { pts, total } = cachedEllipse;
 
       const activeModels = modelsRef.current;
       const n = Math.max(activeModels.length, 1);
@@ -523,13 +532,18 @@ export function OrbitView({
 
         const el = cardRefs.current[i];
         if (el) {
-          const prev = lastDims.get(i);
+          let prev = lastDims.get(i);
           if (!prev || prev.w !== BW || prev.h !== BH) {
             el.style.width = `${BW}px`;
             el.style.height = `${BH}px`;
-            lastDims.set(i, { w: BW, h: BH, z: prev?.z ?? -1 });
+            prev = { w: BW, h: BH, z: prev?.z ?? -1, o: prev?.o ?? -1 };
+            lastDims.set(i, prev);
           }
-          el.style.opacity = `${Math.max(0, Math.min(1, st.p.o))}`;
+          const nextO = Math.max(0, Math.min(1, st.p.o));
+          if (Math.abs(prev.o - nextO) > 0.002) {
+            el.style.opacity = `${nextO}`;
+            prev.o = nextO;
+          }
           el.style.transform = `translate3d(${st.p.x - BW / 2}px, ${st.p.y - BH / 2}px, ${st.p.z}px) rotateZ(${st.p.rz}deg) rotateX(${st.p.rx}deg) rotateY(${st.p.ry}deg) scale(${st.p.s})`;
           if (motionChanged) {
             el.style.willChange = activeMotion ? "transform" : "auto";
@@ -595,8 +609,9 @@ export function OrbitView({
     }, 0);
   };
 
+  const modelColors = useMemo(() => models.map((m) => getAccessibleCardColors(m)), [models]);
   const miniModel = models[miniIndex % Math.max(models.length, 1)];
-  const miniColors = miniModel ? getAccessibleCardColors(miniModel) : null;
+  const miniColors = modelColors[miniIndex % Math.max(modelColors.length, 1)] ?? null;
 
   const isStackedProto =
     isPortraitNarrow &&
@@ -793,7 +808,7 @@ export function OrbitView({
 
       {/* 3D Model Slabs */}
       {models.map((model, i) => {
-        const cardColors = getAccessibleCardColors(model);
+        const cardColors = modelColors[i] ?? getAccessibleCardColors(model);
         return (
           <button
             key={model.slug}
