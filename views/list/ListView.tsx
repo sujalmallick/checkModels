@@ -38,6 +38,7 @@ interface ListViewProps {
   onToggleCompare: (slug: string) => void;
   onBackToOrbit?: () => void;
   onOpenAnalytics?: () => void;
+  onPrefetchAnalytics?: () => void;
   onClearSearch?: () => void;
 }
 
@@ -76,6 +77,8 @@ export function ListView({
   onSelectModel,
   onToggleCompare,
   onBackToOrbit,
+  onOpenAnalytics,
+  onPrefetchAnalytics,
   onClearSearch,
 }: ListViewProps) {
   const [sortMode, setSortMode] = useState<ListSortMode>("default");
@@ -119,7 +122,12 @@ export function ListView({
     <div className="mx-auto w-full max-w-5xl px-3 pb-24 pt-5 sm:px-6 sm:pt-6">
       <h1 className="sr-only">AI Model List</h1>
       <div className="flex flex-col items-stretch gap-2.5 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2">
-        <ModelToolsPillNav onBackToList={onBackToOrbit} backLabel="Orbit" />
+        <ModelToolsPillNav
+          onBackToList={onBackToOrbit}
+          onOpenAnalytics={onOpenAnalytics}
+          onPrefetchAnalytics={onPrefetchAnalytics}
+          backLabel="Orbit"
+        />
       </div>
       <div className="flex flex-col items-stretch gap-3 pb-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
         <UsePicker presets={presets} activeQuery={searchQuery} onSelect={onSelectPreset} />

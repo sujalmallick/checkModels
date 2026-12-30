@@ -11,6 +11,10 @@ interface ModelToolsPillNavProps {
   isAnalyticsActive?: boolean;
   /** Optional SPA back handler (switches back to list view without full reload) */
   onBackToList?: () => void;
+  /** Optional SPA handler to switch straight to Analytics without a server round-trip */
+  onOpenAnalytics?: () => void;
+  /** Optional chunk prefetch handler when hovering or focusing Analytics */
+  onPrefetchAnalytics?: () => void;
   /** Override the leading back label (e.g. "Orbit" when rendered inside Model list) */
   backLabel?: string;
 }
@@ -25,6 +29,8 @@ export function ModelToolsPillNav({
   pathname = "",
   isAnalyticsActive = false,
   onBackToList,
+  onOpenAnalytics,
+  onPrefetchAnalytics,
   backLabel = CANONICAL_ROUTES.list.label,
 }: ModelToolsPillNavProps) {
   const listCls =
@@ -76,8 +82,30 @@ export function ModelToolsPillNav({
               );
             }
 
+            if (item.id === "analytics" && onOpenAnalytics) {
+              return (
+                <button
+                  key={item.href}
+                  type="button"
+                  onClick={onOpenAnalytics}
+                  onMouseEnter={onPrefetchAnalytics}
+                  onFocus={onPrefetchAnalytics}
+                  className={cls}
+                >
+                  <ModelToolIcon id={item.id} size={11} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            }
+
             return (
-              <Link key={item.href} href={item.href} className={cls}>
+              <Link
+                key={item.href}
+                href={item.href}
+                onMouseEnter={item.id === "analytics" ? onPrefetchAnalytics : undefined}
+                onFocus={item.id === "analytics" ? onPrefetchAnalytics : undefined}
+                className={cls}
+              >
                 <ModelToolIcon id={item.id} size={11} />
                 <span>{item.label}</span>
               </Link>
