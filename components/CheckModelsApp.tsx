@@ -36,16 +36,15 @@ const ModelDetailDrawer = dynamic(() =>
   import("@/components/ModelDetailDrawer").then((m) => m.ModelDetailDrawer),
 );
 
-const ExploreView = dynamic(
-  () => import("@/views/explore/ExploreView").then((m) => m.ExploreView),
-  {
-    loading: () => (
-      <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-[var(--mute)] sm:px-6">
-        Loading Explore chart&hellip;
-      </div>
-    ),
-  },
-);
+const loadExploreView = () => import("@/views/explore/ExploreView").then((m) => m.ExploreView);
+
+const ExploreView = dynamic(loadExploreView, {
+  loading: () => (
+    <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-[var(--mute)] sm:px-6">
+      Loading Explore chart&hellip;
+    </div>
+  ),
+});
 
 type ViewMode = "orbit" | "list" | "explore";
 
@@ -154,6 +153,24 @@ export function CheckModelsApp({
     window.addEventListener("popstate", syncFromLocation);
     return () => window.removeEventListener("popstate", syncFromLocation);
   }, [companies, models, initialView, initialCompany, router]);
+
+  // Warm the D3 Analytics chunk on idle so switching to Analytics feels instant
+  const prefetchExploreView = useCallback(() => {
+    void loadExploreView();
+  }, []);
+
+  useEffect(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    if (win.requestIdleCallback && win.cancelIdleCallback) {
+      const id = win.requestIdleCallback(prefetchExploreView, { timeout: 2500 });
+      return () => win.cancelIdleCallback?.(id);
+    }
+    const timer = window.setTimeout(prefetchExploreView, 1500);
+    return () => window.clearTimeout(timer);
+  }, [prefetchExploreView]);
 
   const handleSearchChange = useCallback((nextQuery: string) => {
     setSearchQuery(nextQuery);
@@ -672,6 +689,7 @@ export function CheckModelsApp({
             onToggleCompare={toggleCompare}
             onBackToOrbit={() => setView("orbit")}
             onOpenAnalytics={() => setView("explore")}
+            onPrefetchAnalytics={prefetchExploreView}
             onClearSearch={() => handleSearchChange("")}
           />
         )}
