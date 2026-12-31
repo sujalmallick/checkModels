@@ -501,6 +501,112 @@
           ]
         }
       ]
+    },
+    {
+      "slug": "reflection",
+      "name": "Reflection AI",
+      "sortOrder": 13,
+      "blurb": "Open-weight frontier models for agentic coding and reasoning.",
+      "guide": [
+        "Open-weight coding and long-horizon agent workflows: Beam 1.0 (501B total / 23B active MoE, 1M context, Apache 2.0)."
+      ],
+      "models": [
+        {
+          "name": "Beam 1.0 501B-A23B",
+          "apiId": "reflection/beam-1.0-501b-a23b",
+          "contextLabel": "1M",
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Open-weight Apache 2.0 MoE for agentic coding and multi-step reasoning",
+          "benchmarks": [
+            "Sparse MoE: 501B total / 23B active parameters, 1M context, Apache 2.0 license (Reflection AI)"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "openbmb",
+      "name": "OpenBMB",
+      "sortOrder": 14,
+      "blurb": "Efficient open-weight omni-modal models for edge and server use.",
+      "guide": [
+        "Full-duplex on-device and server omni-modal streaming: MiniCPM-o 5.5 (35B total / 3B active MoE, Apache 2.0)."
+      ],
+      "models": [
+        {
+          "name": "MiniCPM-o 5.5",
+          "apiId": "openbmb/minicpm-o-5.5",
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Open-weight full-duplex omni-modal streaming on edge and server hardware",
+          "benchmarks": [
+            "Released 29 Dec 2026: 35B total / 3B active MoE, Apache 2.0 license (OpenBMB)"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "inclusionai",
+      "name": "InclusionAI",
+      "sortOrder": 15,
+      "blurb": "Open-weight diffusion and full-duplex speech models.",
+      "guide": [
+        "Low-latency full-duplex speech-to-speech conversations (English & Chinese): LLaDA3.0-Live (Apache 2.0)."
+      ],
+      "models": [
+        {
+          "name": "LLaDA3.0-Live",
+          "apiId": "inclusionai/llada3.0-live",
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Open-weight full-duplex speech-to-speech model with fast interruption handling",
+          "benchmarks": [
+            "Released 29 Dec 2026: 7.9B total / 1.3B active MoE backbone + streaming audio, Apache 2.0 (InclusionAI)"
+          ]
+        }
+      ]
+    },
+    {
+      "slug": "ai2",
+      "name": "Allen Institute for AI",
+      "sortOrder": 16,
+      "blurb": "Fully open-source OLMo models with public weights, code, and training data.",
+      "guide": [
+        "Research, audits, and transparent EU AI Act-friendly deployments: OLMo open-source family."
+      ],
+      "models": [
+        {
+          "name": "OLMo 3",
+          "apiId": null,
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Fully open-source research and transparent self-hosting",
+          "benchmarks": []
+        }
+      ]
+    },
+    {
+      "slug": "swiss-ai",
+      "name": "Swiss AI Initiative",
+      "sortOrder": 17,
+      "blurb": "Open-source foundation models built for transparency and sovereignty.",
+      "guide": [
+        "Transparent open-source deployments with published training data and code: Apertus."
+      ],
+      "models": [
+        {
+          "name": "Apertus",
+          "apiId": null,
+          "contextLabel": null,
+          "priceInPerMTok": null,
+          "priceOutPerMTok": null,
+          "bestFor": "Open-source sovereign AI with transparent training data",
+          "benchmarks": []
+        }
+      ]
     }
   ],
   "headToHead": {

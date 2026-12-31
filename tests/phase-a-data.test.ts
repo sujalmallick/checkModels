@@ -7,12 +7,12 @@ import { getLastUpdatedLabel, resolvePriceCheckedAt } from "@/lib/data/repositor
 import { normalizeSeedDataset } from "@/scripts/seed";
 
 describe("Part A: Seed completeness & truthful public JSON", () => {
-  it("normalizes all 13 companies and 34 models from seed-models.json including Kimi, GLM, MiniMax, MAI, and Amazon Ergo", () => {
+  it("normalizes all 18 companies and 39 models from seed-models.json including Kimi, GLM, MiniMax, MAI, Amazon Ergo, and the 5 new open-weight labs", () => {
     const raw = JSON.parse(readFileSync(resolve(process.cwd(), "seed-models.json"), "utf8"));
     const dataset = normalizeSeedDataset(raw);
 
-    expect(dataset.companies).toHaveLength(13);
-    expect(dataset.models).toHaveLength(34);
+    expect(dataset.companies).toHaveLength(18);
+    expect(dataset.models).toHaveLength(39);
 
     const companySlugs = dataset.companies.map((c) => c.slug);
     expect(companySlugs).toEqual(
@@ -30,6 +30,11 @@ describe("Part A: Seed completeness & truthful public JSON", () => {
         "minimax",
         "microsoft",
         "amazon",
+        "reflection",
+        "openbmb",
+        "inclusionai",
+        "ai2",
+        "swiss-ai",
       ]),
     );
 
@@ -39,6 +44,11 @@ describe("Part A: Seed completeness & truthful public JSON", () => {
     expect(modelNames.some((n) => /amazon ergo 1\.0/i.test(n))).toBe(true);
     expect(modelNames.some((n) => /minimax-m3/i.test(n))).toBe(true);
     expect(modelNames.some((n) => /mai thinking 1/i.test(n))).toBe(true);
+    expect(modelNames.some((n) => /beam 1\.0/i.test(n))).toBe(true);
+    expect(modelNames.some((n) => /minicpm-o 5\.5/i.test(n))).toBe(true);
+    expect(modelNames.some((n) => /llada3\.0-live/i.test(n))).toBe(true);
+    expect(modelNames.some((n) => /olmo 3/i.test(n))).toBe(true);
+    expect(modelNames.some((n) => /apertus/i.test(n))).toBe(true);
   });
 
   it("strips Artificial Analysis-derived scores from public JSON payload", () => {
