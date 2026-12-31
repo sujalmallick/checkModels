@@ -89,6 +89,16 @@ function isSafeHttpsUrl(rawUrl: string | null | undefined): string | null {
   }
 }
 
+function isArtificialAnalysisUrl(rawUrl: string | null | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === "artificialanalysis.ai" || host.endsWith(".artificialanalysis.ai");
+  } catch {
+    return false;
+  }
+}
+
 function isArtificialAnalysisEntry(
   benchmarkSlug: string,
   publisher: string | null | undefined,
@@ -100,17 +110,7 @@ function isArtificialAnalysisEntry(
   if ((publisher ?? "").toLowerCase().includes("artificial analysis")) {
     return true;
   }
-  if (sourceUrl) {
-    try {
-      const host = new URL(sourceUrl).hostname.toLowerCase();
-      if (host === "artificialanalysis.ai" || host.endsWith(".artificialanalysis.ai")) {
-        return true;
-      }
-    } catch {
-      // Ignore malformed URL
-    }
-  }
-  return false;
+  return isArtificialAnalysisUrl(sourceUrl);
 }
 
 function hasDatabaseConfigured(): boolean {
@@ -134,7 +134,9 @@ export async function fetchPublicModelHistory(params: {
     if (!m) return null;
 
     const pricesOut: PublicHistoryPricePoint[] =
-      type === "all" || type === "prices"
+      (type === "all" || type === "prices") &&
+      !isArtificialAnalysisUrl(m.priceSourceUrl) &&
+      !(m.priceSourcePublisher ?? "").toLowerCase().includes("artificial analysis")
         ? [
             {
               id: 1,
@@ -281,23 +283,29 @@ export async function fetchPublicModelHistory(params: {
     const scoreRows = scoreRowsRaw.slice(0, limit);
     const eventRows = eventRowsRaw.slice(0, limit);
 
-    const pricesOut: PublicHistoryPricePoint[] = priceRows.map((r) => {
-      const inp = r.inputPerMtok !== null ? Number(r.inputPerMtok) : null;
-      const out = r.outputPerMtok !== null ? Number(r.outputPerMtok) : null;
-      const cached = r.cachedInputPerMtok !== null ? Number(r.cachedInputPerMtok) : null;
-      return {
-        id: r.id,
-        effectiveFrom: r.effectiveFrom.toISOString(),
-        effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString() : null,
-        lastCheckedAt: r.lastCheckedAt ? r.lastCheckedAt.toISOString() : null,
-        inputPerMtok: inp,
-        outputPerMtok: out,
-        cachedInputPerMtok: cached,
-        blendedPerMtok: computeBlendedPrice(inp, out),
-        sourceUrl: isSafeHttpsUrl(r.sourceUrl),
-        sourcePublisher: r.sourcePublisher,
-      };
-    });
+    const pricesOut: PublicHistoryPricePoint[] = priceRows
+      .filter(
+        (r) =>
+          !isArtificialAnalysisUrl(r.sourceUrl) &&
+          !(r.sourcePublisher ?? "").toLowerCase().includes("artificial analysis"),
+      )
+      .map((r) => {
+        const inp = r.inputPerMtok !== null ? Number(r.inputPerMtok) : null;
+        const out = r.outputPerMtok !== null ? Number(r.outputPerMtok) : null;
+        const cached = r.cachedInputPerMtok !== null ? Number(r.cachedInputPerMtok) : null;
+        return {
+          id: r.id,
+          effectiveFrom: r.effectiveFrom.toISOString(),
+          effectiveTo: r.effectiveTo ? r.effectiveTo.toISOString() : null,
+          lastCheckedAt: r.lastCheckedAt ? r.lastCheckedAt.toISOString() : null,
+          inputPerMtok: inp,
+          outputPerMtok: out,
+          cachedInputPerMtok: cached,
+          blendedPerMtok: computeBlendedPrice(inp, out),
+          sourceUrl: isSafeHttpsUrl(r.sourceUrl),
+          sourcePublisher: r.sourcePublisher,
+        };
+      });
 
     const scoresOut: PublicHistoryScorePoint[] = [];
     for (const s of scoreRows) {
@@ -325,7 +333,10 @@ export async function fetchPublicModelHistory(params: {
     }
 
     const eventsOut: PublicHistoryEvent[] = eventRows
-      .filter((e) => !/artificial\s+analysis/i.test(e.summary))
+      .filter(
+        (e) =>
+          !/artificial\s+analysis|\baa\s+(intelligence|coding|agentic)\s+index\b/i.test(e.summary),
+      )
       .map((e) => ({
         id: e.id,
         kind: e.kind,
@@ -402,7 +413,7 @@ export async function getCachedPublicModelHistory(params: {
           limit: MAX_HISTORY_CACHE_LIMIT,
         }),
       [`api:v1:model-history:${params.slug}:${params.type}`],
-      { tags: [modelTag(params.slug)], revalidate: 300 },
+      { tags: [modelTag(params.slug)], revalidate: 3600 },
     );
     const full = await cached();
     return full ? sliceCachedHistory(full, params.limit) : null;

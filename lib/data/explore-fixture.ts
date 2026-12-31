@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ChartPoint, CompanySlug } from "@/lib/data/types";
+import { computeBlendedPrice } from "@/lib/pricing";
 
 export type { ChartPoint };
 
@@ -380,9 +381,8 @@ export function computeBlendedPricePerMtok(
   inputPerMtok: number | null,
   outputPerMtok: number | null,
 ): number | null {
-  if (inputPerMtok === null || outputPerMtok === null) return null;
-  if (!Number.isFinite(inputPerMtok) || !Number.isFinite(outputPerMtok)) return null;
-  return Number(((3 * inputPerMtok + outputPerMtok) / 4).toFixed(4));
+  const blended = computeBlendedPrice(inputPerMtok, outputPerMtok);
+  return blended === null ? null : Number(blended.toFixed(4));
 }
 
 export function getExploreFixturePoints(): ChartPoint[] {

@@ -1,4 +1,3 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getAuthGithub } from "@/app/api/auth/github/route";
 import { GET as getAuthGithubCallback } from "@/app/api/auth/github/callback/route";
@@ -6,7 +5,7 @@ import { POST as postAuthLogout } from "@/app/api/auth/logout/route";
 import { GET as getCronSync } from "@/app/api/cron/sync/route";
 import { GET as getV1Models } from "@/app/api/v1/models/route";
 import { resolveRequestOrigin } from "@/lib/auth/admin";
-import { proxy } from "@/proxy";
+import nextConfig from "@/next.config";
 import { scrubObject } from "@/lib/logging";
 import {
   getAdminRateLimiter,
@@ -76,28 +75,50 @@ describe("Security baseline & hostile input tests", () => {
     expect(ok.hostname).toBe("openrouter.ai");
   });
 
-  it("attaches security headers and Vercel Analytics CSP directives on requests", () => {
-    const req = new NextRequest("http://localhost:3000/");
-    const res = proxy(req);
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-security-policy")).toContain("frame-ancestors 'none'");
-    expect(res.headers.get("content-security-policy")).toContain("https://va.vercel-scripts.com");
-    expect(res.headers.get("content-security-policy")).not.toContain("'unsafe-eval'");
-    expect(res.headers.get("strict-transport-security")).toContain("max-age=31536000");
+  it("attaches security headers and Vercel Analytics CSP directives via next.config headers()", async () => {
+    const getHeaderMap = async (source: string) => {
+      const rules = await nextConfig.headers!();
+      const rule = rules.find((r) => r.source === source);
+      expect(rule).toBeDefined();
+      return new Map(rule!.headers.map((h) => [h.key.toLowerCase(), h.value]));
+    };
+
+    const pageHeaders = await getHeaderMap("/(.*)");
+    const prodCsp = pageHeaders.get("content-security-policy") ?? "";
+    expect(prodCsp).toContain("frame-ancestors 'none'");
+    expect(prodCsp).toContain("https://va.vercel-scripts.com");
+    expect(prodCsp).toContain("manifest-src 'self'");
+    expect(prodCsp).toContain("worker-src 'none'");
+    expect(prodCsp).not.toContain("'unsafe-eval'");
+    expect(pageHeaders.get("strict-transport-security")).toContain("max-age=31536000");
+    expect(pageHeaders.get("x-content-type-options")).toBe("nosniff");
+    expect(pageHeaders.get("x-frame-options")).toBe("DENY");
+    expect(pageHeaders.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
+    expect(pageHeaders.get("permissions-policy")).toContain("camera=()");
+    expect(pageHeaders.get("cross-origin-opener-policy")).toBe("same-origin");
 
     // Development mode allows 'unsafe-eval' for React callstack reconstruction only
     vi.stubEnv("NODE_ENV", "development");
-    const devRes = proxy(req);
-    expect(devRes.headers.get("content-security-policy")).toContain("'unsafe-eval'");
+    const devHeaders = await getHeaderMap("/(.*)");
+    expect(devHeaders.get("content-security-policy")).toContain("'unsafe-eval'");
 
     vi.stubEnv("NODE_ENV", "production");
-    const prodRes = proxy(req);
-    expect(prodRes.headers.get("content-security-policy")).not.toContain("'unsafe-eval'");
-    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(res.headers.get("x-frame-options")).toBe("DENY");
-    expect(res.headers.get("referrer-policy")).toBe("strict-origin-when-cross-origin");
-    expect(res.headers.get("permissions-policy")).toContain("camera=()");
-    expect(res.headers.get("cross-origin-opener-policy")).toBe("same-origin");
+    const prodHeaders = await getHeaderMap("/(.*)");
+    expect(prodHeaders.get("content-security-policy")).not.toContain("'unsafe-eval'");
+
+    // API/data and RSS overrides must come after /(.*) to tighten CSP
+    const rules = await nextConfig.headers!();
+    const pageIdx = rules.findIndex((r) => r.source === "/(.*)");
+    const apiIdx = rules.findIndex((r) => r.source === "/(api|data)/:path*");
+    const rssIdx = rules.findIndex((r) => r.source === "/rss.xml");
+    expect(apiIdx).toBeGreaterThan(pageIdx);
+    expect(rssIdx).toBeGreaterThan(pageIdx);
+    expect(
+      rules[apiIdx]!.headers.find((h) => h.key.toLowerCase() === "content-security-policy")?.value,
+    ).toBe("default-src 'none'; frame-ancestors 'none'");
+    expect(
+      rules[rssIdx]!.headers.find((h) => h.key.toLowerCase() === "content-security-policy")?.value,
+    ).toBe("default-src 'none'; frame-ancestors 'none'");
   });
 
   it("scrubs secrets and tokens in structured logs", () => {

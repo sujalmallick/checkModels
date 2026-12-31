@@ -19,7 +19,7 @@ export function formatStarCount(count: number): string {
 }
 
 /**
- * Fetches the GitHub star count server-side with 5-minute revalidation.
+ * Fetches the GitHub star count server-side with 1-hour revalidation.
  * Falls back to parsing the public repo page if api.github.com is rate-limited.
  */
 export async function getGitHubStars(): Promise<number | null> {
@@ -36,7 +36,7 @@ export async function getGitHubStars(): Promise<number | null> {
       headers,
       redirect: "manual",
       signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
-      next: { revalidate: 300 },
+      next: { revalidate: 3600 },
     });
     if (res.ok) {
       const bounded = await readBoundedText(
@@ -60,7 +60,7 @@ export async function getGitHubStars(): Promise<number | null> {
       headers: { "User-Agent": "Mozilla/5.0" },
       redirect: "manual",
       signal: AbortSignal.timeout(GITHUB_FETCH_TIMEOUT_MS),
-      next: { revalidate: 300 },
+      next: { revalidate: 3600 },
     });
     if (!pageRes.ok) return null;
     const pageBounded = await readBoundedText(

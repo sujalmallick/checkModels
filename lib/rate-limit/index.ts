@@ -169,6 +169,17 @@ export function getUpstashRedisConfig(): { url: string; token: string } | null {
     if (!u || !t || u.includes("replace-with") || t.includes("replace-with")) {
       return null;
     }
+    try {
+      const parsed = new URL(u);
+      if (process.env.NODE_ENV === "production" && parsed.protocol !== "https:") {
+        return null;
+      }
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        return null;
+      }
+    } catch {
+      return null;
+    }
     return { url: u.replace(/\/+$/, ""), token: t };
   };
   return (

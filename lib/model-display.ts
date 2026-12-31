@@ -113,7 +113,9 @@ export function resolveBestFor(
   if (/\b(?:code|coder|coding)\b/.test(nameLower)) return "Code generation & editing";
   if (/\bresearch\b/.test(nameLower)) return "Research & synthesis";
   if (/\bcyber\b/.test(nameLower)) {
-    return model.contextTokens
+    return model.contextTokens !== null &&
+      Number.isFinite(model.contextTokens) &&
+      model.contextTokens > 0
       ? `Security tasks · ${formatTokens(model.contextTokens)} context`
       : "Security & analysis tasks";
   }
@@ -122,7 +124,12 @@ export function resolveBestFor(
 
   if (/\b(?:nano|mini|lite|flash|micro|haiku)\b/.test(nameLower)) {
     tags.push("Fast, low-cost");
-  } else if (model.outputPerMtok !== null && model.outputPerMtok <= 1) {
+  } else if (
+    model.outputPerMtok !== null &&
+    Number.isFinite(model.outputPerMtok) &&
+    model.outputPerMtok >= 0 &&
+    model.outputPerMtok <= 1
+  ) {
     tags.push("Low-cost, high-volume");
   } else if (model.openWeights) {
     tags.push("Open-weights");

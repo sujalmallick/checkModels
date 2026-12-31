@@ -9,7 +9,7 @@ import { ComparePageClient } from "@/components/ComparePageClient";
 import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 export const metadata: Metadata = buildSubpageMetadata({
   title: "Compare AI Models Side by Side | checkModels",
@@ -49,7 +49,7 @@ export default async function ComparePage() {
       <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
         <noscript>
           <div className="mb-6 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-5 text-sm text-[var(--ink)]">
-            <h1 className="font-display text-lg font-semibold">Compare AI Models Side by Side</h1>
+            <h2 className="font-display text-lg font-semibold">Compare AI Models Side by Side</h2>
             <p className="mt-1 text-[var(--mute)]">
               Interactive side-by-side selection requires JavaScript. You can open any model page
               directly below.

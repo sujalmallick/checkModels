@@ -16,7 +16,7 @@ import { StaticModelRow, StaticModelRowHeader } from "@/components/StaticModelRo
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { UseCasePickerHelper } from "@/components/UseCasePickerHelper";
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 interface UseCasePageProps {
   params: Promise<{ usecase: string }>;

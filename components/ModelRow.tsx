@@ -143,7 +143,7 @@ export const ModelRow = memo(function ModelRow({
           </label>
           <Link
             href={`/m/${model.slug}`}
-            className="touch-target-44 rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
+            className="touch-target-44 inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]"
           >
             Details &rarr;
           </Link>

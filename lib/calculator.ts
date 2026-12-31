@@ -156,9 +156,10 @@ export function parseWorkloadParamsFromSearchParams(
   const base = WORKLOAD_PRESETS.chat;
   const readNum = (key: string, fallback: number, max: number) => {
     const raw = params.get(key);
-    if (raw === null) return fallback;
+    if (raw === null || raw.trim() === "") return fallback;
     const n = Number(raw);
-    return sanitizeNonNegative(n, max);
+    if (!Number.isFinite(n) || n < 0) return fallback;
+    return Math.min(n, max);
   };
 
   return {
@@ -487,8 +488,8 @@ export function formatSavingsPct(pct: number): string {
 }
 
 export function formatUsd(value: number | null): string {
-  if (value === null || !Number.isFinite(value)) return "—";
-  if (value <= 0) return "$0.00";
+  if (value === null || !Number.isFinite(value) || value < 0) return "—";
+  if (value === 0) return "$0.00";
   if (value < 0.0001) return "<$0.0001";
   if (value < 0.00995) return `$${value.toFixed(4)}`;
   if (value < 0.0995) return `$${value.toFixed(3)}`;

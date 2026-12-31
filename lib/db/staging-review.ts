@@ -102,10 +102,7 @@ export function revalidatePublicModelsCache(): void {
 function getWriteUrl(): string {
   const writeUrl = process.env.DATABASE_WRITE_URL?.trim();
   if (!writeUrl || writeUrl.includes("replace-with")) {
-    throw new StagingReviewError(
-      "DATABASE_WRITE_URL is not configured (never falls back to DATABASE_URL).",
-      503,
-    );
+    throw new StagingReviewError("Write database is not configured on this server.", 503);
   }
   return writeUrl;
 }
@@ -535,6 +532,15 @@ export async function approveStagedChange(params: {
       400,
     );
   }
+  let normalizedTier: string | undefined;
+  if (tier !== undefined) {
+    // Strip ASCII control characters before validating tier syntax.
+    const cleaned = tier.replace(/[\u0000-\u001f\u007f]/g, "").trim();
+    if (!/^[a-z0-9][a-z0-9-]{0,31}$/i.test(cleaned)) {
+      throw new StagingReviewError(`Invalid tier. Must match /^[a-z0-9][a-z0-9-]{0,31}$/i.`, 400);
+    }
+    normalizedTier = cleaned;
+  }
 
   const ownsPool = !params.pool;
   const pool = params.pool ?? createStagingReviewPool();
@@ -635,7 +641,7 @@ export async function approveStagedChange(params: {
               name,
               family: kind ?? null,
               apiId: payload.apiId ? String(payload.apiId) : null,
-              tier: tier ?? "Reviewed",
+              tier: normalizedTier ?? "Reviewed",
               modalitiesIn: Array.isArray(payload.modalitiesIn)
                 ? (payload.modalitiesIn as string[])
                 : ["text"],
@@ -947,7 +953,7 @@ export async function approveStagedChange(params: {
           entity: row.entity,
           slug,
           kind: kind ?? null,
-          tier: tier ?? null,
+          tier: normalizedTier ?? null,
           modelId: targetModelId,
         },
       });
