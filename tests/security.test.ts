@@ -356,13 +356,20 @@ describe("Security baseline & hostile input tests", () => {
   });
 
   it("resolves proxy-safe request origins and resets shared admin/auth limiters", async () => {
-    const proxied = new Request("http://127.0.0.1:3000/api/auth/github", {
-      headers: {
-        "x-forwarded-proto": "https, http",
-        "x-forwarded-host": "checkmodels.dev, proxy.internal",
-      },
-    });
-    expect(resolveRequestOrigin(proxied)).toBe("https://checkmodels.dev");
+    const prevSiteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+    process.env.NEXT_PUBLIC_SITE_URL = "https://checkmodels.dev";
+    try {
+      const proxied = new Request("http://127.0.0.1:3000/api/auth/github", {
+        headers: {
+          "x-forwarded-proto": "https, http",
+          "x-forwarded-host": "checkmodels.dev, proxy.internal",
+        },
+      });
+      expect(resolveRequestOrigin(proxied)).toBe("https://checkmodels.dev");
+    } finally {
+      if (prevSiteUrl === undefined) delete process.env.NEXT_PUBLIC_SITE_URL;
+      else process.env.NEXT_PUBLIC_SITE_URL = prevSiteUrl;
+    }
 
     const maliciousHost = new Request("http://localhost:3000/api/auth/github", {
       headers: {
