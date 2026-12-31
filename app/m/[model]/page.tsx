@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getModel, getModelPriceHistory, getModels } from "@/lib/data/repository";
-import { estimateWorkloadCost, formatUsd, WORKLOAD_PRESETS } from "@/lib/calculator";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 import { estimateLocalMemory } from "@/lib/hardware-fit";
 import {
@@ -64,11 +63,6 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
   if (!model) notFound();
 
   const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
-  const chatEstimate = estimateWorkloadCost(model, WORKLOAD_PRESETS.chat);
-  const chat10kUsd =
-    chatEstimate.hasPricing && chatEstimate.perRequestUsd !== null
-      ? chatEstimate.perRequestUsd * 10_000
-      : null;
   const localMemoryTiers = model.openWeights ? estimateLocalMemory(model.parameterCountB) : null;
 
   const inputModalitiesLabel =
@@ -86,7 +80,6 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
 
   const safePriceSourceUrl = getSafeExternalUrl(model.priceSourceUrl);
   const safeProviderDocsUrl = getSafeExternalUrl(model.providerDocsUrl);
-  const pricingSourceNote = model.priceCheckedAt ? `Source · ${model.priceCheckedAt}` : "Source";
 
   const perfParts: string[] = [];
   if (model.intelligenceIndex !== null) {
@@ -223,27 +216,6 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                     <p className="mt-1.5 text-xs text-[var(--mute)]">{modalitiesSubline}</p>
                   </div>
                 </div>
-                {(safePriceSourceUrl || chat10kUsd !== null) && (
-                  <p className="mt-2.5 text-center text-[11px] text-[var(--mute)]">
-                    {chat10kUsd !== null && (
-                      <>
-                        Est. 10K chats:{" "}
-                        <span className="font-mono text-[var(--ink)]">{formatUsd(chat10kUsd)}</span>
-                      </>
-                    )}
-                    {chat10kUsd !== null && safePriceSourceUrl && " · "}
-                    {safePriceSourceUrl && (
-                      <a
-                        href={safePriceSourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline underline-offset-2 hover:text-[var(--ink)]"
-                      >
-                        {pricingSourceNote} ↗
-                      </a>
-                    )}
-                  </p>
-                )}
                 <MigrationFinder model={model} allModels={slimAllModels} />
               </div>
             ),
