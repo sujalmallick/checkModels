@@ -8,7 +8,7 @@ import {
   rejectStagedChange,
   StagingReviewError,
 } from "@/lib/db/staging-review";
-import { logError } from "@/lib/logging";
+import { logError, trackSecuritySpike } from "@/lib/logging";
 import { getAdminRateLimiter } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -32,6 +32,7 @@ export const AdminReviewActionSchema = z.discriminatedUnion("action", [
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const session = await getAdminSession();
   if (!session) {
+    trackSecuritySpike("auth_401");
     return NextResponse.json(
       { error: "Unauthorized" },
       { status: 401, headers: { "Cache-Control": "no-store" } },
@@ -39,6 +40,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 
   if (!isValidSameOrigin(request)) {
+    trackSecuritySpike("csrf_403");
     return NextResponse.json(
       { error: "Invalid request origin." },
       { status: 403, headers: { "Cache-Control": "no-store" } },

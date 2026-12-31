@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getAdminSession, isValidSameOrigin } from "@/lib/auth/admin";
-import { logError } from "@/lib/logging";
+import { logError, trackSecuritySpike } from "@/lib/logging";
 import { getAdminRateLimiter } from "@/lib/rate-limit";
 import { SchemaDriftError, SyncAlreadyRunningError, syncLiveModels } from "@/lib/sync/live-sync";
 
@@ -10,6 +10,7 @@ export const maxDuration = 60;
 export async function POST(request: Request) {
   const session = await getAdminSession();
   if (!session) {
+    trackSecuritySpike("auth_401");
     return NextResponse.json(
       { error: "Unauthorized" },
       { status: 401, headers: { "Cache-Control": "no-store" } },
@@ -17,6 +18,7 @@ export async function POST(request: Request) {
   }
 
   if (!isValidSameOrigin(request)) {
+    trackSecuritySpike("csrf_403");
     return NextResponse.json(
       { error: "Invalid request origin." },
       { status: 403, headers: { "Cache-Control": "no-store" } },
