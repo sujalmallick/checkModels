@@ -1,3 +1,4 @@
+import { isLegacyGenerationSlug } from "@/lib/calculator";
 import type { ModelItem } from "@/lib/data/types";
 
 export interface PickOrbitModelsOptions {
@@ -19,9 +20,13 @@ function fisherYatesShuffle<T>(items: T[], rng: () => number): T[] {
 
 function isEligibleOrbitModel(model: ModelItem): boolean {
   if (!model.slug || !model.name) return false;
-  const status = (model as ModelItem & { status?: string | null }).status;
-  if (status === "pending" || status === "staged" || status === "legacy") return false;
-  if (model.modalitiesOut.length > 0 && !model.modalitiesOut.includes("text")) {
+  const status = (model as ModelItem & { status?: string | null }).status?.trim().toLowerCase();
+  if (status && status !== "active") return false;
+  if (isLegacyGenerationSlug(model.slug)) return false;
+  if (
+    model.modalitiesOut.length > 0 &&
+    !model.modalitiesOut.some((m) => m.trim().toLowerCase() === "text")
+  ) {
     return false;
   }
   return true;

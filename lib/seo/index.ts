@@ -1,4 +1,5 @@
 import type { CompanyItem, ModelItem } from "@/lib/data/types";
+import { getSafeExternalUrl } from "@/lib/model-display";
 import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://checkmodels.dev").replace(
@@ -117,7 +118,10 @@ export function buildSubpageMetadata(params: {
     description: params.description,
     alternates: {
       canonical: params.path,
-      ...(params.alternatesTypes ? { types: params.alternatesTypes } : {}),
+      types: {
+        "application/rss+xml": "/rss.xml",
+        ...(params.alternatesTypes ?? {}),
+      },
     },
     openGraph: {
       title: params.title,
@@ -156,16 +160,25 @@ export function buildCompanySeoMetadata(company: CompanyItem, count: number) {
 }
 
 export function buildModelJsonLd(model: ModelItem) {
+  const description =
+    model.description?.trim() || model.bestFor?.trim() || `${model.name} by ${model.companyName}.`;
+  const releasedAt =
+    model.releasedAt && model.releasedAt.trim() !== "" && model.releasedAt.trim() !== "—"
+      ? model.releasedAt.trim()
+      : null;
+  const modifiedCandidate = model.priceCheckedAt?.trim() || releasedAt;
+  const dateModified = modifiedCandidate && modifiedCandidate !== "—" ? modifiedCandidate : null;
+
   const base: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
     name: model.name,
-    applicationCategory: "AIModel",
+    applicationCategory: "DeveloperApplication",
     operatingSystem: model.openWeights ? "Cross-platform (Open Weights / API)" : "Cloud API",
-    description: model.description,
+    description,
     url: `${SITE_URL}/m/${model.slug}`,
-    datePublished: model.releasedAt,
-    dateModified: model.priceCheckedAt ?? model.releasedAt,
+    ...(releasedAt ? { datePublished: releasedAt } : {}),
+    ...(dateModified ? { dateModified } : {}),
     creator: {
       "@type": "Organization",
       name: model.companyName,
@@ -175,6 +188,7 @@ export function buildModelJsonLd(model: ModelItem) {
   if (model.inputPerMtok !== null && model.outputPerMtok !== null) {
     const blended = computeBlendedPrice(model.inputPerMtok, model.outputPerMtok);
     const blendedNote = blended !== null ? ` (3:1 blended ${formatPrice(blended)}/1M)` : "";
+    const safePriceSourceUrl = getSafeExternalUrl(model.priceSourceUrl);
 
     base.offers = {
       "@type": "Offer",
@@ -191,7 +205,7 @@ export function buildModelJsonLd(model: ModelItem) {
           unitText: "output tokens",
         },
       },
-      url: model.priceSourceUrl,
+      ...(safePriceSourceUrl ? { url: safePriceSourceUrl } : {}),
     };
   }
 

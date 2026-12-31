@@ -13,8 +13,11 @@ export interface ParsedQuery {
   activeDescriptions: string[];
 }
 
+const MAX_QUERY_LENGTH = 120;
+
 export function parseQuery(raw: string): ParsedQuery {
-  let working = raw.trim();
+  const capped = raw.slice(0, MAX_QUERY_LENGTH);
+  let working = capped.trim();
   const activeDescriptions: string[] = [];
 
   let openWeights: boolean | null = null;
@@ -33,7 +36,7 @@ export function parseQuery(raw: string): ParsedQuery {
   let maxOutputPrice: number | null = null;
   const priceMatch =
     working.match(
-      /(?:\b(?:under|below)|<=?)\s*\$?(-?\d+(?:\.\d+)?)(?:\s*(?:\/|\bper\b)\s*1m)?(?:\s+tokens?)?\b/i,
+      /(?:\b(?:under|below)|<=?)\s*\$?(\d+(?:\.\d+)?)(?:\s*(?:\/|\bper\b)\s*1m)?(?:\s+tokens?)?\b/i,
     ) ??
     working.match(
       /\$(\d+(?:\.\d+)?)(?:\s*(?:\/|\bper\b)\s*1m)?(?:\s+tokens?)?\s*(?:or\s+less|max)\b/i,
@@ -104,7 +107,7 @@ export function parseQuery(raw: string): ParsedQuery {
   const textTerms = working.replace(/\s+/g, " ").trim();
 
   return {
-    raw,
+    raw: capped,
     textTerms,
     openWeights,
     maxOutputPrice,
