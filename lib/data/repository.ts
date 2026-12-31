@@ -50,6 +50,13 @@ export function resolvePriceCheckedAt(
   return modelMeta?.priceCheckedAt ?? null;
 }
 
+function parseFiniteNonNegative(value: string | number | null | undefined): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "string" && value.trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
 function hasDatabaseConfigured(): boolean {
   const url = process.env.DATABASE_URL?.trim();
   return Boolean(url && !url.includes("replace-with"));
@@ -192,14 +199,16 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
 
     const scoresByModelId = new Map<number, ModelItem["scores"]>();
     for (const s of scoreRows) {
+      const parsedValue = s.valueNum !== null ? Number(s.valueNum) : null;
+      const valueNum = parsedValue !== null && Number.isFinite(parsedValue) ? parsedValue : null;
       const list = scoresByModelId.get(s.modelId) ?? [];
       list.push({
         benchmarkSlug: s.benchmarkSlug,
         benchmarkName: s.benchmarkName,
         publisher: s.publisher,
         kind: s.kind,
-        valueText: s.valueText ?? (s.valueNum !== null ? String(s.valueNum) : "—"),
-        valueNum: s.valueNum !== null ? Number(s.valueNum) : null,
+        valueText: s.valueText ?? (valueNum !== null ? String(valueNum) : "—"),
+        valueNum,
         unit: s.unit,
         measuredAt: s.measuredAt.toISOString().slice(0, 10),
         sourceUrl: s.sourceUrl,
@@ -244,9 +253,9 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
         releasedAt: row.releasedAt ? row.releasedAt.toISOString().slice(0, 10) : "—",
         bestFor: row.bestFor ?? "",
         description: row.description ?? "",
-        inputPerMtok: price?.inputPerMtok ? Number(price.inputPerMtok) : null,
-        outputPerMtok: price?.outputPerMtok ? Number(price.outputPerMtok) : null,
-        cachedInputPerMtok: price?.cachedInputPerMtok ? Number(price.cachedInputPerMtok) : null,
+        inputPerMtok: parseFiniteNonNegative(price?.inputPerMtok),
+        outputPerMtok: parseFiniteNonNegative(price?.outputPerMtok),
+        cachedInputPerMtok: parseFiniteNonNegative(price?.cachedInputPerMtok),
         intelligenceIndex: aaIndexScore?.valueNum ?? null,
         intelligenceIndexName: aaIndexScore ? aaIndexScore.benchmarkName : null,
         intelligenceIndexDate: aaIndexScore ? aaIndexScore.measuredAt : null,
@@ -326,7 +335,7 @@ export async function getLastUpdatedLabel(): Promise<string> {
       [MODELS_PUBLIC_TAG],
     );
   } catch {
-    return "Database active";
+    return "Updated recently";
   }
 }
 
@@ -447,9 +456,9 @@ export async function fetchModelPriceHistoryFromDb(
       .orderBy(asc(prices.effectiveFrom));
 
     return rows.map((r) => {
-      const inp = r.inputPerMtok !== null ? Number(r.inputPerMtok) : null;
-      const out = r.outputPerMtok !== null ? Number(r.outputPerMtok) : null;
-      const cached = r.cachedInputPerMtok !== null ? Number(r.cachedInputPerMtok) : null;
+      const inp = parseFiniteNonNegative(r.inputPerMtok);
+      const out = parseFiniteNonNegative(r.outputPerMtok);
+      const cached = parseFiniteNonNegative(r.cachedInputPerMtok);
       return {
         id: r.id,
         effectiveFrom: r.effectiveFrom.toISOString().slice(0, 10),

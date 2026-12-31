@@ -7,7 +7,7 @@ import { slimModelsForClient } from "@/lib/model-display";
 import { buildWebSiteJsonLd } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 export default async function HomePage() {
   const [companies, models, githubStars, lastUpdatedLabel] = await Promise.all([
@@ -28,7 +28,7 @@ export default async function HomePage() {
       <noscript>
         <div className="mx-auto max-w-3xl px-6 py-8">
           <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-6 text-sm text-[var(--ink)]">
-            <h1 className="font-display text-xl font-semibold">checkModels — AI Model Directory</h1>
+            <h2 className="font-display text-xl font-semibold">checkModels — AI Model Directory</h2>
             <p className="mt-2 text-[var(--mute)]">
               JavaScript is disabled. The interactive 3D orbit and live filters require JavaScript,
               but you can browse all {models.length} models across {companies.length} labs directly

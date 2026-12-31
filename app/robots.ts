@@ -13,6 +13,8 @@ export default function robots(): MetadataRoute.Robots {
         "/api/cron/",
         "/api/webhooks/",
         "/api/revalidate/",
+        "/api/v1/",
+        "/data/",
       ],
     },
     sitemap: `${SITE_URL}/sitemap.xml`,

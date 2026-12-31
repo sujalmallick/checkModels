@@ -146,7 +146,7 @@ export async function handlePublicModelsRequest(
   });
   const body = JSON.stringify(payload);
   if (Buffer.byteLength(body, "utf8") > MAX_PUBLIC_JSON_BYTES) {
-    return apiError(500, "payload_too_large", "Response exceeded maximum size limit.", rateHeaders);
+    return apiError(413, "payload_too_large", "Response exceeded maximum size limit.", rateHeaders);
   }
 
   const etag = computeEtag(body);
@@ -164,7 +164,6 @@ export async function handlePublicModelsRequest(
   return new NextResponse(body, {
     status: 200,
     headers: {
-      ...rateHeaders,
       "Content-Type": "application/json; charset=utf-8",
       "Cache-Control": PUBLIC_CACHE_CONTROL,
       ETag: etag,

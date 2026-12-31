@@ -234,30 +234,34 @@ async function fetchChangelogDataFromDb(): Promise<ChangelogDataResult> {
         .where(or(ilike(models.status, "%deprecat%"), ilike(models.status, "%sunset%"))),
     ]);
 
-    const items: ChangelogItem[] = dbLogs.map((r) => {
-      const dateMatch =
-        r.summary.match(/\d{4}-\d{2}-\d{2}/)?.[0] ??
-        r.modelStatus?.match(/\d{4}-\d{2}-\d{2}/)?.[0] ??
-        null;
-      const pctMatch = r.summary.match(/\(([+-]?\d+)%\)/)?.[1];
-      const priceChangePct =
-        r.kind === "price"
-          ? pctMatch !== undefined
-            ? Number(pctMatch)
-            : parsePriceChangePctFromSummary(r.summary)
-          : undefined;
-      return {
-        id: `db-${r.id}`,
-        modelSlug: r.modelSlug,
-        modelName: r.modelName,
-        companyName: r.companyName,
-        kind: r.kind,
-        summary: r.summary,
-        happenedAt: r.happenedAt.toISOString().slice(0, 10),
-        priceChangePct,
-        deprecationDate: r.kind === "deprecation" ? dateMatch : null,
-      };
-    });
+    const AA_CHANGELOG_RE = /artificial\s+analysis|\baa\s+(intelligence|coding|agentic)\s+index\b/i;
+
+    const items: ChangelogItem[] = dbLogs
+      .filter((r) => !AA_CHANGELOG_RE.test(r.summary))
+      .map((r) => {
+        const dateMatch =
+          r.summary.match(/\d{4}-\d{2}-\d{2}/)?.[0] ??
+          r.modelStatus?.match(/\d{4}-\d{2}-\d{2}/)?.[0] ??
+          null;
+        const pctMatch = r.summary.match(/\(([+-]?\d+)%\)/)?.[1];
+        const priceChangePct =
+          r.kind === "price"
+            ? pctMatch !== undefined
+              ? Number(pctMatch)
+              : parsePriceChangePctFromSummary(r.summary)
+            : undefined;
+        return {
+          id: `db-${r.id}`,
+          modelSlug: r.modelSlug,
+          modelName: r.modelName,
+          companyName: r.companyName,
+          kind: r.kind,
+          summary: r.summary,
+          happenedAt: r.happenedAt.toISOString().slice(0, 10),
+          priceChangePct,
+          deprecationDate: r.kind === "deprecation" ? dateMatch : null,
+        };
+      });
 
     // Surface any model status marked deprecated/sunset if not already logged
     const loggedSlugs = new Set(
@@ -360,6 +364,7 @@ function parseStrictIsoDateMs(raw: string): number | null {
 }
 
 export function buildRssXml(items: ChangelogItem[]): string {
+  let latestMs: number | null = null;
   const itemXml = items
     .map((item) => {
       const badge =
@@ -373,24 +378,34 @@ export function buildRssXml(items: ChangelogItem[]): string {
               : " [Deprecated]"
             : "";
       const parsedMs = parseStrictIsoDateMs(item.happenedAt);
+      if (parsedMs !== null && (latestMs === null || parsedMs > latestMs)) {
+        latestMs = parsedMs;
+      }
       const pubDateLine =
         parsedMs !== null ? `\n      <pubDate>${new Date(parsedMs).toUTCString()}</pubDate>` : "";
       return `    <item>
       <title>${escapeXml(`${item.companyName} ${item.modelName} — ${item.kind}${badge}`)}</title>
       <category>${escapeXml(item.kind)}</category>
-      <link>${escapeXml(`${SITE_URL}/m/${item.modelSlug}`)}</link>
+      <link>${escapeXml(`${SITE_URL}/m/${encodeURIComponent(item.modelSlug)}`)}</link>
       <guid isPermaLink="false">${escapeXml(item.id)}</guid>${pubDateLine}
       <description>${escapeXml(item.summary)}</description>
     </item>`;
     })
     .join("\n");
 
+  const lastBuildDateLine =
+    latestMs !== null
+      ? `\n    <lastBuildDate>${new Date(latestMs).toUTCString()}</lastBuildDate>`
+      : "";
+
   return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0">
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
     <title>checkModels Changelog</title>
     <link>${escapeXml(`${SITE_URL}/changelog`)}</link>
+    <atom:link href="${escapeXml(`${SITE_URL}/rss.xml`)}" rel="self" type="application/rss+xml" />
     <description>AI model launches, price updates, and deprecations tracked by checkModels.</description>
+    <language>en</language>${lastBuildDateLine}
 ${itemXml}
   </channel>
 </rss>`;

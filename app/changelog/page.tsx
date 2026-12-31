@@ -6,7 +6,7 @@ import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { ChangelogList } from "./ChangelogList";
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 export const metadata: Metadata = buildSubpageMetadata({
   title: "Changelog — Launches, Price Changes & Deprecations | checkModels",
@@ -46,7 +46,7 @@ export default async function ChangelogPage() {
           </div>
           <a
             href="/rss.xml"
-            className="touch-target-44 rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-1.5 text-xs font-medium hover:border-[var(--ink)]"
+            className="touch-target-44 inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-4 py-1.5 text-xs font-medium hover:border-[var(--ink)]"
           >
             RSS feed ↗
           </a>

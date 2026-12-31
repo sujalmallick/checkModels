@@ -18,7 +18,10 @@ describe("Phase 4 public JSON API & caching", () => {
     const res1 = await getV1Models(req1);
     expect(res1.status).toBe(200);
     expect(res1.headers.get("cache-control")).toBe(PUBLIC_CACHE_CONTROL);
-    expect(PUBLIC_CACHE_CONTROL).toBe("public, s-maxage=300, stale-while-revalidate=600");
+    expect(PUBLIC_CACHE_CONTROL).toBe("public, s-maxage=600, stale-while-revalidate=3600");
+    expect(res1.headers.get("x-ratelimit-limit")).toBeNull();
+    expect(res1.headers.get("x-ratelimit-remaining")).toBeNull();
+    expect(res1.headers.get("x-ratelimit-reset")).toBeNull();
 
     const etag = res1.headers.get("etag");
     expect(etag).toBeTruthy();

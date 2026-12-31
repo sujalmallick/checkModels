@@ -102,6 +102,7 @@ export function ModelToolsPillNav({
               <Link
                 key={item.href}
                 href={item.href}
+                aria-current={active ? "page" : undefined}
                 onMouseEnter={item.id === "analytics" ? onPrefetchAnalytics : undefined}
                 onFocus={item.id === "analytics" ? onPrefetchAnalytics : undefined}
                 className={cls}

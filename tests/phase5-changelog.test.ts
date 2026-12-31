@@ -81,7 +81,10 @@ describe("Phase 5 changelog & RSS", () => {
       },
     ]);
 
-    expect(xml).toContain('<rss version="2.0">');
+    expect(xml).toContain('<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">');
+    expect(xml).toContain('rel="self" type="application/rss+xml"');
+    expect(xml).toContain("<language>en</language>");
+    expect(xml).toContain("<lastBuildDate>Fri, 11 Dec 2026 00:00:00 GMT</lastBuildDate>");
     expect(xml).toContain("OpenAI &amp; Partners");
     expect(xml).toContain("$2 &lt; $3");
     expect(xml).toContain("/m/gpt-4-1</link>");

@@ -54,7 +54,6 @@ interface CheckModelsAppProps {
   presets: UsePickerPreset[];
   lastUpdatedLabel: string;
   githubStars?: number | null;
-  srOnlyDirectory?: React.ReactNode;
   initialView?: ViewMode;
   initialCompany?: string;
 }
@@ -73,7 +72,6 @@ export function CheckModelsApp({
   presets,
   lastUpdatedLabel,
   githubStars = null,
-  srOnlyDirectory,
   initialView = "orbit",
   initialCompany,
 }: CheckModelsAppProps) {
@@ -82,6 +80,7 @@ export function CheckModelsApp({
   const headerRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const didInitFromUrlRef = useRef(false);
+  const skipNextUrlSyncRef = useRef(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [mobileSearchFocusSignal, setMobileSearchFocusSignal] = useState(0);
@@ -134,13 +133,18 @@ export function CheckModelsApp({
         setActiveCompany(resolveValidCompany(initialCompany, companies));
       }
 
-      setSearchQuery(params.get("q") ?? "");
+      setSearchQuery((params.get("q") ?? "").slice(0, 120));
 
       const m = params.get("model");
       setSelectedSlug(m && models.some((mod) => mod.slug === m) ? m : null);
 
       setExploreFilters(parseFilterStateFromSearchParams(params));
       didInitFromUrlRef.current = true;
+    };
+
+    const handlePopState = () => {
+      skipNextUrlSyncRef.current = true;
+      syncFromLocation();
     };
 
     const params = new URLSearchParams(window.location.search);
@@ -150,8 +154,8 @@ export function CheckModelsApp({
       queueMicrotask(syncFromLocation);
     }
 
-    window.addEventListener("popstate", syncFromLocation);
-    return () => window.removeEventListener("popstate", syncFromLocation);
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
   }, [companies, models, initialView, initialCompany, router]);
 
   // Prefetch the D3 Analytics chunk on hover/focus so switching feels instant
@@ -211,13 +215,23 @@ export function CheckModelsApp({
     if (mobilePrototype) params.set("m", mobilePrototype);
     const qs = params.toString();
     const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
 
     const searchChanged = prevSearchQueryRef.current !== searchQuery;
     prevSearchQueryRef.current = searchQuery;
 
+    if (skipNextUrlSyncRef.current) {
+      skipNextUrlSyncRef.current = false;
+      return;
+    }
+
+    if (nextUrl === currentUrl) return;
+
     if (searchChanged) {
       const timer = window.setTimeout(() => {
-        window.history.replaceState(null, "", nextUrl);
+        if (nextUrl !== `${window.location.pathname}${window.location.search}`) {
+          window.history.replaceState(null, "", nextUrl);
+        }
       }, 200);
       return () => window.clearTimeout(timer);
     }
@@ -416,7 +430,7 @@ export function CheckModelsApp({
                 parsedQuery={parsedQuery}
                 suggestions={filteredModels}
                 onSelectModel={(slug) => setSelectedSlug(slug)}
-                onHiddenSlash={mobileSearchOpen ? undefined : handleHiddenSlash}
+                onHiddenSlash={mobileSearchOpen || mobileMenuOpen ? undefined : handleHiddenSlash}
               />
             </div>
           )}
@@ -708,8 +722,6 @@ export function CheckModelsApp({
       </main>
 
       <Footer onSelectView={setView} />
-
-      {srOnlyDirectory && <noscript suppressHydrationWarning>{srOnlyDirectory}</noscript>}
 
       {/* Visible Compare Floating Dock — navigates straight to /compare */}
       {compareSlugs.length > 0 && (

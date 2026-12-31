@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { NextResponse } from "next/server";
 import { readBoundedText } from "@/lib/api/read-bounded-text";
-import { logError, trackSecuritySpike } from "@/lib/logging";
+import { logError, logWarn, trackSecuritySpike } from "@/lib/logging";
 import { getClientIp, getSensitiveApiRateLimiter, getUpstashRedisConfig } from "@/lib/rate-limit";
 import { SchemaDriftError, SyncAlreadyRunningError } from "@/lib/sync/live-sync";
 import {
@@ -245,7 +245,11 @@ export async function POST(request: Request) {
       return noStoreJson({ error: "Another sync is already running" }, 409);
     }
     if (err instanceof WebhookValidationError) {
-      return noStoreJson({ error: err.message }, err.statusCode);
+      logWarn("webhook_validation_error", {
+        message: err.message,
+        statusCode: err.statusCode,
+      });
+      return noStoreJson({ error: "Invalid sourceUrl" }, err.statusCode);
     }
     await releaseAllReplayKeys();
     logError("webhook_sync_failed", {

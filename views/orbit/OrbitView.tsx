@@ -163,6 +163,15 @@ export function OrbitView({
   };
 
   useEffect(() => {
+    return () => {
+      if (toastTimerRef.current) {
+        clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     layoutModeRef.current = layoutMode;
   }, [layoutMode]);
 
@@ -215,8 +224,14 @@ export function OrbitView({
     moved: boolean;
   } | null>(null);
 
+  const lastDimsRef = useRef<Map<string, { w: number; h: number; z: number; o: number }>>(
+    new Map(),
+  );
+  const modelColorsRef = useRef<{ bg: string; ink: string; spine: string }[]>([]);
+
   useEffect(() => {
     modelsRef.current = models;
+    lastDimsRef.current.clear();
     const map = physicsRef.current;
     const activeSlugs = new Set(models.map((m) => m.slug));
     for (const key of map.keys()) {
@@ -304,7 +319,7 @@ export function OrbitView({
     const startTime = last;
     let isHidden = typeof document !== "undefined" && document.visibilityState === "hidden";
 
-    const lastDims = new Map<number, { w: number; h: number; z: number; o: number }>();
+    const lastDims = lastDimsRef.current;
     let cachedEllipse: {
       key: string;
       pts: { x: number; y: number; len: number }[];
@@ -532,12 +547,12 @@ export function OrbitView({
 
         const el = cardRefs.current[i];
         if (el) {
-          let prev = lastDims.get(i);
+          let prev = lastDims.get(model.slug);
           if (!prev || prev.w !== BW || prev.h !== BH) {
             el.style.width = `${BW}px`;
             el.style.height = `${BH}px`;
             prev = { w: BW, h: BH, z: prev?.z ?? -1, o: prev?.o ?? -1 };
-            lastDims.set(i, prev);
+            lastDims.set(model.slug, prev);
           }
           const nextO = Math.max(0, Math.min(1, st.p.o));
           if (Math.abs(prev.o - nextO) > 0.002) {
@@ -546,10 +561,11 @@ export function OrbitView({
           }
           el.style.transform = `translate3d(${st.p.x - BW / 2}px, ${st.p.y - BH / 2}px, ${st.p.z}px) rotateZ(${st.p.rz}deg) rotateX(${st.p.rx}deg) rotateY(${st.p.ry}deg) scale(${st.p.s})`;
           if (motionChanged) {
+            const spine = modelColorsRef.current[i]?.spine ?? getAccessibleCardColors(model).spine;
             el.style.willChange = activeMotion ? "transform" : "auto";
             el.style.boxShadow = activeMotion
               ? "0 6px 14px rgba(58,44,28,0.16)"
-              : `0 18px 34px rgba(58,44,28,0.22), inset 4px 0 0 ${model.cardSpine}`;
+              : `0 18px 34px rgba(58,44,28,0.22), inset 4px 0 0 ${spine}`;
           }
         }
 
@@ -560,7 +576,8 @@ export function OrbitView({
       depths.forEach((item, rank) => {
         const el = cardRefs.current[item.idx];
         const nextZ = 10 + rank;
-        const prev = lastDims.get(item.idx);
+        const slug = activeModels[item.idx]?.slug;
+        const prev = slug ? lastDims.get(slug) : undefined;
         if (el && (!prev || prev.z !== nextZ)) {
           el.style.zIndex = String(nextZ);
           if (prev) prev.z = nextZ;
@@ -610,6 +627,9 @@ export function OrbitView({
   };
 
   const modelColors = useMemo(() => models.map((m) => getAccessibleCardColors(m)), [models]);
+  useEffect(() => {
+    modelColorsRef.current = modelColors;
+  }, [modelColors]);
   const miniModel = models[miniIndex % Math.max(models.length, 1)];
   const miniColors = modelColors[miniIndex % Math.max(modelColors.length, 1)] ?? null;
 
@@ -619,11 +639,62 @@ export function OrbitView({
     (mobilePrototype === "a" || mobilePrototype === "b");
   const isCoverflowProto = isPortraitNarrow && layoutMode === "orbit" && mobilePrototype === "b";
 
+  const handlePointerRelease = (cancelled: boolean) => {
+    if (coverflowSwipeRef.current) {
+      const sw = coverflowSwipeRef.current;
+      coverflowSwipeRef.current = null;
+      if (cancelled) {
+        coverflowTargetRef.current = Math.round(coverflowPosRef.current);
+        return;
+      }
+      if (sw.moved) {
+        suppressNextClick();
+        const flick = Math.abs(sw.vx) > 6 ? (sw.vx < 0 ? 1 : -1) : 0;
+        coverflowTargetRef.current = Math.round(coverflowPosRef.current) + flick;
+        return;
+      }
+    }
+    const d = dragRef.current;
+    if (!d) return;
+    dragRef.current = null;
+    if (cancelled) return;
+    suppressNextClick();
+    if (!d.moved) {
+      if (isCoverflowProto) {
+        const n = Math.max(modelsRef.current.length, 1);
+        const idx = modelsRef.current.findIndex((m) => m.slug === d.slug);
+        if (idx >= 0) {
+          let dist = (((idx - coverflowPosRef.current) % n) + n) % n;
+          if (dist > n / 2) dist -= n;
+          if (Math.abs(dist) > 0.35) {
+            coverflowTargetRef.current = Math.round(coverflowPosRef.current + dist);
+            return;
+          }
+        }
+      }
+      scheduleSelectModel(d.slug);
+      return;
+    }
+    const st = physicsRef.current.get(d.slug);
+    if (st) {
+      st.v.x = d.vx * 60;
+      st.v.y = d.vy * 60;
+    }
+    const toastIdx = throwCountRef.current % THROW_TOASTS.length;
+    throwCountRef.current += 1;
+    showToast(THROW_TOASTS[toastIdx] ?? "Nice throw.");
+  };
+
   return (
     <div
       ref={stageRef}
       onPointerDown={(e) => {
         if (!isCoverflowProto) return;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // ignore unsupported pointer capture
+        }
         const W = stageSizeRef.current.width || e.currentTarget.clientWidth;
         const BW = Math.round(Math.min(230, Math.max(178, W * 0.58)));
         coverflowSwipeRef.current = {
@@ -666,46 +737,8 @@ export function OrbitView({
           }
         }
       }}
-      onPointerUp={() => {
-        if (coverflowSwipeRef.current) {
-          const sw = coverflowSwipeRef.current;
-          coverflowSwipeRef.current = null;
-          if (sw.moved) {
-            suppressNextClick();
-            const flick = Math.abs(sw.vx) > 6 ? (sw.vx < 0 ? 1 : -1) : 0;
-            coverflowTargetRef.current = Math.round(coverflowPosRef.current) + flick;
-            return;
-          }
-        }
-        const d = dragRef.current;
-        if (!d) return;
-        dragRef.current = null;
-        suppressNextClick();
-        if (!d.moved) {
-          if (isCoverflowProto) {
-            const n = Math.max(modelsRef.current.length, 1);
-            const idx = modelsRef.current.findIndex((m) => m.slug === d.slug);
-            if (idx >= 0) {
-              let dist = (((idx - coverflowPosRef.current) % n) + n) % n;
-              if (dist > n / 2) dist -= n;
-              if (Math.abs(dist) > 0.35) {
-                coverflowTargetRef.current = Math.round(coverflowPosRef.current + dist);
-                return;
-              }
-            }
-          }
-          scheduleSelectModel(d.slug);
-          return;
-        }
-        const st = physicsRef.current.get(d.slug);
-        if (st) {
-          st.v.x = d.vx * 60;
-          st.v.y = d.vy * 60;
-        }
-        const toastIdx = throwCountRef.current % THROW_TOASTS.length;
-        throwCountRef.current += 1;
-        showToast(THROW_TOASTS[toastIdx] ?? "Nice throw.");
-      }}
+      onPointerUp={() => handlePointerRelease(false)}
+      onPointerCancel={() => handlePointerRelease(true)}
       onWheel={(e) => {
         if (layoutMode === "orbit") {
           phaseVRef.current += e.deltaY * 0.00009;
@@ -823,6 +856,11 @@ export function OrbitView({
               if (!isCoverflowProto) {
                 e.stopPropagation();
               }
+              try {
+                e.currentTarget.setPointerCapture(e.pointerId);
+              } catch {
+                // ignore unsupported pointer capture
+              }
               const rect = stageRef.current?.getBoundingClientRect();
               if (!rect) return;
               const x = e.clientX - rect.left;
@@ -838,6 +876,7 @@ export function OrbitView({
                 moved: false,
               };
             }}
+            onPointerCancel={() => handlePointerRelease(true)}
             onClick={(e) => {
               if (suppressClickRef.current) {
                 suppressClickRef.current = false;

@@ -3,7 +3,7 @@ import { getCompanies, getModels } from "@/lib/data/repository";
 import { logError } from "@/lib/logging";
 import { SITE_URL, USE_CASE_PAGES } from "@/lib/seo";
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 const STATIC_LAST_MODIFIED = new Date("2026-12-30T00:00:00Z");
 
