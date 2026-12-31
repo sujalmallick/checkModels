@@ -8,6 +8,7 @@ export const OAUTH_STATE_COOKIE = "cm_oauth_state";
 const SESSION_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
 const SESSION_TTL_SECONDS = Math.ceil(SESSION_TTL_MS / 1000);
 const REVOKED_JTI_PREFIX = "admin:session:revoked:";
+let revocationUnconfiguredLogged = false;
 
 export interface AdminSession {
   githubId: string;
@@ -150,7 +151,15 @@ export function getCookieOptions(maxAgeSeconds: number) {
 export async function isAdminSessionRevoked(jti: string | undefined): Promise<boolean> {
   if (!jti) return false;
   const upstash = getUpstashRedisConfig();
-  if (!upstash) return false;
+  if (!upstash) {
+    if (process.env.NODE_ENV === "production" && !revocationUnconfiguredLogged) {
+      revocationUnconfiguredLogged = true;
+      logError("admin_session_revocation_unconfigured_in_production", {
+        message: "Upstash Redis is not configured; admin session revocation checks are disabled.",
+      });
+    }
+    return false;
+  }
 
   try {
     const res = await fetch(`${upstash.url}/pipeline`, {
@@ -176,13 +185,13 @@ export async function isAdminSessionRevoked(jti: string | undefined): Promise<bo
   }
 }
 
-export async function revokeAdminSessionToken(session: AdminSession): Promise<void> {
-  if (!session.jti) return;
+export async function revokeAdminSessionToken(session: AdminSession): Promise<boolean> {
+  if (!session.jti) return true;
   const upstash = getUpstashRedisConfig();
-  if (!upstash) return;
+  if (!upstash) return true;
 
   const remainingSeconds = Math.ceil((session.exp - Date.now()) / 1000);
-  if (remainingSeconds <= 0) return;
+  if (remainingSeconds <= 0) return true;
   const ttlSeconds = Math.min(SESSION_TTL_SECONDS, Math.max(1, remainingSeconds));
 
   try {
@@ -201,10 +210,12 @@ export async function revokeAdminSessionToken(session: AdminSession): Promise<vo
     if (!res.ok) {
       throw new Error(`Upstash revocation write failed with ${res.status}`);
     }
+    return true;
   } catch (err) {
     logError("admin_session_revoke_failed", {
       message: err instanceof Error ? err.message : "unknown",
     });
+    return false;
   }
 }
 
@@ -238,11 +249,7 @@ function getAllowedRequestOrigins(requestUrl: URL): Set<string> {
   if (!hasConfiguredProductionOrigin()) {
     allowed.add(requestUrl.origin.toLowerCase());
   }
-  const configured = [
-    process.env.NEXT_PUBLIC_SITE_URL,
-    process.env.SITE_URL,
-    "https://checkmodels.dev",
-  ];
+  const configured = [process.env.NEXT_PUBLIC_SITE_URL, process.env.SITE_URL];
   for (const raw of configured) {
     if (!raw) continue;
     try {
