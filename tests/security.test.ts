@@ -3,6 +3,7 @@ import { GET as getAuthGithub } from "@/app/api/auth/github/route";
 import { GET as getAuthGithubCallback } from "@/app/api/auth/github/callback/route";
 import { POST as postAuthLogout } from "@/app/api/auth/logout/route";
 import { GET as getCronSync } from "@/app/api/cron/sync/route";
+import { POST as postRevalidate } from "@/app/api/revalidate/route";
 import { GET as getV1Models } from "@/app/api/v1/models/route";
 import { resolveRequestOrigin } from "@/lib/auth/admin";
 import nextConfig from "@/next.config";
@@ -216,6 +217,34 @@ describe("Security baseline & hostile input tests", () => {
     expect(blocked.status).toBe(429);
     expect(blocked.headers.get("retry-after")).toBeTruthy();
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("security_spike_detected"));
+  });
+
+  it("returns 401 on unauthenticated loopback requests without exhausting shared bucket", async () => {
+    vi.stubEnv("TRUST_PROXY_HEADERS", "");
+    vi.stubEnv("VERCEL", "");
+    const secret = "s".repeat(40);
+    vi.stubEnv("REVALIDATE_SECRET", secret);
+    vi.stubEnv("CRON_SECRET", secret);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    for (let i = 0; i < 25; i++) {
+      const cronRes = await getCronSync(new Request("http://localhost:3000/api/cron/sync"));
+      expect(cronRes.status).toBe(401);
+
+      const revRes = await postRevalidate(
+        new Request("http://localhost:3000/api/revalidate", { method: "POST" }),
+      );
+      expect(revRes.status).toBe(401);
+    }
+
+    // Shared loopback bucket must still be untouched for an authorized caller
+    const okRev = await postRevalidate(
+      new Request("http://localhost:3000/api/revalidate", {
+        method: "POST",
+        headers: { authorization: `Bearer ${secret}` },
+      }),
+    );
+    expect(okRev.status).toBe(200);
   });
 
   it("falls back to MemoryRateLimiter when Upstash fails with a network error without leaking secrets", async () => {
