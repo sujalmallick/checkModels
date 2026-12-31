@@ -378,6 +378,11 @@ const COMPANY_WEBSITES: Record<string, string> = {
   minimax: "https://www.minimaxi.com",
   microsoft: "https://azure.microsoft.com",
   amazon: "https://aws.amazon.com/bedrock/",
+  reflection: "https://reflection.ai",
+  openbmb: "https://github.com/OpenBMB",
+  inclusionai: "https://inclusion-ai.org",
+  ai2: "https://allenai.org",
+  "swiss-ai": "https://www.swiss-ai.org",
 };
 
 function slugifyModelName(input: string): string {
