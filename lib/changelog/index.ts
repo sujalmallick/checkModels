@@ -304,7 +304,7 @@ export async function getChangelogData(): Promise<ChangelogDataResult> {
   try {
     const cached = unstable_cache(fetchChangelogDataFromDb, ["public-changelog-v2"], {
       tags: [MODELS_PUBLIC_TAG],
-      revalidate: 300,
+      revalidate: 3600,
     });
     const result = await cached();
     if (result.source === "live") {

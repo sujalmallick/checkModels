@@ -1,4 +1,3 @@
-import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as getAuthGithub } from "@/app/api/auth/github/route";
 import { GET as getAuthGithubCallback } from "@/app/api/auth/github/callback/route";

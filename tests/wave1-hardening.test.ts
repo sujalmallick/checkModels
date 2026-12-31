@@ -49,7 +49,7 @@ describe("Wave 1 hardening: admin endpoints, secrets, replay & integrity", () =>
     expect(res.status).toBe(503);
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     const body = (await res.json()) as { error?: string };
-    expect(body.error).toMatch(/DATABASE_WRITE_URL/i);
+    expect(body.error).toBe("Write database is not configured on this server.");
   });
 
   it("rejects int4 overflow and non-canonical numeric IDs with 400", async () => {

@@ -345,7 +345,7 @@ async function withPublicCache<T>(
   tags: string[],
 ): Promise<T> {
   try {
-    const cached = unstable_cache(fn, keys, { tags, revalidate: 300 });
+    const cached = unstable_cache(fn, keys, { tags, revalidate: 3600 });
     return await cached();
   } catch (err) {
     if (err instanceof Error && err.message.includes("incrementalCache missing")) {

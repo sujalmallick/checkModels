@@ -413,7 +413,7 @@ export async function getCachedPublicModelHistory(params: {
           limit: MAX_HISTORY_CACHE_LIMIT,
         }),
       [`api:v1:model-history:${params.slug}:${params.type}`],
-      { tags: [modelTag(params.slug)], revalidate: 300 },
+      { tags: [modelTag(params.slug)], revalidate: 3600 },
     );
     const full = await cached();
     return full ? sliceCachedHistory(full, params.limit) : null;
