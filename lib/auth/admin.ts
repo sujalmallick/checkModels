@@ -172,7 +172,7 @@ export async function isAdminSessionRevoked(jti: string | undefined): Promise<bo
     logError("admin_session_revocation_check_failed", {
       message: err instanceof Error ? err.message : "unknown",
     });
-    return false;
+    return process.env.NODE_ENV === "production";
   }
 }
 
