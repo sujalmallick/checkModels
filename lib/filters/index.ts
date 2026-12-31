@@ -39,6 +39,11 @@ export const VALID_COMPANIES = new Set<CompanySlug>([
   "xiaomi",
   "thinkingmachines",
   "liquid",
+  "reflection",
+  "openbmb",
+  "inclusionai",
+  "ai2",
+  "swiss-ai",
 ]);
 
 const VALID_INPUT_TYPES = new Set(["text", "image", "audio", "video"]);
