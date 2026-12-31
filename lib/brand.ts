@@ -287,6 +287,46 @@ export const BRAND_PALETTES: Record<string, BrandPalette> = {
     verified: false,
     sourceNote: "Distinct ice-cyan for Liquid AI.",
   },
+  reflection: {
+    cardBg: "#94a3b8",
+    cardSpine: "#3b82f6",
+    cardInk: DARK_INK,
+    accent: "#3b82f6",
+    verified: false,
+    sourceNote: "Distinct cool slate for Reflection AI.",
+  },
+  openbmb: {
+    cardBg: "#1e3a2f",
+    cardSpine: "#34d399",
+    cardInk: LIGHT_INK,
+    accent: "#34d399",
+    verified: false,
+    sourceNote: "Distinct forest emerald for OpenBMB.",
+  },
+  inclusionai: {
+    cardBg: "#c7d2fe",
+    cardSpine: "#4f46e5",
+    cardInk: DARK_INK,
+    accent: "#4f46e5",
+    verified: false,
+    sourceNote: "Distinct soft periwinkle for InclusionAI.",
+  },
+  ai2: {
+    cardBg: "#991b3d",
+    cardSpine: "#f43f5e",
+    cardInk: LIGHT_INK,
+    accent: "#f43f5e",
+    verified: false,
+    sourceNote: "Distinct deep rose for Allen Institute for AI (AI2).",
+  },
+  "swiss-ai": {
+    cardBg: "#b91c1c",
+    cardSpine: "#fca5a5",
+    cardInk: LIGHT_INK,
+    accent: "#dc2626",
+    verified: false,
+    sourceNote: "Distinct Swiss crimson for Swiss AI Initiative (Apertus).",
+  },
 };
 
 export function getCompanyPalette(slug: string): BrandPalette {

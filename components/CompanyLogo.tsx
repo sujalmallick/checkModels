@@ -401,6 +401,49 @@ export const CompanyLogo = memo(function CompanyLogo({
         </svg>
       );
 
+    case "reflection":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <path d="M4 17V7l6 5-6 5Z" fill="currentColor" stroke="none" />
+          <path d="M20 17V7l-6 5 6 5Z" fill="currentColor" fillOpacity="0.45" stroke="none" />
+        </svg>
+      );
+
+    case "openbmb":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <rect x="3" y="3" width="18" height="18" rx="4" />
+          <circle cx="12" cy="12" r="4" fill="currentColor" stroke="none" />
+        </svg>
+      );
+
+    case "inclusionai":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <circle cx="9" cy="12" r="5" />
+          <circle cx="15" cy="12" r="5" />
+        </svg>
+      );
+
+    case "ai2":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none">
+          <path
+            d="M4 18 9.5 6h2L17 18h-2.3l-1.2-2.9H7.5L6.3 18H4Zm4.3-4.9h4.4L10.5 8l-2.2 5.1Z"
+            fill="currentColor"
+          />
+          <circle cx="19" cy="7.5" r="2" fill="currentColor" />
+        </svg>
+      );
+
+    case "swiss-ai":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none">
+          <rect x="2" y="2" width="20" height="20" rx="4" fill="currentColor" fillOpacity="0.16" />
+          <path d="M10 6h4v4h4v4h-4v4h-4v-4H6v-4h4V6Z" fill="currentColor" />
+        </svg>
+      );
+
     default:
       return (
         <svg {...common} viewBox="0 0 24 24">
