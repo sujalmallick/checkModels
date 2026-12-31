@@ -43,7 +43,12 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
     const raw = searchParams.get("models") ?? searchParams.get("compare");
     if (!raw) return [];
     return Array.from(
-      new Set(raw.split(",").filter((s) => models.some((m) => m.slug === s))),
+      new Set(
+        raw
+          .split(",")
+          .map((s) => s.trim())
+          .filter((s) => models.some((m) => m.slug === s)),
+      ),
     ).slice(0, MAX_COMPARE_MODELS);
   });
   const [workloadParams, setWorkloadParams] = useState<WorkloadParams>(() => {

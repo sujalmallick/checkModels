@@ -418,7 +418,7 @@ export function ListView({
             {lastUpdatedLabel}
           </span>
           <span className="flex flex-wrap items-center gap-2">
-            <span>Pricing: official provider pages &amp; OpenRouter</span>
+            <span>Pricing: official provider pages</span>
             <span aria-hidden="true">·</span>
             <span>
               Benchmarks:{" "}
@@ -426,7 +426,7 @@ export function ListView({
                 href="/benchmarks"
                 className="underline decoration-[var(--line)] underline-offset-2 hover:text-[var(--ink)]"
               >
-                LiveBench &amp; lab releases
+                Independent &amp; lab releases
               </Link>
             </span>
             <span aria-hidden="true">·</span>

@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { CANONICAL_ROUTES } from "@/lib/navigation";
 
 export default function ErrorPage({
+  error,
   reset,
 }: {
   error: Error & { digest?: string };
@@ -20,6 +22,9 @@ export default function ErrorPage({
         Something went wrong while loading this page. Your request was safe, and you can try again
         in a moment.
       </p>
+      {error.digest && (
+        <p className="mt-2 font-mono text-xs text-[var(--mute)]">Reference: {error.digest}</p>
+      )}
       <div className="mt-6 flex flex-wrap gap-3">
         <button
           type="button"
@@ -29,7 +34,7 @@ export default function ErrorPage({
           Try again
         </button>
         <Link
-          href="/"
+          href={CANONICAL_ROUTES.orbit.href}
           className="inline-flex h-10 items-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-5 text-sm font-medium text-[var(--ink)]"
         >
           Back to home

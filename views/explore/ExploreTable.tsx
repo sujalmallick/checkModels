@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { TermHint } from "@/components/TermHint";
+import { MAX_COMPARE_MODELS } from "@/lib/compare-matrix";
 import type { ChartPoint } from "@/lib/data/explore-fixture";
 import { formatPrice, formatTokens } from "@/lib/pricing";
 
@@ -208,7 +209,7 @@ export function ExploreTable({ points, pinnedSlugs, onTogglePin, onHoverSlug }: 
                           <button
                             type="button"
                             onClick={() => onTogglePin(p.slug)}
-                            disabled={!isPinned && pinnedSlugs.length >= 3}
+                            disabled={!isPinned && pinnedSlugs.length >= MAX_COMPARE_MODELS}
                             className={`rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors ${
                               isPinned
                                 ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"

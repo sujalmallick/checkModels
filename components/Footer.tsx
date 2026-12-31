@@ -49,24 +49,13 @@ export function Footer({ onSelectView }: FooterProps) {
               Minimal AI model directory with source-linked pricing and benchmarks.
             </p>
             <p className="text-xs leading-relaxed text-[var(--mute)]">
-              Pricing:{" "}
-              <a
-                href="https://openrouter.ai/models"
-                target="_blank"
-                rel="noopener noreferrer"
+              Pricing: official provider pages. Benchmarks:{" "}
+              <Link
+                href="/benchmarks"
                 className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
               >
-                OpenRouter
-              </a>{" "}
-              and primary provider pages. Benchmarks:{" "}
-              <a
-                href="https://livebench.ai/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline decoration-[var(--line)] underline-offset-4 hover:text-[var(--ink)]"
-              >
-                LiveBench
-              </a>{" "}
+                independent evaluations
+              </Link>{" "}
               and lab-reported release posts.
             </p>
             <p className="text-xs text-[var(--mute)]">
@@ -84,7 +73,10 @@ export function Footer({ onSelectView }: FooterProps) {
           </div>
 
           {/* Modular Canonical Link Groups */}
-          <div className="grid grid-cols-2 gap-8 text-sm sm:grid-cols-3 sm:gap-12">
+          <nav
+            aria-label="Footer"
+            className="grid grid-cols-2 gap-8 text-sm sm:grid-cols-3 sm:gap-12"
+          >
             <div className="space-y-2">
               <p className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
                 Views
@@ -161,7 +153,7 @@ export function Footer({ onSelectView }: FooterProps) {
                 </li>
               </ul>
             </div>
-          </div>
+          </nav>
         </div>
       </div>
     </footer>
