@@ -486,7 +486,7 @@ describe("Batch 2 backend, JSON-LD, OG & staging review", () => {
     expect(benchmarksHtml).toContain('<script type="application/ld+json">');
   });
 
-  it("uses dynamic getModel for OpenGraph image and falls back cleanly on DB error", async () => {
+  it("uses dynamic getModel for OpenGraph image and returns 503 no-store on DB error", async () => {
     const dbOnlyModel = {
       ...MODELS[0]!,
       slug: "dynamic-db-model",
@@ -501,18 +501,25 @@ describe("Batch 2 backend, JSON-LD, OG & staging review", () => {
     const okMarkup = renderToStaticMarkup(mocks.ogImages[0]!.element as React.ReactElement);
     expect(okMarkup).toContain("Dynamic DB Model");
     expect(okMarkup).toContain("Dynamic Lab");
+    expect(okMarkup).toContain("#121211");
+    expect(mocks.ogImages[0]!.options).toMatchObject({
+      headers: {
+        "Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+      },
+    });
 
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     mocks.repoGetModelImpl = async () => {
       throw new Error("Transient DB error");
     };
-    await OpenGraphImage({ params: Promise.resolve({ model: "dynamic-db-model" }) });
-    expect(mocks.ogImages).toHaveLength(2);
+    const errorRes = await OpenGraphImage({
+      params: Promise.resolve({ model: "dynamic-db-model" }),
+    });
+    expect(mocks.ogImages).toHaveLength(1);
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("opengraph_get_model_failed"));
     errorSpy.mockRestore();
-    const fallbackMarkup = renderToStaticMarkup(mocks.ogImages[1]!.element as React.ReactElement);
-    expect(fallbackMarkup).toContain("checkModels");
-    expect(fallbackMarkup).toContain("AI Model Directory");
+    expect(errorRes.status).toBe(503);
+    expect(errorRes.headers.get("cache-control")).toBe("no-store");
   });
 
   it("renders accurate generic error boundary copy without blaming the database", () => {

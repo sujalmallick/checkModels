@@ -8,7 +8,7 @@ import { CategoryBenchmarksView } from "@/components/CategoryBenchmarksView";
 import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 export const metadata: Metadata = buildSubpageMetadata({
   title: "Benchmarks Explained | checkModels",

@@ -32,7 +32,7 @@ import { Footer } from "@/components/Footer";
 import { SubpageHeader } from "@/components/SubpageHeader";
 import { TermHint } from "@/components/TermHint";
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 interface ModelPageProps {
   params: Promise<{ model: string }>;
@@ -168,7 +168,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
         <ModelDetailTabs
           panels={{
             overview: (
-              <div aria-labelledby="overview-heading">
+              <div>
                 <h2 id="overview-heading" className="sr-only">
                   Overview
                 </h2>
@@ -270,7 +270,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               </div>
             ),
             specs: (
-              <div aria-labelledby="specs-heading">
+              <div>
                 <h2 id="specs-heading" className="font-display text-xl font-semibold">
                   Specifications
                 </h2>
@@ -361,7 +361,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               </div>
             ),
             "cost-calculator": (
-              <div aria-labelledby="cost-calculator-heading">
+              <div>
                 <WorkloadCostCalculator
                   models={[model]}
                   allModels={slimAllModels}
@@ -370,12 +370,12 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               </div>
             ),
             "api-setup": (
-              <div aria-labelledby="api-snippets-heading">
+              <div>
                 <ApiCodeSnippets model={model} />
               </div>
             ),
             "price-history": (
-              <div aria-labelledby="pricing-heading">
+              <div>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
                     <h2 id="pricing-heading" className="font-display text-xl font-semibold">
@@ -513,7 +513,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
               </div>
             ),
             benchmarks: (
-              <div aria-labelledby="benchmarks-heading">
+              <div>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <h2 id="benchmarks-heading" className="font-display text-xl font-semibold">
                     Benchmarks

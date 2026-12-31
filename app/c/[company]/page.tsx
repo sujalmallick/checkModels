@@ -13,7 +13,7 @@ import { Footer } from "@/components/Footer";
 import { StaticModelRow, StaticModelRowHeader } from "@/components/StaticModelRow";
 import { SubpageHeader } from "@/components/SubpageHeader";
 
-export const revalidate = 300;
+export const revalidate = 3600;
 
 interface CompanyPageProps {
   params: Promise<{ company: string }>;
@@ -21,7 +21,7 @@ interface CompanyPageProps {
 
 export async function generateStaticParams() {
   const all = await getCompanies();
-  return all.map((c) => ({ company: c.slug }));
+  return all.filter((c) => c.slug !== "alibaba-qwen").map((c) => ({ company: c.slug }));
 }
 
 export async function generateMetadata({ params }: CompanyPageProps): Promise<Metadata> {

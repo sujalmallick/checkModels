@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { SITE_URL } from "@/lib/seo";
 
 export const alt = "checkModels — AI Model Directory";
 export const size = {
@@ -63,7 +64,7 @@ export default function OpenGraphImage() {
             padding: "8px 18px",
           }}
         >
-          checkmodels.dev
+          {new URL(SITE_URL).host}
         </span>
       </div>
 
@@ -108,8 +109,8 @@ export default function OpenGraphImage() {
           color: "#9b978e",
         }}
       >
-        <span>Pricing: OpenRouter &amp; primary providers</span>
-        <span>Benchmarks: LiveBench · Lab-reported</span>
+        <span>Pricing: official provider rates</span>
+        <span>Benchmarks: independent &amp; lab-reported</span>
       </div>
     </div>,
     { ...size },
