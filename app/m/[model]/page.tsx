@@ -165,50 +165,31 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                   Overview
                 </h2>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-5 text-center">
+                  <div className="flex flex-col items-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-5 text-center">
                     <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">
-                      Pricing (1M tokens)
+                      Pricing (1M)
                     </p>
-                    <p className="mt-2 font-mono text-lg font-semibold tabular-nums text-[var(--ink)]">
+                    <p className="mt-2.5 font-mono text-base font-semibold tabular-nums text-[var(--ink)] whitespace-nowrap">
                       {model.inputPerMtok !== null || model.outputPerMtok !== null
                         ? `${formatPrice(model.inputPerMtok)} / ${formatPrice(model.outputPerMtok)}`
                         : "Not published"}
                     </p>
-                    <p className="mt-1 text-xs text-[var(--mute)]">
+                    <p className="mt-1.5 text-xs text-[var(--mute)]">
                       Blended{" "}
                       <span className="font-mono text-[var(--ink)]">{formatPrice(blended)}</span>
-                      {chat10kUsd !== null && (
-                        <>
-                          {" "}
-                          · 10K chats{" "}
-                          <span className="font-mono text-[var(--ink)]">
-                            {formatUsd(chat10kUsd)}
-                          </span>
-                        </>
-                      )}
                     </p>
-                    {safePriceSourceUrl && (
-                      <a
-                        href={safePriceSourceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="mt-1 text-[11px] text-[var(--mute)] underline underline-offset-2 hover:text-[var(--ink)]"
-                      >
-                        {pricingSourceNote} ↗
-                      </a>
-                    )}
                   </div>
 
-                  <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-5 text-center">
+                  <div className="flex flex-col items-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-5 text-center">
                     <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">
-                      Context &amp; Output
+                      Context
                     </p>
-                    <p className="mt-2 font-mono text-lg font-semibold tabular-nums text-[var(--ink)]">
+                    <p className="mt-2.5 font-mono text-base font-semibold tabular-nums text-[var(--ink)] whitespace-nowrap">
                       {model.contextTokens !== null
-                        ? `${formatTokens(model.contextTokens)} context`
+                        ? `${formatTokens(model.contextTokens)} tokens`
                         : "Not published"}
                     </p>
-                    <p className="mt-1 text-xs text-[var(--mute)]">
+                    <p className="mt-1.5 text-xs text-[var(--mute)]">
                       Max output{" "}
                       <span className="font-mono text-[var(--ink)]">
                         {formatTokens(model.maxOutputTokens)}
@@ -216,32 +197,53 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                     </p>
                   </div>
 
-                  <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-5 text-center">
+                  <div className="flex flex-col items-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-5 text-center">
                     <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">
-                      Access &amp; Hosting
+                      Access
                     </p>
-                    <p className="mt-2 text-sm font-semibold text-[var(--ink)]">
+                    <p className="mt-2.5 text-base font-semibold text-[var(--ink)] whitespace-nowrap">
                       {formatAccessLabel(model.openWeights, model.license, "Closed")}
                     </p>
-                    <p className="mt-1 font-mono text-xs text-[var(--mute)]">
+                    <p className="mt-1.5 text-xs text-[var(--mute)]">
                       {localMemoryTiers?.[0]
-                        ? `${model.parameterCountB}B · ~${localMemoryTiers[0].gb} GB 4-bit`
+                        ? `${model.parameterCountB}B · ~${localMemoryTiers[0].gb} GB`
                         : model.parameterCountB !== null
-                          ? `${model.parameterCountB}B parameters`
-                          : "Parameters unpublished"}
+                          ? `${model.parameterCountB}B params`
+                          : "Params unpublished"}
                     </p>
                   </div>
 
-                  <div className="flex flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-5 text-center">
+                  <div className="flex flex-col items-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-5 text-center">
                     <p className="text-[11px] uppercase tracking-wider text-[var(--mute)]">
-                      Modalities &amp; Speed
+                      Modalities
                     </p>
-                    <p className="mt-2 text-sm font-semibold capitalize text-[var(--ink)]">
+                    <p className="mt-2.5 text-sm font-semibold capitalize leading-snug text-[var(--ink)]">
                       {inputModalitiesLabel} → {outputModalitiesLabel}
                     </p>
-                    <p className="mt-1 font-mono text-xs text-[var(--mute)]">{modalitiesSubline}</p>
+                    <p className="mt-1.5 text-xs text-[var(--mute)]">{modalitiesSubline}</p>
                   </div>
                 </div>
+                {(safePriceSourceUrl || chat10kUsd !== null) && (
+                  <p className="mt-2.5 text-center text-[11px] text-[var(--mute)]">
+                    {chat10kUsd !== null && (
+                      <>
+                        Est. 10K chats:{" "}
+                        <span className="font-mono text-[var(--ink)]">{formatUsd(chat10kUsd)}</span>
+                      </>
+                    )}
+                    {chat10kUsd !== null && safePriceSourceUrl && " · "}
+                    {safePriceSourceUrl && (
+                      <a
+                        href={safePriceSourceUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline underline-offset-2 hover:text-[var(--ink)]"
+                      >
+                        {pricingSourceNote} ↗
+                      </a>
+                    )}
+                  </p>
+                )}
                 <MigrationFinder model={model} allModels={slimAllModels} />
               </div>
             ),
