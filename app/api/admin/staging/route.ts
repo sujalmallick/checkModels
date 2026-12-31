@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { getAdminSession } from "@/lib/auth/admin";
 import { listStagedChanges, StagingReviewError, type StagingState } from "@/lib/db/staging-review";
-import { logError } from "@/lib/logging";
+import { logError, trackSecuritySpike } from "@/lib/logging";
 import { getAdminRateLimiter } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
@@ -19,6 +19,7 @@ const DateParamSchema = z
 export async function GET(request: Request) {
   const session = await getAdminSession();
   if (!session) {
+    trackSecuritySpike("auth_401");
     return NextResponse.json(
       { error: "Unauthorized" },
       { status: 401, headers: { "Cache-Control": "no-store" } },

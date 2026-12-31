@@ -25,6 +25,22 @@ function isAuthorized(request: Request): boolean {
  */
 export async function POST(request: Request) {
   const ip = getClientIp(request);
+  const isLoopback = ip === "127.0.0.1" || ip === "::1";
+
+  const unauthorized = () => {
+    trackSecuritySpike("auth_401");
+    return NextResponse.json(
+      { error: "Unauthorized" },
+      { status: 401, headers: { "Cache-Control": "no-store" } },
+    );
+  };
+
+  // On loopback (e.g. untrusted proxy headers), verify auth before burning the
+  // shared bucket so unauthenticated traffic cannot lock out the real caller.
+  if (isLoopback && !isAuthorized(request)) {
+    return unauthorized();
+  }
+
   const limitStatus = await getSensitiveApiRateLimiter().check(`revalidate:${ip}`);
   if (!limitStatus.allowed) {
     trackSecuritySpike("rate_limit_429");
@@ -40,12 +56,8 @@ export async function POST(request: Request) {
     );
   }
 
-  if (!isAuthorized(request)) {
-    trackSecuritySpike("auth_401");
-    return NextResponse.json(
-      { error: "Unauthorized" },
-      { status: 401, headers: { "Cache-Control": "no-store" } },
-    );
+  if (!isLoopback && !isAuthorized(request)) {
+    return unauthorized();
   }
 
   try {

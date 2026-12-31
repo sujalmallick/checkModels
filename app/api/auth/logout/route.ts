@@ -36,17 +36,28 @@ export async function POST(request: Request) {
     );
   }
 
+  let revoked = true;
   const config = getAdminAuthConfig();
   if (config) {
     const store = await cookies();
     const token = store.get(ADMIN_SESSION_COOKIE)?.value;
     const session = verifyAdminSessionToken(token, config.sessionSecret, config.adminGithubId);
     if (session) {
-      await revokeAdminSessionToken(session);
+      revoked = await revokeAdminSessionToken(session);
     }
   }
 
-  const res = NextResponse.json({ ok: true }, { headers: { "Cache-Control": "no-store" } });
+  const res =
+    !revoked && process.env.NODE_ENV === "production"
+      ? NextResponse.json(
+          {
+            ok: false,
+            revoked: false,
+            error: "Session cookie cleared, but server-side revocation failed.",
+          },
+          { status: 503, headers: { "Cache-Control": "no-store" } },
+        )
+      : NextResponse.json({ ok: true, revoked }, { headers: { "Cache-Control": "no-store" } });
   res.cookies.set(ADMIN_SESSION_COOKIE, "", getCookieOptions(0));
   return res;
 }
