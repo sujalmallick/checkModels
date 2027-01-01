@@ -7,12 +7,12 @@ import { getLastUpdatedLabel, resolvePriceCheckedAt } from "@/lib/data/repositor
 import { normalizeSeedDataset } from "@/scripts/seed";
 
 describe("Part A: Seed completeness & truthful public JSON", () => {
-  it("normalizes all 18 companies and 39 models from seed-models.json including Kimi, GLM, MiniMax, MAI, Amazon Ergo, and the 5 new open-weight labs", () => {
+  it("normalizes all 18 companies and 40 models from seed-models.json including Grok 5, Kimi, GLM, MiniMax, MAI, Amazon Ergo, and the 5 new open-weight labs", () => {
     const raw = JSON.parse(readFileSync(resolve(process.cwd(), "seed-models.json"), "utf8"));
     const dataset = normalizeSeedDataset(raw);
 
     expect(dataset.companies).toHaveLength(18);
-    expect(dataset.models).toHaveLength(39);
+    expect(dataset.models).toHaveLength(40);
 
     const companySlugs = dataset.companies.map((c) => c.slug);
     expect(companySlugs).toEqual(
@@ -49,6 +49,7 @@ describe("Part A: Seed completeness & truthful public JSON", () => {
     expect(modelNames.some((n) => /llada3\.0-live/i.test(n))).toBe(true);
     expect(modelNames.some((n) => /olmo 3/i.test(n))).toBe(true);
     expect(modelNames.some((n) => /apertus/i.test(n))).toBe(true);
+    expect(modelNames.some((n) => /grok 5/i.test(n))).toBe(true);
   });
 
   it("strips Artificial Analysis-derived scores from public JSON payload", () => {
