@@ -18,6 +18,13 @@ import {
 } from "@/lib/db/schema";
 import { readBoundedText } from "@/lib/api/read-bounded-text";
 import { stripControlChars, validateIngestionUrl } from "@/lib/security/sanitize";
+import {
+  companyNameKey,
+  isMergedModelStatus,
+  mergedTargetSlug,
+  stripVendorApiId,
+} from "@/lib/model-identity";
+import { stripMarkdownLinks } from "@/lib/model-display";
 
 export const MAX_AUTO_PRICE_RATIO = 3;
 export const SCHEMA_DRIFT_MAX_DROP_RATIO = 0.5;
@@ -534,7 +541,7 @@ function toPerMtokString(perTokenRaw: string | undefined): string | null {
 
 function cleanModelDescription(raw: string | null | undefined): string | null {
   if (typeof raw !== "string") return null;
-  const cleaned = stripControlChars(raw).trim().slice(0, 2000).trim();
+  const cleaned = stripMarkdownLinks(stripControlChars(raw)).trim().slice(0, 2000).trim();
   return cleaned.length > 0 ? cleaned : null;
 }
 
@@ -721,6 +728,7 @@ export function areAaScoresUnchanged(
 export interface ExistingModelIdentifiers {
   slugs?: Set<string>;
   apiIds?: Set<string>;
+  nameKeys?: Set<string>;
 }
 
 export function selectTrackedOpenRouterModels(
@@ -776,9 +784,17 @@ export function selectTrackedOpenRouterModels(
       const list = byCompany.get(companyMeta.slug) ?? [];
       for (const entry of list) {
         const modelSlug = toModelSlug(entry.model.id);
-        const matchesApiId = Boolean(apiIds?.has(entry.model.id));
+        const matchesApiId = Boolean(
+          apiIds?.has(entry.model.id) ||
+          apiIds?.has(`${companyMeta.slug}::api::${stripVendorApiId(entry.model.id)}`),
+        );
         const matchesSlug = Boolean(slugs?.has(modelSlug));
-        if (matchesApiId || matchesSlug) {
+        const matchesName = Boolean(
+          existingIdentifiers?.nameKeys?.has(
+            companyNameKey(companyMeta.slug, entry.model.name, companyMeta.name),
+          ),
+        );
+        if (matchesApiId || matchesSlug || matchesName) {
           if (!selectedIds.has(entry.model.id)) {
             selectedIds.add(entry.model.id);
             selected.push(entry);
@@ -1004,6 +1020,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
           name: models.name,
           apiId: models.apiId,
           status: models.status,
+          companyId: models.companyId,
           contextTokens: models.contextTokens,
           maxOutputTokens: models.maxOutputTokens,
           description: models.description,
@@ -1015,13 +1032,6 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
           .filter((m): m is typeof m & { apiId: string } => Boolean(m.apiId))
           .map((m) => [m.apiId, m]),
       );
-      const selected =
-        orModels.length > 0
-          ? selectTrackedOpenRouterModels(orModels, {
-              slugs: new Set(modelBySlug.keys()),
-              apiIds: new Set(modelByApiId.keys()),
-            })
-          : [];
 
       const preferredAaScoresByModel = new Map<number, Map<string, number>>();
       if (aaModels.length > 0) {
@@ -1059,7 +1069,9 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
         existingPendingStaging,
         existingDeprecationRows,
       ] = await Promise.all([
-        txDb.select({ id: companies.id, slug: companies.slug }).from(companies),
+        txDb
+          .select({ id: companies.id, slug: companies.slug, name: companies.name })
+          .from(companies),
         txDb
           .select({
             id: prices.id,
@@ -1089,6 +1101,41 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
       ]);
 
       const companyIdBySlug = new Map(existingCompanies.map((c) => [c.slug, c.id]));
+      const companySlugById = new Map(existingCompanies.map((c) => [c.id, c.slug]));
+      const companyNameById = new Map(existingCompanies.map((c) => [c.id, c.name]));
+      const canonicalBySlug = new Map(
+        existingModels.filter((m) => !isMergedModelStatus(m.status)).map((m) => [m.slug, m]),
+      );
+      const modelByStrippedApiId = new Map<string, (typeof existingModels)[number]>();
+      const modelByCompanyName = new Map<string, (typeof existingModels)[number]>();
+      const aliasToCanonical = (row: (typeof existingModels)[number]) => {
+        const target = mergedTargetSlug(row.status);
+        return (target ? canonicalBySlug.get(target) : undefined) ?? row;
+      };
+      for (const row of existingModels) {
+        const canonical = aliasToCanonical(row);
+        if (isMergedModelStatus(canonical.status)) continue;
+        const stripped = stripVendorApiId(row.apiId);
+        const companySlug = companySlugById.get(row.companyId);
+        if (stripped && companySlug) {
+          const strippedKey = `${companySlug}::api::${stripped}`;
+          if (!modelByStrippedApiId.has(strippedKey)) {
+            modelByStrippedApiId.set(strippedKey, canonical);
+          }
+        }
+        if (companySlug) {
+          const key = companyNameKey(companySlug, row.name, companyNameById.get(row.companyId));
+          if (!modelByCompanyName.has(key)) modelByCompanyName.set(key, canonical);
+        }
+      }
+      const selected =
+        orModels.length > 0
+          ? selectTrackedOpenRouterModels(orModels, {
+              slugs: new Set(canonicalBySlug.keys()),
+              apiIds: new Set([...modelByApiId.keys(), ...modelByStrippedApiId.keys()]),
+              nameKeys: new Set(modelByCompanyName.keys()),
+            })
+          : [];
 
       const activePriceByModelId = new Map<
         number,
@@ -1225,11 +1272,30 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
         const rawSlug = toModelSlug(model.id);
         if (!rawSlug) continue;
         const canon = model.canonical_slug?.trim();
-        const existingModel =
+        const strippedId = stripVendorApiId(model.id);
+        const canonStrippedId = canon ? stripVendorApiId(canon) : "";
+        const matched =
           modelByApiId.get(model.id) ??
+          (strippedId
+            ? modelByStrippedApiId.get(`${companyMeta.slug}::api::${strippedId}`)
+            : undefined) ??
           modelBySlug.get(rawSlug) ??
-          (canon ? (modelByApiId.get(canon) ?? modelBySlug.get(toModelSlug(canon))) : undefined) ??
+          (canon
+            ? (modelByApiId.get(canon) ??
+              (canonStrippedId
+                ? modelByStrippedApiId.get(`${companyMeta.slug}::api::${canonStrippedId}`)
+                : undefined) ??
+              modelBySlug.get(toModelSlug(canon)))
+            : undefined) ??
+          modelByCompanyName.get(
+            companyNameKey(
+              companyMeta.slug,
+              cleanDisplayName(model.name, companyMeta.name),
+              companyMeta.name,
+            ),
+          ) ??
           null;
+        const existingModel = matched ? aliasToCanonical(matched) : null;
         const slug = existingModel?.slug ?? rawSlug;
         if (processedSlugs.has(slug)) {
           continue;
@@ -1317,12 +1383,20 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             name: displayName,
             apiId: safeApiId,
             status: "active",
+            companyId,
             contextTokens,
             maxOutputTokens,
             description,
           };
           modelBySlug.set(slug, newModelEntry);
           modelByApiId.set(model.id, newModelEntry);
+          if (strippedId) {
+            modelByStrippedApiId.set(`${companyMeta.slug}::api::${strippedId}`, newModelEntry);
+          }
+          modelByCompanyName.set(
+            companyNameKey(companyMeta.slug, displayName, companyMeta.name),
+            newModelEntry,
+          );
           existingModels.push(newModelEntry);
 
           if (inputPerMtok !== null || outputPerMtok !== null) {

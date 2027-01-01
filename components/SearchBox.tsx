@@ -4,7 +4,7 @@ import { memo, useEffect, useId, useRef, useState } from "react";
 import type { ModelItem } from "@/lib/data/types";
 import type { ParsedQuery } from "@/lib/query";
 import { CompanyLogo } from "@/components/CompanyLogo";
-import { formatPrice } from "@/lib/pricing";
+import { formatTokenPricePair } from "@/lib/pricing";
 
 interface SearchBoxProps {
   value: string;
@@ -213,7 +213,7 @@ export const SearchBox = memo(function SearchBox({
                   <span className="truncate text-xs text-[var(--mute)]">{model.companyName}</span>
                 </span>
                 <span className="shrink-0 font-mono text-xs text-[var(--mute)]">
-                  {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
+                  {formatTokenPricePair(model.inputPerMtok, model.outputPerMtok)}
                 </span>
               </button>
             ))

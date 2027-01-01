@@ -1,5 +1,6 @@
 import type { ModelItem } from "@/lib/data/types";
 import { resolveOllamaEntry, sanitizeModelId } from "@/lib/ollama";
+import { hasPublishedTokenPrice } from "@/lib/pricing";
 
 export type WorkloadPresetId = "chat" | "coding" | "bulk";
 
@@ -103,6 +104,15 @@ export const MAX_CACHE_WRITE_MULTIPLIER = 10;
 
 function isValidPrice(value: number | null): value is number {
   return value !== null && Number.isFinite(value) && value >= 0;
+}
+
+export function formatCompactTokens(total: number): string {
+  if (!Number.isFinite(total) || total < 0) return "0";
+  if (total >= 1_000_000_000_000) return `${(total / 1_000_000_000_000).toFixed(1)}T`;
+  if (total >= 1_000_000_000) return `${(total / 1_000_000_000).toFixed(1)}B`;
+  if (total >= 1_000_000) return `${(total / 1_000_000).toFixed(1)}M`;
+  if (total >= 1_000) return `${Math.round(total / 1_000)}K`;
+  return String(Math.round(total));
 }
 
 function sanitizeNonNegative(value: number, max: number): number {
@@ -214,7 +224,11 @@ export function estimateWorkloadCost(
   model: ModelPricingFields,
   params: WorkloadParams,
 ): WorkloadCostEstimate {
-  if (!isValidPrice(model.inputPerMtok) || !isValidPrice(model.outputPerMtok)) {
+  if (
+    !isValidPrice(model.inputPerMtok) ||
+    !isValidPrice(model.outputPerMtok) ||
+    !hasPublishedTokenPrice(model.inputPerMtok, model.outputPerMtok)
+  ) {
     return {
       hasPricing: false,
       perRequestUsd: null,
@@ -468,7 +482,7 @@ export function findCheaperAlternatives(
     const bIntel = b.intelligenceIndex ?? -Infinity;
     if (bIntel !== aIntel) return bIntel - aIntel;
 
-    if (b.monthlyUsd !== a.monthlyUsd) return b.monthlyUsd - a.monthlyUsd;
+    if (a.monthlyUsd !== b.monthlyUsd) return a.monthlyUsd - b.monthlyUsd;
 
     const aRelease = parseReleaseTimestamp(a.model.releasedAt) ?? -Infinity;
     const bRelease = parseReleaseTimestamp(b.model.releasedAt) ?? -Infinity;

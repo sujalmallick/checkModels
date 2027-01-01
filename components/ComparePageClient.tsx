@@ -19,7 +19,13 @@ import {
   summarizeModelDelta,
 } from "@/lib/compare-matrix";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
-import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import {
+  computeBlendedPrice,
+  formatPrice,
+  formatTokenPricePair,
+  formatTokens,
+  hasPublishedTokenPrice,
+} from "@/lib/pricing";
 import { formatAccessLabel, resolveBestFor } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { TermHint } from "@/components/TermHint";
@@ -120,6 +126,25 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
     [models, selectedSlugs],
   );
 
+  const hasIntelligence = useMemo(
+    () =>
+      models.some(
+        (m) => typeof m.intelligenceIndex === "number" && Number.isFinite(m.intelligenceIndex),
+      ),
+    [models],
+  );
+  const hasSpeed = useMemo(
+    () =>
+      models.some(
+        (m) => typeof m.speedTokensPerSec === "number" && Number.isFinite(m.speedTokensPerSec),
+      ),
+    [models],
+  );
+  const hasTtft = useMemo(
+    () => models.some((m) => typeof m.ttftSeconds === "number" && Number.isFinite(m.ttftSeconds)),
+    [models],
+  );
+
   const blendedPrices = useMemo(
     () => selectedModels.map((m) => computeBlendedPrice(m.inputPerMtok, m.outputPerMtok)),
     [selectedModels],
@@ -138,7 +163,9 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
     () => ({
       blended: findWinnerIndexes(blendedPrices, "min"),
       cached: findWinnerIndexes(
-        selectedModels.map((m) => m.cachedInputPerMtok),
+        selectedModels.map((m) =>
+          hasPublishedTokenPrice(m.inputPerMtok, m.outputPerMtok) ? m.cachedInputPerMtok : null,
+        ),
         "min",
       ),
       context: findWinnerIndexes(
@@ -394,7 +421,7 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
                   </td>
                   {selectedModels.map((m) => (
                     <td key={m.slug} className="py-3 pr-4 font-mono tabular-nums">
-                      {formatPrice(m.inputPerMtok)} / {formatPrice(m.outputPerMtok)}
+                      {formatTokenPricePair(m.inputPerMtok, m.outputPerMtok)}
                     </td>
                   ))}
                 </tr>
@@ -408,7 +435,9 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
                       key={m.slug}
                       className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.cached, idx)}`}
                     >
-                      {formatPrice(m.cachedInputPerMtok)}
+                      {hasPublishedTokenPrice(m.inputPerMtok, m.outputPerMtok)
+                        ? formatPrice(m.cachedInputPerMtok)
+                        : "—"}
                       {winBadge(winners.cached, idx)}
                     </td>
                   ))}
@@ -458,57 +487,63 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
                     </td>
                   ))}
                 </tr>
-                <tr>
-                  <td className="py-3 pr-4 text-xs text-[var(--mute)]">
-                    Intelligence Index
-                    <TermHint termId="intelligence-index" />
-                  </td>
-                  {selectedModels.map((m, idx) => (
-                    <td
-                      key={m.slug}
-                      className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.intelligence, idx)}`}
-                    >
-                      {m.intelligenceIndex !== null && m.intelligenceIndex !== undefined
-                        ? m.intelligenceIndex
-                        : "—"}
-                      {winBadge(winners.intelligence, idx)}
+                {hasIntelligence ? (
+                  <tr>
+                    <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                      Intelligence Index
+                      <TermHint termId="intelligence-index" />
                     </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="py-3 pr-4 text-xs text-[var(--mute)]">
-                    Output speed
-                    <TermHint termId="tokens-per-second" />
-                  </td>
-                  {selectedModels.map((m, idx) => (
-                    <td
-                      key={m.slug}
-                      className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.speed, idx)}`}
-                    >
-                      {m.speedTokensPerSec !== null && m.speedTokensPerSec !== undefined
-                        ? `${Math.round(m.speedTokensPerSec)} tok/s`
-                        : "—"}
-                      {winBadge(winners.speed, idx)}
+                    {selectedModels.map((m, idx) => (
+                      <td
+                        key={m.slug}
+                        className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.intelligence, idx)}`}
+                      >
+                        {m.intelligenceIndex !== null && m.intelligenceIndex !== undefined
+                          ? m.intelligenceIndex
+                          : "—"}
+                        {winBadge(winners.intelligence, idx)}
+                      </td>
+                    ))}
+                  </tr>
+                ) : null}
+                {hasSpeed ? (
+                  <tr>
+                    <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                      Output speed
+                      <TermHint termId="tokens-per-second" />
                     </td>
-                  ))}
-                </tr>
-                <tr>
-                  <td className="py-3 pr-4 text-xs text-[var(--mute)]">
-                    First-token latency
-                    <TermHint termId="ttft" />
-                  </td>
-                  {selectedModels.map((m, idx) => (
-                    <td
-                      key={m.slug}
-                      className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.ttft, idx)}`}
-                    >
-                      {m.ttftSeconds !== null && m.ttftSeconds !== undefined
-                        ? `${m.ttftSeconds.toFixed(2)}s`
-                        : "—"}
-                      {winBadge(winners.ttft, idx)}
+                    {selectedModels.map((m, idx) => (
+                      <td
+                        key={m.slug}
+                        className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.speed, idx)}`}
+                      >
+                        {m.speedTokensPerSec !== null && m.speedTokensPerSec !== undefined
+                          ? `${Math.round(m.speedTokensPerSec)} tok/s`
+                          : "—"}
+                        {winBadge(winners.speed, idx)}
+                      </td>
+                    ))}
+                  </tr>
+                ) : null}
+                {hasTtft ? (
+                  <tr>
+                    <td className="py-3 pr-4 text-xs text-[var(--mute)]">
+                      First-token latency
+                      <TermHint termId="ttft" />
                     </td>
-                  ))}
-                </tr>
+                    {selectedModels.map((m, idx) => (
+                      <td
+                        key={m.slug}
+                        className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.ttft, idx)}`}
+                      >
+                        {m.ttftSeconds !== null && m.ttftSeconds !== undefined
+                          ? `${m.ttftSeconds.toFixed(2)}s`
+                          : "—"}
+                        {winBadge(winners.ttft, idx)}
+                      </td>
+                    ))}
+                  </tr>
+                ) : null}
                 <tr>
                   <td className="py-3 pr-4 text-xs text-[var(--mute)]">
                     Access &amp; license

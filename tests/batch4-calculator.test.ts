@@ -7,7 +7,6 @@ import {
   estimateWorkloadCost,
   findCheaperAlternatives,
   formatSavingsPct,
-  formatUsd,
   getModalityCategory,
   isLegacyGenerationSlug,
   parseWorkloadParamsFromSearchParams,
@@ -124,7 +123,7 @@ describe("estimateWorkloadCost", () => {
     expect(est.annualUsd).toBeCloseTo(748.25, 8);
   });
 
-  it("supports zero-price free models cleanly", () => {
+  it("treats $0/$0 token rows as unpublished rather than free", () => {
     const freeModel = makeModel({
       inputPerMtok: 0,
       outputPerMtok: 0,
@@ -132,12 +131,13 @@ describe("estimateWorkloadCost", () => {
     });
     const est = estimateWorkloadCost(freeModel, WORKLOAD_PRESETS.chat);
 
-    expect(est.hasPricing).toBe(true);
-    expect(est.perRequestUsd).toBe(0);
-    expect(est.dailyUsd).toBe(0);
-    expect(est.monthlyUsd).toBe(0);
-    expect(est.annualUsd).toBe(0);
-    expect(formatUsd(est.monthlyUsd)).toBe("$0.00");
+    expect(est).toEqual({
+      hasPricing: false,
+      perRequestUsd: null,
+      dailyUsd: null,
+      monthlyUsd: null,
+      annualUsd: null,
+    });
   });
 
   it("returns hasPricing: false and null costs when both input and output prices are null", () => {
@@ -568,14 +568,14 @@ describe("findCheaperAlternatives", () => {
       3,
     );
 
-    // Scored + verified come first (tie on II 75 -> closest lower monthlyUsd first), then scored + unverified
+    // Scored + verified come first (tie on II 75 -> cheapest monthlyUsd first), then scored + unverified
     expect(alts.map((a) => a.model.slug)).toEqual([
-      "scored-verified-peer",
       "scored-verified-cheap",
+      "scored-verified-peer",
       "scored-unverified",
     ]);
     expect(alts[0]?.intelligenceIndex).toBe(75);
-    expect(alts[0]?.contextTokens).toBe(131072);
+    expect(alts[0]?.model.slug).toBe("scored-verified-cheap");
     expect(alts[0]?.priceCheckedAt).toBe("2026-12-15");
 
     // Falls back to >365d older model only when no newer valid alternatives exist

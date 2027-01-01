@@ -84,14 +84,16 @@ describe("Wave 3: logic edge cases & consistency", () => {
       outputPerMtok: 6,
     });
 
-    expect(summarizeModelDelta(freeBase, paid)).toContain("Paid ($3/1M)");
+    expect(summarizeModelDelta(freeBase, paid)).not.toContain("Paid ($3/1M)");
+    expect(summarizeModelDelta(freeBase, paid)).not.toContain("Free");
 
     const md = formatCompareMarkdown([freeBase]);
     expect(md).toContain("Free &lt;script&gt;");
     expect(md).toContain("``weird`id``");
-    expect(md).toContain("| Intelligence Index | — |");
-    expect(md).toContain("| Speed | — |");
-    expect(md).toContain("| TTFT | — |");
+    expect(md).toContain("| Input / Output (1M) | — / — |");
+    expect(md).not.toContain("| Intelligence Index |");
+    expect(md).not.toContain("| Speed |");
+    expect(md).not.toContain("| TTFT |");
   });
 
   it("recommendModels keeps only active models and explainModelPick guards non-finite values", () => {

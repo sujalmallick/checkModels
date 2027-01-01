@@ -133,12 +133,21 @@ export function Footer({ onSelectView }: FooterProps) {
               <ul className="space-y-1.5">
                 {FOOTER_RESOURCE_LINKS.map((item) => (
                   <li key={item.href}>
-                    <Link
-                      href={item.href}
-                      className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
-                    >
-                      {item.label}
-                    </Link>
+                    {item.href.startsWith("/api/") ? (
+                      <a
+                        href={item.href}
+                        className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
+                      >
+                        {item.label}
+                      </a>
+                    ) : (
+                      <Link
+                        href={item.href}
+                        className="text-[var(--ink)]/85 underline-offset-4 hover:text-[var(--ink)] hover:underline"
+                      >
+                        {item.label}
+                      </Link>
+                    )}
                   </li>
                 ))}
                 <li>

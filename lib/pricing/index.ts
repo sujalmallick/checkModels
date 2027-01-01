@@ -1,7 +1,11 @@
-export function computeBlendedPrice(
+/**
+ * True when both token prices are finite, non-negative, and not the unpublished
+ * `$0 / $0` pair used by some non-token products (for example per-song models).
+ */
+export function hasPublishedTokenPrice(
   inputPerMtok: number | null,
   outputPerMtok: number | null,
-): number | null {
+): boolean {
   if (
     inputPerMtok === null ||
     outputPerMtok === null ||
@@ -10,9 +14,27 @@ export function computeBlendedPrice(
     inputPerMtok < 0 ||
     outputPerMtok < 0
   ) {
+    return false;
+  }
+  return !(inputPerMtok === 0 && outputPerMtok === 0);
+}
+
+export function formatTokenPricePair(
+  inputPerMtok: number | null,
+  outputPerMtok: number | null,
+): string {
+  if (!hasPublishedTokenPrice(inputPerMtok, outputPerMtok)) return "— / —";
+  return `${formatPrice(inputPerMtok)} / ${formatPrice(outputPerMtok)}`;
+}
+
+export function computeBlendedPrice(
+  inputPerMtok: number | null,
+  outputPerMtok: number | null,
+): number | null {
+  if (!hasPublishedTokenPrice(inputPerMtok, outputPerMtok)) {
     return null;
   }
-  return (3 * inputPerMtok + outputPerMtok) / 4;
+  return (3 * inputPerMtok! + outputPerMtok!) / 4;
 }
 
 export function computeIntelligencePerDollar(

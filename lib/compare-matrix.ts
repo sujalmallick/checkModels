@@ -1,7 +1,13 @@
 import type { ModelItem } from "@/lib/data/types";
 import { expandBenchmarkScores, type ExpandedBenchmarkItem } from "@/lib/benchmarks/format";
 import { formatUsd } from "@/lib/calculator";
-import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import {
+  computeBlendedPrice,
+  formatPrice,
+  formatTokenPricePair,
+  formatTokens,
+  hasPublishedTokenPrice,
+} from "@/lib/pricing";
 import { formatAccessLabel, getSafeExternalUrl, resolveBestFor } from "@/lib/model-display";
 
 export const MAX_COMPARE_MODELS = 4;
@@ -222,11 +228,15 @@ export function formatCompareMarkdown(
     ),
     row(
       "Input / Output (1M)",
-      models.map((m) => `${formatPrice(m.inputPerMtok)} / ${formatPrice(m.outputPerMtok)}`),
+      models.map((m) => formatTokenPricePair(m.inputPerMtok, m.outputPerMtok)),
     ),
     row(
       "Cached input (1M)",
-      models.map((m) => formatPrice(m.cachedInputPerMtok)),
+      models.map((m) =>
+        hasPublishedTokenPrice(m.inputPerMtok, m.outputPerMtok)
+          ? formatPrice(m.cachedInputPerMtok)
+          : "—",
+      ),
     ),
     row(
       "Blended (3:1)",
@@ -252,30 +262,46 @@ export function formatCompareMarkdown(
       "Max output",
       models.map((m) => formatTokens(m.maxOutputTokens)),
     ),
-    row(
-      "Intelligence Index",
-      models.map((m) =>
-        typeof m.intelligenceIndex === "number" && Number.isFinite(m.intelligenceIndex)
-          ? String(m.intelligenceIndex)
-          : "—",
-      ),
-    ),
-    row(
-      "Speed",
-      models.map((m) =>
-        typeof m.speedTokensPerSec === "number" && Number.isFinite(m.speedTokensPerSec)
-          ? `${Math.round(m.speedTokensPerSec)} tok/s`
-          : "—",
-      ),
-    ),
-    row(
-      "TTFT",
-      models.map((m) =>
-        typeof m.ttftSeconds === "number" && Number.isFinite(m.ttftSeconds)
-          ? `${m.ttftSeconds.toFixed(2)}s`
-          : "—",
-      ),
-    ),
+    ...(models.some(
+      (m) => typeof m.intelligenceIndex === "number" && Number.isFinite(m.intelligenceIndex),
+    )
+      ? [
+          row(
+            "Intelligence Index",
+            models.map((m) =>
+              typeof m.intelligenceIndex === "number" && Number.isFinite(m.intelligenceIndex)
+                ? String(m.intelligenceIndex)
+                : "—",
+            ),
+          ),
+        ]
+      : []),
+    ...(models.some(
+      (m) => typeof m.speedTokensPerSec === "number" && Number.isFinite(m.speedTokensPerSec),
+    )
+      ? [
+          row(
+            "Speed",
+            models.map((m) =>
+              typeof m.speedTokensPerSec === "number" && Number.isFinite(m.speedTokensPerSec)
+                ? `${Math.round(m.speedTokensPerSec)} tok/s`
+                : "—",
+            ),
+          ),
+        ]
+      : []),
+    ...(models.some((m) => typeof m.ttftSeconds === "number" && Number.isFinite(m.ttftSeconds))
+      ? [
+          row(
+            "TTFT",
+            models.map((m) =>
+              typeof m.ttftSeconds === "number" && Number.isFinite(m.ttftSeconds)
+                ? `${m.ttftSeconds.toFixed(2)}s`
+                : "—",
+            ),
+          ),
+        ]
+      : []),
     row(
       "Access",
       models.map((m) => formatAccessLabel(m.openWeights, m.license, "Closed")),
