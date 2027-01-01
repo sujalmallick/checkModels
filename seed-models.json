@@ -269,11 +269,23 @@
       "slug": "xai",
       "name": "xAI",
       "sortOrder": 3,
-      "blurb": "One flagship so far.",
+      "blurb": "Grok flagship models for reasoning, coding, and agents.",
       "guide": [
-        "Grok 4.7 is the only model listed. Use it for coding and agents if you already use xAI’s API."
+        "Newest frontier preview (closed beta, 50% off list price): Grok 5 ($2/$6 list, $1/$3 beta, 576K context).",
+        "Stable flagship for coding and agents on xAI’s API: Grok 4.7 (500K context)."
       ],
       "models": [
+        {
+          "name": "Grok 5",
+          "apiId": "grok-5",
+          "contextLabel": "576K",
+          "priceInPerMTok": 2,
+          "priceOutPerMTok": 6,
+          "bestFor": "Frontier reasoning, long-horizon coding, and engineering (closed beta; $1/$3 beta rate, $0.20 cached)",
+          "benchmarks": [
+            "Previewed 31 Dec 2026 (closed beta): 1.8T looped transformer, 576K preview context (1M tier announced post-beta)"
+          ]
+        },
         {
           "name": "Grok 4.7",
           "apiId": "grok-4.7",
