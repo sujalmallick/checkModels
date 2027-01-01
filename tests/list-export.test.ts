@@ -83,11 +83,17 @@ describe("sortListModels", () => {
     }),
   ];
 
-  it("preserves input order in default mode without mutating input", () => {
+  it("sorts default mode with complete priced+context models first, then completeness, newest, and name", () => {
     const originalSlugs = sampleModels.map((m) => m.slug);
     const sorted = sortListModels(sampleModels, "default");
     expect(sorted).not.toBe(sampleModels);
-    expect(sorted.map((m) => m.slug)).toEqual(originalSlugs);
+    expect(sampleModels.map((m) => m.slug)).toEqual(originalSlugs);
+    expect(sorted.map((m) => m.slug)).toEqual([
+      "m-cheap-long",
+      "m-expensive-fast",
+      "m-mid-invalid-date",
+      "m-unpriced",
+    ]);
   });
 
   it("sorts cheapest by blended price (3*in + out)/4 ascending with unpriced last", () => {

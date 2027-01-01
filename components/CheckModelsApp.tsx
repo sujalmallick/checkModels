@@ -14,6 +14,7 @@ import {
   type ExploreFilterState,
 } from "@/lib/filters";
 import { formatStarCount, GITHUB_REPO_URL } from "@/lib/github/stars";
+import { getBenchmarkCoverage } from "@/lib/model-display";
 import { pickOrbitModels } from "@/lib/orbit";
 import { parseQuery } from "@/lib/query";
 import { filterAndSortModels } from "@/lib/query/filter-models";
@@ -97,6 +98,7 @@ export function CheckModelsApp({
   const [exploreFilters, setExploreFilters] = useState<ExploreFilterState>(() =>
     clearExploreFilters(),
   );
+  const benchmarkCoverage = useMemo(() => getBenchmarkCoverage(models), [models]);
 
   // Hydrate URL query params on mount and keep state synced with browser Back/Forward
   useEffect(() => {
@@ -684,6 +686,7 @@ export function CheckModelsApp({
             onSwitchToList={() => setView("list")}
             onShuffle={handleShuffleOrbit}
             mobilePrototype={mobilePrototype}
+            benchmarkCoverage={benchmarkCoverage}
           />
         )}
 
@@ -698,6 +701,7 @@ export function CheckModelsApp({
             compareSlugs={compareSlugs}
             presets={presets}
             lastUpdatedLabel={lastUpdatedLabel}
+            benchmarkCoverage={benchmarkCoverage}
             onSelectCompany={setActiveCompany}
             onSelectPreset={handleSearchChange}
             onToggleNerd={() => setNerdStats((prev) => !prev)}

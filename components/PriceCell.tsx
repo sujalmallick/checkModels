@@ -1,5 +1,10 @@
 import { estimateWorkloadCost, formatUsd, WORKLOAD_PRESETS } from "@/lib/calculator";
-import { formatTokenPricePair, hasPublishedTokenPrice, outputPriceLogRatio } from "@/lib/pricing";
+import {
+  formatPrice,
+  formatTokenPricePair,
+  hasPublishedTokenPrice,
+  outputPriceLogRatio,
+} from "@/lib/pricing";
 
 export type PriceDisplayMode = "per-mtok" | "per-10k-chats";
 
@@ -69,7 +74,7 @@ export function PriceCell({
           !published ? "opacity-35" : ""
         }`}
         aria-hidden="true"
-        title={!published ? "Price not published" : `Output $${outputPerMtok}/1M`}
+        title={!published ? "Price not published" : `Output ${formatPrice(outputPerMtok)}/1M`}
       >
         <div
           className="h-full bg-[var(--ink)] transition-all duration-300"

@@ -1,5 +1,6 @@
+import { expandBenchmarkScores } from "@/lib/benchmarks/format";
 import type { ModelItem } from "@/lib/data/types";
-import { formatTokens } from "@/lib/pricing";
+import { formatTokens, hasPublishedTokenPrice } from "@/lib/pricing";
 
 const REDUNDANT_OPEN_LICENSE_RE = /^open[\s-]*weights?$/i;
 
@@ -27,6 +28,60 @@ export function isOpenRouterSourceUrl(rawUrl: string | null | undefined): boolea
   } catch {
     return false;
   }
+}
+
+/**
+ * True when a model has at least one verified/parseable benchmark score or
+ * finite Intelligence Index value — matches BenchmarkList's empty-state logic.
+ */
+export function hasVerifiedBenchmarkScore(
+  model: Pick<ModelItem, "scores" | "intelligenceIndex">,
+): boolean {
+  if (typeof model.intelligenceIndex === "number" && Number.isFinite(model.intelligenceIndex)) {
+    return true;
+  }
+  return expandBenchmarkScores(model.scores).length > 0;
+}
+
+/**
+ * Computes live benchmark coverage counts from the catalog (never hardcoded).
+ */
+export function getBenchmarkCoverage(
+  models: ReadonlyArray<Pick<ModelItem, "scores" | "intelligenceIndex">>,
+): { scored: number; total: number } {
+  let scored = 0;
+  for (const model of models) {
+    if (hasVerifiedBenchmarkScore(model)) {
+      scored += 1;
+    }
+  }
+  return { scored, total: models.length };
+}
+
+/**
+ * Completeness score (0–8) used to rank complete-data models first in the default list:
+ * input price, output price, context window, API ID, provider/lab, release date,
+ * modality, and at least one verified benchmark score.
+ */
+export function computeModelCompleteness(model: ModelItem): number {
+  let score = 0;
+  const priced = hasPublishedTokenPrice(model.inputPerMtok, model.outputPerMtok);
+  if (priced) score += 2; // input price + output price
+  if (
+    typeof model.contextTokens === "number" &&
+    Number.isFinite(model.contextTokens) &&
+    model.contextTokens > 0
+  ) {
+    score += 1;
+  }
+  if (Boolean(model.apiId?.trim())) score += 1;
+  if (Boolean(model.companySlug?.trim() && model.companyName?.trim())) score += 1;
+  if (Boolean(model.releasedAt?.trim() && /^\d{4}-\d{2}-\d{2}$/.test(model.releasedAt.trim()))) {
+    score += 1;
+  }
+  if (model.modalitiesIn.length > 0 && model.modalitiesOut.length > 0) score += 1;
+  if (hasVerifiedBenchmarkScore(model)) score += 1;
+  return score;
 }
 
 /**

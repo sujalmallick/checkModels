@@ -5,7 +5,11 @@ import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
 import { formatTokens } from "@/lib/pricing";
-import { formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
+import {
+  formatOpenWeightsInline,
+  hasVerifiedBenchmarkScore,
+  resolveBestFor,
+} from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { PriceCell, type PriceDisplayMode } from "@/components/PriceCell";
 import { BenchmarkList } from "@/components/BenchmarkList";
@@ -36,6 +40,7 @@ export const ModelRow = memo(function ModelRow({
 }: ModelRowProps) {
   const { copied, copy } = useCopyToClipboard(1500);
   const openWeightsLabel = formatOpenWeightsInline(model.openWeights, model.license);
+  const hasScore = hasVerifiedBenchmarkScore(model);
 
   const handleNameClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
     // Allow Cmd/Ctrl/Shift/Alt/middle-click to open the real /m/<slug> page natively.
@@ -104,6 +109,11 @@ export const ModelRow = memo(function ModelRow({
               <span className="font-mono">—</span>
             )}
             {openWeightsLabel && <span className="shrink-0">{openWeightsLabel}</span>}
+            {!hasScore && (
+              <span className="shrink-0 rounded-full border border-[var(--line)] bg-[var(--surface)] px-1.5 py-0.5 text-[10px] font-medium leading-none text-[var(--mute)]">
+                No score yet
+              </span>
+            )}
           </div>
         </div>
 

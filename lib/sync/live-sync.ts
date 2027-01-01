@@ -16,7 +16,9 @@ import {
   sources,
   stagingChanges,
 } from "@/lib/db/schema";
+import { formatReleaseChangelogSummary, isPlausibleDeprecationDate } from "@/lib/changelog";
 import { readBoundedText } from "@/lib/api/read-bounded-text";
+import { formatPrice } from "@/lib/pricing";
 import { stripControlChars, validateIngestionUrl } from "@/lib/security/sanitize";
 import {
   companyNameKey,
@@ -786,7 +788,9 @@ export function selectTrackedOpenRouterModels(
         const modelSlug = toModelSlug(entry.model.id);
         const matchesApiId = Boolean(
           apiIds?.has(entry.model.id) ||
-          apiIds?.has(`${companyMeta.slug}::api::${stripVendorApiId(entry.model.id)}`),
+          apiIds?.has(
+            `${companyMeta.slug}::api::${stripVendorApiId(entry.model.id, companyMeta.slug)}`,
+          ),
         );
         const matchesSlug = Boolean(slugs?.has(modelSlug));
         const matchesName = Boolean(
@@ -1024,6 +1028,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
           contextTokens: models.contextTokens,
           maxOutputTokens: models.maxOutputTokens,
           description: models.description,
+          releasedAt: models.releasedAt,
         })
         .from(models);
       const modelBySlug = new Map(existingModels.map((m) => [m.slug, m]));
@@ -1115,8 +1120,8 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
       for (const row of existingModels) {
         const canonical = aliasToCanonical(row);
         if (isMergedModelStatus(canonical.status)) continue;
-        const stripped = stripVendorApiId(row.apiId);
         const companySlug = companySlugById.get(row.companyId);
+        const stripped = stripVendorApiId(row.apiId, companySlug);
         if (stripped && companySlug) {
           const strippedKey = `${companySlug}::api::${stripped}`;
           if (!modelByStrippedApiId.has(strippedKey)) {
@@ -1233,6 +1238,8 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
 
       const handledAaSlugs = new Set<string>();
       const processedSlugs = new Set<string>();
+      const processedApiKeys = new Set<string>();
+      const processedNameKeys = new Set<string>();
 
       const resolveCompanyId = async (
         companyMeta: (typeof TRACKED_COMPANIES)[string],
@@ -1272,8 +1279,8 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
         const rawSlug = toModelSlug(model.id);
         if (!rawSlug) continue;
         const canon = model.canonical_slug?.trim();
-        const strippedId = stripVendorApiId(model.id);
-        const canonStrippedId = canon ? stripVendorApiId(canon) : "";
+        const strippedId = stripVendorApiId(model.id, companyMeta.slug);
+        const canonStrippedId = canon ? stripVendorApiId(canon, companyMeta.slug) : "";
         const matched =
           modelByApiId.get(model.id) ??
           (strippedId
@@ -1297,12 +1304,21 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
           null;
         const existingModel = matched ? aliasToCanonical(matched) : null;
         const slug = existingModel?.slug ?? rawSlug;
-        if (processedSlugs.has(slug)) {
+        const displayName = cleanDisplayName(model.name, companyMeta.name);
+        const runApiKey = strippedId ? `${companyMeta.slug}::api::${strippedId}` : "";
+        const runNameKey = companyNameKey(companyMeta.slug, displayName, companyMeta.name);
+        if (
+          processedSlugs.has(slug) ||
+          (runApiKey && processedApiKeys.has(runApiKey)) ||
+          (runNameKey && !runNameKey.endsWith("::") && processedNameKeys.has(runNameKey))
+        ) {
+          warnings.push(`Skipped duplicate listing "${model.id}" (${displayName}) -> "${slug}"`);
           continue;
         }
         processedSlugs.add(slug);
+        if (runApiKey) processedApiKeys.add(runApiKey);
+        if (runNameKey && !runNameKey.endsWith("::")) processedNameKeys.add(runNameKey);
         const safeApiId = stripControlChars(model.id).trim();
-        const displayName = cleanDisplayName(model.name, companyMeta.name);
         const releasedAt = model.created ? new Date(model.created * 1000).toISOString() : null;
         const cleanModalitiesIn = (model.architecture?.input_modalities ?? ["text"])
           .map((m) => stripControlChars(m).trim())
@@ -1387,6 +1403,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             contextTokens,
             maxOutputTokens,
             description,
+            releasedAt: releasedAt ? new Date(releasedAt) : null,
           };
           modelBySlug.set(slug, newModelEntry);
           modelByApiId.set(model.id, newModelEntry);
@@ -1445,7 +1462,7 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
           changelogInserts.push({
             modelId: newModelId,
             kind: "release",
-            summary: `Auto-published new model ${displayName} (OpenRouter)`,
+            summary: formatReleaseChangelogSummary(displayName, releasedAt, now, "OpenRouter"),
             happenedAt: now,
           });
 
@@ -1563,20 +1580,27 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
                 next: nextPair,
               });
 
-              const deltaText =
-                currentPair?.inputPerMtok != null &&
-                currentPair.outputPerMtok != null &&
-                nextPair.inputPerMtok !== null &&
-                nextPair.outputPerMtok !== null
-                  ? `: $${currentPair.inputPerMtok} / $${currentPair.outputPerMtok} → $${nextPair.inputPerMtok} / $${nextPair.outputPerMtok}`
-                  : "";
+              const hasInOutChange =
+                currentPair === null ||
+                currentPair.inputPerMtok !== nextPair.inputPerMtok ||
+                currentPair.outputPerMtok !== nextPair.outputPerMtok;
 
-              changelogInserts.push({
-                modelId: existingModelId,
-                kind: "price",
-                summary: `Auto-updated pricing for ${displayName}${deltaText} (OpenRouter)`,
-                happenedAt: now,
-              });
+              if (hasInOutChange) {
+                const deltaText =
+                  currentPair?.inputPerMtok != null &&
+                  currentPair.outputPerMtok != null &&
+                  nextPair.inputPerMtok !== null &&
+                  nextPair.outputPerMtok !== null
+                    ? `: ${formatPrice(currentPair.inputPerMtok)} / ${formatPrice(currentPair.outputPerMtok)} → ${formatPrice(nextPair.inputPerMtok)} / ${formatPrice(nextPair.outputPerMtok)}`
+                    : "";
+
+                changelogInserts.push({
+                  modelId: existingModelId,
+                  kind: "price",
+                  summary: `Auto-updated pricing for ${displayName}${deltaText} (OpenRouter)`,
+                  happenedAt: now,
+                });
+              }
 
               auditLogInserts.push({
                 actorGithubId: "auto-sync",
@@ -1617,22 +1641,31 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
             ? stripControlChars(model.expiration_date).trim().slice(0, 64)
             : "";
         if (rawExpiration && existingModel?.status === "active") {
-          const existingDeprecations = deprecationSummariesByModelId.get(existingModelId) ?? [];
-          const alreadyLogged = existingDeprecations.some((summary) =>
-            summary.includes(rawExpiration),
-          );
-          if (!alreadyLogged) {
-            const summary = `OpenRouter scheduled deprecation for ${displayName} on ${rawExpiration}`;
-            changelogInserts.push({
-              modelId: existingModelId,
-              kind: "deprecation",
-              summary,
-              happenedAt: now,
-            });
-            existingDeprecations.push(summary);
-            deprecationSummariesByModelId.set(existingModelId, existingDeprecations);
-            recordedDeprecations += 1;
-            warnings.push(`Deprecation notice recorded for ${slug} (${rawExpiration})`);
+          const releaseIso = existingModel.releasedAt
+            ? existingModel.releasedAt.toISOString().slice(0, 10)
+            : (releasedAt?.slice(0, 10) ?? null);
+          if (!isPlausibleDeprecationDate(rawExpiration, releaseIso)) {
+            warnings.push(
+              `Ignored implausible deprecation date "${rawExpiration}" for ${slug} (released ${releaseIso ?? "unknown"})`,
+            );
+          } else {
+            const existingDeprecations = deprecationSummariesByModelId.get(existingModelId) ?? [];
+            const alreadyLogged = existingDeprecations.some((summary) =>
+              summary.includes(rawExpiration),
+            );
+            if (!alreadyLogged) {
+              const summary = `OpenRouter scheduled deprecation for ${displayName} on ${rawExpiration}`;
+              changelogInserts.push({
+                modelId: existingModelId,
+                kind: "deprecation",
+                summary,
+                happenedAt: now,
+              });
+              existingDeprecations.push(summary);
+              deprecationSummariesByModelId.set(existingModelId, existingDeprecations);
+              recordedDeprecations += 1;
+              warnings.push(`Deprecation notice recorded for ${slug} (${rawExpiration})`);
+            }
           }
         }
 

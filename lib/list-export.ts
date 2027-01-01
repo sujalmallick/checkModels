@@ -1,5 +1,6 @@
 import type { ModelItem } from "@/lib/data/types";
-import { computeBlendedPrice } from "@/lib/pricing";
+import { computeModelCompleteness } from "@/lib/model-display";
+import { computeBlendedPrice, hasPublishedTokenPrice } from "@/lib/pricing";
 
 export type ListSortMode = "default" | "cheapest" | "fastest" | "context" | "newest";
 
@@ -74,11 +75,37 @@ function parseReleasedTimestamp(releasedAt: string | null | undefined): number |
 
 /**
  * Sorts model items for the list view without mutating the input array.
+ * Default order places models with published pricing AND context window first,
+ * ranked by data completeness, then newest valid release date, then name.
  * Missing, unpriced, unscored, or invalid values are always placed last.
  */
 export function sortListModels(models: ModelItem[], sortMode: ListSortMode): ModelItem[] {
   if (sortMode === "default") {
-    return [...models];
+    return [...models].sort((a, b) => {
+      const aCore =
+        hasPublishedTokenPrice(a.inputPerMtok, a.outputPerMtok) &&
+        typeof a.contextTokens === "number" &&
+        Number.isFinite(a.contextTokens) &&
+        a.contextTokens > 0;
+      const bCore =
+        hasPublishedTokenPrice(b.inputPerMtok, b.outputPerMtok) &&
+        typeof b.contextTokens === "number" &&
+        Number.isFinite(b.contextTokens) &&
+        b.contextTokens > 0;
+      if (aCore !== bCore) return aCore ? -1 : 1;
+
+      const compDiff = computeModelCompleteness(b) - computeModelCompleteness(a);
+      if (compDiff !== 0) return compDiff;
+
+      const dateDiff = compareNullableNumbers(
+        parseReleasedTimestamp(a.releasedAt),
+        parseReleasedTimestamp(b.releasedAt),
+        "desc",
+      );
+      if (dateDiff !== 0) return dateDiff;
+
+      return a.name.localeCompare(b.name);
+    });
   }
 
   return [...models].sort((a, b) => {

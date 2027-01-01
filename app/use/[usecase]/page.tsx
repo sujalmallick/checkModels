@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getModels } from "@/lib/data/repository";
-import { slimModelsForClient } from "@/lib/model-display";
+import { getBenchmarkCoverage, slimModelsForClient } from "@/lib/model-display";
 import { CANONICAL_ROUTES, USE_CASE_NAV_LINKS } from "@/lib/navigation";
 import {
   buildBreadcrumbJsonLd,
@@ -43,6 +43,7 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
   if (!entry) notFound();
 
   const allModels = await getModels();
+  const coverage = getBenchmarkCoverage(allModels);
   const matchingModels = allModels.filter(entry.filter);
   const breadcrumbLd = buildBreadcrumbJsonLd([
     { name: "Home", path: "/" },
@@ -93,6 +94,13 @@ export default async function UseCasePage({ params }: UseCasePageProps) {
           </p>
           <h1 className="font-display text-4xl font-semibold tracking-tight">{entry.title}</h1>
           <p className="max-w-2xl text-base text-[var(--mute)]">{entry.summary}</p>
+          <p
+            role="note"
+            className="inline-flex max-w-2xl items-center rounded-xl border border-[var(--line)] bg-[var(--surface)] px-3 py-1.5 text-xs text-[var(--mute)]"
+          >
+            Ranked among models with verified benchmark scores ({coverage.scored} of{" "}
+            {coverage.total}). Newer models without verified scores are not ranked yet.
+          </p>
           {entry.slug === "run-it-yourself" && (
             <p className="text-xs text-[var(--mute)]">
               Running locally? Open any model&apos;s{" "}

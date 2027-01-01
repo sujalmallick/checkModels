@@ -32,6 +32,7 @@ interface ListViewProps {
   compareSlugs: string[];
   presets: UsePickerPreset[];
   lastUpdatedLabel?: string;
+  benchmarkCoverage?: { scored: number; total: number };
   onSelectCompany: (slug: CompanySlug | "all") => void;
   onSelectPreset: (query: string) => void;
   onToggleNerd: () => void;
@@ -72,6 +73,7 @@ export function ListView({
   compareSlugs,
   presets,
   lastUpdatedLabel,
+  benchmarkCoverage,
   onSelectCompany,
   onSelectPreset,
   onToggleNerd,
@@ -179,6 +181,14 @@ export function ListView({
                 {companies.length} {companies.length === 1 ? "lab" : "labs"}
               </span>
             </div>
+            {benchmarkCoverage && benchmarkCoverage.total > 0 && (
+              <Link
+                href="/benchmarks"
+                className="rounded-full border border-[var(--line)] bg-[var(--paper)]/60 px-2.5 py-0.5 text-[11px] font-medium text-[var(--mute)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
+              >
+                Benchmarks for {benchmarkCoverage.scored} of {benchmarkCoverage.total} models
+              </Link>
+            )}
           </div>
           <p className="mt-1 text-sm text-[var(--mute)]">
             Every active model across all tracked AI labs—sort by cost, context, or release date
@@ -243,10 +253,20 @@ export function ListView({
       )}
 
       {isSearching && (
-        <p className="border-b border-[var(--line)] py-3 text-xs text-[var(--mute)]">
-          Showing {visibleModels.length} matching {visibleModels.length === 1 ? "model" : "models"}{" "}
-          across all companies
-        </p>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--line)] py-3 text-xs text-[var(--mute)]">
+          <p>
+            Showing {visibleModels.length} matching{" "}
+            {visibleModels.length === 1 ? "model" : "models"} across all companies
+          </p>
+          {benchmarkCoverage && benchmarkCoverage.total > 0 && (
+            <Link
+              href="/benchmarks"
+              className="rounded-full border border-[var(--line)] bg-[var(--surface)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--mute)] transition-colors hover:border-[var(--ink)] hover:text-[var(--ink)]"
+            >
+              Benchmarks for {benchmarkCoverage.scored} of {benchmarkCoverage.total} models
+            </Link>
+          )}
+        </div>
       )}
 
       {/* Sort, Quality Floor & Export toolbar */}

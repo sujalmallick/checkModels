@@ -823,8 +823,8 @@ describe("OpenRouter catalog selection & AA deduplication", () => {
       const releases = insertedChangelog.filter((c) => c.kind === "release");
       expect(releases).toHaveLength(3);
       expect(
-        releases.some(
-          (r) => r.summary === "Auto-published new model DeepSeek R2 (free) (OpenRouter)",
+        releases.some((r) =>
+          /^(?:New model|Added to directory): DeepSeek R2 \(free\)/.test(String(r.summary ?? "")),
         ),
       ).toBe(true);
 
