@@ -10,7 +10,7 @@ interface SortOption {
 
 const SORT_OPTIONS: readonly SortOption[] = [
   { value: "default", label: "Default" },
-  { value: "cheapest", label: "Cheapest" },
+  { value: "cheapest", label: "Cheapest (blended 3:1)" },
   { value: "fastest", label: "Fastest" },
   { value: "context", label: "Largest context" },
   { value: "newest", label: "Newest" },
@@ -139,7 +139,7 @@ export function SortDropdown({ value, onChange, hideFastest = false }: SortDropd
           role="listbox"
           aria-label="Sort order"
           aria-activedescendant={`${listId}-opt-${options[activeIndex]?.value ?? "default"}`}
-          className="absolute left-0 top-full z-40 mt-1.5 min-w-[164px] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1 shadow-2xl"
+          className="absolute left-0 top-full z-40 mt-1.5 min-w-[196px] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1 shadow-2xl"
         >
           {options.map((opt, idx) => {
             const selected = opt.value === value;

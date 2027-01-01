@@ -26,7 +26,7 @@ import {
   formatTokens,
   hasPublishedTokenPrice,
 } from "@/lib/pricing";
-import { formatAccessLabel, resolveBestFor } from "@/lib/model-display";
+import { formatAccessLabel, hasVerifiedBenchmarkScore, resolveBestFor } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
 import { TermHint } from "@/components/TermHint";
 import { WorkloadCostCalculator } from "@/components/WorkloadCostCalculator";
@@ -193,6 +193,28 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
   );
 
   const alignedBenchmarks = useMemo(() => alignBenchmarks(selectedModels), [selectedModels]);
+  const displayedBenchmarks = useMemo(
+    () =>
+      alignedBenchmarks.filter((b) => {
+        if (hasSpeed && /^artificial analysis\s+output\s+speed$/i.test(b.label)) return false;
+        if (
+          hasTtft &&
+          /^artificial analysis\s+(?:time\s+to\s+first\s+token|ttft)$/i.test(b.label)
+        ) {
+          return false;
+        }
+        return true;
+      }),
+    [alignedBenchmarks, hasSpeed, hasTtft],
+  );
+  const hasAaIndexInDisplayed = useMemo(
+    () =>
+      displayedBenchmarks.some((b) =>
+        /^artificial analysis(?:\s+intelligence)?\s+index$/i.test(b.label),
+      ),
+    [displayedBenchmarks],
+  );
+  const showFallbackIntelligenceRow = hasIntelligence && !hasAaIndexInDisplayed;
 
   const baselineModel = selectedModels[0] ?? null;
 
@@ -294,11 +316,16 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
                 key={m.slug}
                 type="button"
                 disabled={disabled}
+                title={
+                  disabled
+                    ? `Limit reached (${MAX_COMPARE_MODELS}/${MAX_COMPARE_MODELS}). Remove a selected model to add ${m.name}.`
+                    : undefined
+                }
                 onClick={() => toggleSlug(m.slug)}
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-colors ${
                   active
                     ? "border-[var(--ink)] bg-[var(--ink)] text-[var(--paper)]"
-                    : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)] disabled:opacity-40"
+                    : "border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] hover:border-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40"
                 }`}
               >
                 <CompanyLogo slug={m.companySlug} size={13} />
@@ -307,6 +334,12 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
             );
           })}
         </div>
+        {selectedSlugs.length >= MAX_COMPARE_MODELS && (
+          <p className="text-xs text-[var(--mute)]">
+            {MAX_COMPARE_MODELS}/{MAX_COMPARE_MODELS} models selected — remove one in the table or
+            picker above to compare another.
+          </p>
+        )}
         {hiddenCount > 0 && (
           <div className="flex flex-wrap items-center gap-3 text-xs text-[var(--mute)]">
             <span>
@@ -487,25 +520,6 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
                     </td>
                   ))}
                 </tr>
-                {hasIntelligence ? (
-                  <tr>
-                    <td className="py-3 pr-4 text-xs text-[var(--mute)]">
-                      Intelligence Index
-                      <TermHint termId="intelligence-index" />
-                    </td>
-                    {selectedModels.map((m, idx) => (
-                      <td
-                        key={m.slug}
-                        className={`py-3 pr-4 font-mono tabular-nums ${winClass(winners.intelligence, idx)}`}
-                      >
-                        {m.intelligenceIndex !== null && m.intelligenceIndex !== undefined
-                          ? m.intelligenceIndex
-                          : "—"}
-                        {winBadge(winners.intelligence, idx)}
-                      </td>
-                    ))}
-                  </tr>
-                ) : null}
                 {hasSpeed ? (
                   <tr>
                     <td className="py-3 pr-4 text-xs text-[var(--mute)]">
@@ -564,6 +578,28 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
                   ))}
                 </tr>
                 <tr>
+                  <td className="py-3 pr-4 text-xs text-[var(--mute)]">Release date</td>
+                  {selectedModels.map((m) => (
+                    <td key={m.slug} className="py-3 pr-4 font-mono text-xs tabular-nums">
+                      {m.releasedAt && m.releasedAt !== "—" ? m.releasedAt : "—"}
+                    </td>
+                  ))}
+                </tr>
+                <tr>
+                  <td className="py-3 pr-4 text-xs text-[var(--mute)]">Modality</td>
+                  {selectedModels.map((m) => {
+                    const hasIn = m.modalitiesIn.length > 0;
+                    const hasOut = m.modalitiesOut.length > 0;
+                    return (
+                      <td key={m.slug} className="py-3 pr-4 text-xs capitalize">
+                        {hasIn || hasOut
+                          ? `${hasIn ? m.modalitiesIn.join(", ") : "—"} → ${hasOut ? m.modalitiesOut.join(", ") : "—"}`
+                          : "—"}
+                      </td>
+                    );
+                  })}
+                </tr>
+                <tr>
                   <td className="py-3 pr-4 text-xs text-[var(--mute)]">Best for</td>
                   {selectedModels.map((m) => (
                     <td key={m.slug} className="py-3 pr-4 text-xs text-[var(--ink)]/90">
@@ -571,25 +607,59 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
                     </td>
                   ))}
                 </tr>
-                {alignedBenchmarks.length > 0 && (
-                  <>
-                    <tr className="bg-[var(--paper)]/40">
-                      <td
-                        colSpan={selectedModels.length + 1}
-                        className="py-2 pr-4 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)]"
-                      >
-                        Benchmarks
-                        <TermHint termId="benchmark" />
-                      </td>
-                    </tr>
-                    {alignedBenchmarks.map((b) => (
-                      <tr key={b.key}>
-                        <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">
-                          <span>{b.label}</span>
+                <tr className="bg-[var(--paper)]/40">
+                  <td
+                    colSpan={selectedModels.length + 1}
+                    className="py-2 pr-4 text-[11px] font-medium uppercase tracking-wider text-[var(--mute)]"
+                  >
+                    Benchmarks
+                    <TermHint termId="benchmark" />
+                  </td>
+                </tr>
+                {showFallbackIntelligenceRow && (
+                  <tr>
+                    <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">
+                      Intelligence Index
+                      <TermHint termId="intelligence-index" />
+                    </td>
+                    {selectedModels.map((m, idx) => {
+                      const hasVal =
+                        m.intelligenceIndex !== null && m.intelligenceIndex !== undefined;
+                      const unscored = !hasVerifiedBenchmarkScore(m);
+                      return (
+                        <td
+                          key={m.slug}
+                          className={`py-2.5 pr-4 font-mono text-xs tabular-nums ${winClass(winners.intelligence, idx)}`}
+                        >
+                          {hasVal ? (
+                            <>
+                              {m.intelligenceIndex}
+                              {winBadge(winners.intelligence, idx)}
+                            </>
+                          ) : unscored ? (
+                            <span className="font-sans text-[11px] text-[var(--mute)]">
+                              No score yet
+                            </span>
+                          ) : (
+                            <span className="text-[var(--mute)]">—</span>
+                          )}
                         </td>
-                        {b.values.map((val, idx) => (
+                      );
+                    })}
+                  </tr>
+                )}
+                {displayedBenchmarks.length > 0 ? (
+                  displayedBenchmarks.map((b) => (
+                    <tr key={b.key}>
+                      <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">
+                        <span>{b.label}</span>
+                      </td>
+                      {b.values.map((val, idx) => {
+                        const model = selectedModels[idx]!;
+                        const unscored = !hasVerifiedBenchmarkScore(model);
+                        return (
                           <td
-                            key={selectedModels[idx]!.slug}
+                            key={model.slug}
                             className={`py-2.5 pr-4 font-mono text-xs tabular-nums ${winClass(b.winnerIndexes, idx)}`}
                           >
                             {val ? (
@@ -597,15 +667,28 @@ export function ComparePageClient({ models, initialSelectedSlugs }: ComparePageC
                                 {val.scoreLabel}
                                 {winBadge(b.winnerIndexes, idx)}
                               </>
+                            ) : unscored ? (
+                              <span className="font-sans text-[11px] text-[var(--mute)]">
+                                No score yet
+                              </span>
                             ) : (
                               <span className="text-[var(--mute)]">—</span>
                             )}
                           </td>
-                        ))}
-                      </tr>
+                        );
+                      })}
+                    </tr>
+                  ))
+                ) : !showFallbackIntelligenceRow ? (
+                  <tr>
+                    <td className="py-2.5 pr-4 text-xs text-[var(--mute)]">Verified scores</td>
+                    {selectedModels.map((m) => (
+                      <td key={m.slug} className="py-2.5 pr-4 text-xs text-[var(--mute)]">
+                        {hasVerifiedBenchmarkScore(m) ? "—" : "No score yet"}
+                      </td>
                     ))}
-                  </>
-                )}
+                  </tr>
+                ) : null}
               </tbody>
             </table>
           </div>

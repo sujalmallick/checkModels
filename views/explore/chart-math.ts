@@ -1,6 +1,7 @@
 import { Delaunay } from "d3-delaunay";
 import { scaleLinear, scaleLog, type ScaleContinuousNumeric } from "d3-scale";
 import type { ChartPoint } from "@/lib/data/explore-fixture";
+import { formatPrice } from "@/lib/pricing";
 
 export type ExploreLens = "value" | "speed" | "memory";
 export type ChartRendererMode = "svg" | "canvas";
@@ -33,11 +34,7 @@ export interface LensConfig {
   formatTickY: (v: number) => string;
 }
 
-const formatPriceTick = (v: number) => {
-  if (v < 0.1) return `$${Number(v.toFixed(3))}`;
-  if (v < 1) return `$${Number(v.toFixed(2))}`;
-  return `$${Number(v.toFixed(1))}`;
-};
+const formatPriceTick = (v: number) => formatPrice(v);
 
 export const LENS_CONFIGS: Record<ExploreLens, LensConfig> = {
   value: {

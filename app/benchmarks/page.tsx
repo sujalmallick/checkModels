@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getModels } from "@/lib/data/repository";
-import { slimModelsForClient } from "@/lib/model-display";
+import { getBenchmarkCoverage, slimModelsForClient } from "@/lib/model-display";
 import { BENCHMARK_GUIDE, buildBreadcrumbJsonLd, buildSubpageMetadata } from "@/lib/seo";
 import { safeJsonLdStringify } from "@/lib/security/sanitize";
 import { BenchmarkLeaderboardBars } from "@/components/BenchmarkBars";
@@ -19,6 +19,7 @@ export const metadata: Metadata = buildSubpageMetadata({
 
 export default async function BenchmarksPage() {
   const models = await getModels();
+  const coverage = getBenchmarkCoverage(models);
   const breadcrumbLd = buildBreadcrumbJsonLd([
     { name: "Home", path: "/" },
     { name: "Benchmarks", path: "/benchmarks" },
@@ -43,6 +44,9 @@ export default async function BenchmarksPage() {
             <strong className="font-medium text-[var(--ink)]">Lab-reported</strong> or{" "}
             <strong className="font-medium text-[var(--ink)]">Independent</strong>. Those two kinds
             are never mixed.
+          </p>
+          <p className="inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--surface)] px-3 py-1 font-mono text-xs text-[var(--mute)]">
+            Benchmarks for {coverage.scored} of {coverage.total} models
           </p>
         </header>
 

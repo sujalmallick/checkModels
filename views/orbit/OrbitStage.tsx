@@ -30,6 +30,7 @@ interface OrbitStageProps {
   onSwitchToList: () => void;
   onShuffle?: () => void;
   mobilePrototype?: "a" | "b";
+  benchmarkCoverage?: { scored: number; total: number };
 }
 
 /**
@@ -42,6 +43,7 @@ export function OrbitStage({
   onSwitchToList,
   onShuffle,
   mobilePrototype,
+  benchmarkCoverage,
 }: OrbitStageProps) {
   const [orbitReady, setOrbitReady] = useState(false);
   const [miniIndex, setMiniIndex] = useState(0);
@@ -111,6 +113,11 @@ export function OrbitStage({
         <p className="mx-auto mt-2 max-w-sm text-xs text-[var(--mute)] sm:text-sm">
           Compare models across pricing, context, and verified benchmarks.
         </p>
+        {benchmarkCoverage && benchmarkCoverage.total > 0 && (
+          <p className="mx-auto mt-2 inline-flex items-center rounded-full border border-[var(--line)] bg-[var(--surface)]/80 px-2.5 py-0.5 font-mono text-[10px] text-[var(--mute)] sm:text-[11px]">
+            Benchmarks for {benchmarkCoverage.scored} of {benchmarkCoverage.total} models
+          </p>
+        )}
         <div className="pointer-events-auto mt-4 flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
           <button
             type="button"

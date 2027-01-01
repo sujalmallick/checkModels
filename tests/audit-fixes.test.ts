@@ -72,6 +72,9 @@ describe("H1 identity matching and duplicate grouping", () => {
   it("strips vendor prefixes and normalizes display names while preserving + variants", () => {
     expect(stripVendorApiId("deepseek/deepseek-chat")).toBe("deepseek-chat");
     expect(stripVendorApiId("deepseek-chat")).toBe("deepseek-chat");
+    expect(stripVendorApiId("amazon.ergo-1.0", "amazon")).toBe("ergo-1.0");
+    expect(stripVendorApiId("amazon/ergo-1.0", "amazon")).toBe("ergo-1.0");
+    expect(stripVendorApiId("gpt-4.1", "openai")).toBe("gpt-4.1");
     expect(normalizeModelName("Mistral: Mistral Large 4", "Mistral")).toBe("mistral large 4");
     expect(normalizeModelName("Command R+ (08-2024)", "Cohere")).toBe("command r plus");
     expect(normalizeModelName("Command R (08-2024)", "Cohere")).toBe("command r");

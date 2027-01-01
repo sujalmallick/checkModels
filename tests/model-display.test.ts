@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { formatAccessLabel, formatOpenWeightsInline, resolveBestFor } from "@/lib/model-display";
+import {
+  computeModelCompleteness,
+  formatAccessLabel,
+  formatOpenWeightsInline,
+  getBenchmarkCoverage,
+  hasVerifiedBenchmarkScore,
+  resolveBestFor,
+} from "@/lib/model-display";
+import { MODELS } from "@/lib/data/models";
 
 describe("formatAccessLabel / formatOpenWeightsInline", () => {
   it("avoids repeating 'Open weights (Open weights)'", () => {
@@ -67,5 +75,23 @@ describe("resolveBestFor", () => {
         openWeights: false,
       }),
     ).toBe("Security tasks · 1.1M context");
+  });
+});
+
+describe("benchmark coverage & completeness helpers", () => {
+  it("computes coverage dynamically and scores complete models higher", () => {
+    const complete = { ...MODELS[0]!, inputPerMtok: 1, outputPerMtok: 5, contextTokens: 200_000 };
+    const sparse = {
+      ...MODELS[0]!,
+      apiId: null,
+      inputPerMtok: null,
+      outputPerMtok: null,
+      contextTokens: null,
+      intelligenceIndex: null,
+      scores: [],
+    };
+    expect(hasVerifiedBenchmarkScore(sparse)).toBe(false);
+    expect(getBenchmarkCoverage([complete, sparse]).total).toBe(2);
+    expect(computeModelCompleteness(complete)).toBeGreaterThan(computeModelCompleteness(sparse));
   });
 });

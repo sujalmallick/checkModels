@@ -4,7 +4,40 @@
  * (`Qwen 2.5` vs `Qwen2.5`) must not create a second public model.
  */
 
-export function stripVendorApiId(apiId: string | null | undefined): string {
+const KNOWN_DOT_VENDOR_PREFIXES = new Set([
+  "ai2",
+  "allenai",
+  "amazon",
+  "anthropic",
+  "cohere",
+  "deepseek",
+  "google",
+  "inclusionai",
+  "liquid",
+  "meta",
+  "microsoft",
+  "minimax",
+  "mistral",
+  "moonshot",
+  "moonshotai",
+  "nvidia",
+  "openai",
+  "openbmb",
+  "perplexity",
+  "qwen",
+  "reflection",
+  "swiss-ai",
+  "tencent",
+  "thinkingmachines",
+  "xai",
+  "xiaomi",
+  "z-ai",
+]);
+
+export function stripVendorApiId(
+  apiId: string | null | undefined,
+  companySlug?: string | null,
+): string {
   const trimmed = apiId?.trim() ?? "";
   if (!trimmed) return "";
   const slash = trimmed.indexOf("/");
@@ -13,6 +46,17 @@ export function stripVendorApiId(apiId: string | null | undefined): string {
       .slice(slash + 1)
       .trim()
       .toLowerCase();
+  }
+  const dot = trimmed.indexOf(".");
+  if (dot > 0 && dot < trimmed.length - 1) {
+    const prefix = trimmed.slice(0, dot).trim().toLowerCase();
+    const rest = trimmed.slice(dot + 1).trim();
+    const normalizedCompany = companySlug?.trim().toLowerCase() ?? "";
+    const matchesVendor =
+      (normalizedCompany && prefix === normalizedCompany) || KNOWN_DOT_VENDOR_PREFIXES.has(prefix);
+    if (matchesVendor && rest && /^[a-z]/i.test(rest)) {
+      return rest.toLowerCase();
+    }
   }
   return trimmed.toLowerCase();
 }

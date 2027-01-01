@@ -307,6 +307,20 @@ export function formatCompareMarkdown(
       models.map((m) => formatAccessLabel(m.openWeights, m.license, "Closed")),
     ),
     row(
+      "Release date",
+      models.map((m) => (m.releasedAt && m.releasedAt !== "—" ? m.releasedAt : "—")),
+    ),
+    row(
+      "Modality",
+      models.map((m) => {
+        const hasIn = m.modalitiesIn.length > 0;
+        const hasOut = m.modalitiesOut.length > 0;
+        return hasIn || hasOut
+          ? `${hasIn ? m.modalitiesIn.join(", ") : "—"} → ${hasOut ? m.modalitiesOut.join(", ") : "—"}`
+          : "—";
+      }),
+    ),
+    row(
       "Price checked",
       models.map((m) => m.priceCheckedAt ?? "—"),
     ),

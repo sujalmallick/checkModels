@@ -134,7 +134,7 @@ describe("Wave 3: logic edge cases & consistency", () => {
     });
     expect(reason).not.toContain("NaN");
     expect(reason).not.toContain("Infinity");
-    expect(reason).toContain("$0.5 / $1.50 per 1M");
+    expect(reason).toContain("$0.50 / $1.50 per 1M");
   });
 
   it("filterAndSortModels and findDropInAlternatives sort nullable/non-finite fields stably", () => {

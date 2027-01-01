@@ -26,8 +26,17 @@ describe("pricing helpers", () => {
 
   it("formats prices, tokens, and log-scale ratios", () => {
     expect(formatPrice(null)).toBe("—");
+    expect(formatPrice(0)).toBe("$0");
     expect(formatPrice(0.15)).toBe("$0.15");
-    expect(formatPrice(15)).toBe("$15");
+    expect(formatPrice(0.3)).toBe("$0.30");
+    expect(formatPrice(0.125)).toBe("$0.125");
+    expect(formatPrice(0.035)).toBe("$0.035");
+    expect(formatPrice(0.02)).toBe("$0.02");
+    expect(formatPrice(0.032878)).toBe("$0.0329");
+    expect(formatPrice(0.00001)).toBe("<$0.0001");
+    expect(formatPrice(0.9999)).toBe("$1.00");
+    expect(formatPrice(1.5)).toBe("$1.50");
+    expect(formatPrice(15)).toBe("$15.00");
     expect(computeBlendedPrice(0, 0)).toBeNull();
     expect(computeBlendedPrice(3, 15)).toBe(6);
     expect(formatTokens(null)).toBe("—");

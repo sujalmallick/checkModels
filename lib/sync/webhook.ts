@@ -14,6 +14,7 @@ import {
   sources,
   stagingChanges,
 } from "@/lib/db/schema";
+import { formatPrice } from "@/lib/pricing";
 import { stripControlChars, validateIngestionUrl } from "@/lib/security/sanitize";
 import {
   SYNC_ALLOWED_HOSTS,
@@ -392,31 +393,39 @@ export async function processWebhookPayload(
                 : (await insertPriceRes, [] as Array<{ id: number }>);
             const newPriceId = insertedPriceRows[0]?.id ?? null;
 
-            const deltaText =
-              currentPair?.inputPerMtok != null &&
-              currentPair.outputPerMtok != null &&
-              nextPair.inputPerMtok !== null &&
-              nextPair.outputPerMtok !== null
-                ? `: $${currentPair.inputPerMtok} / $${currentPair.outputPerMtok} → $${nextPair.inputPerMtok} / $${nextPair.outputPerMtok}`
-                : "";
+            const hasInOutChange =
+              currentPair === null ||
+              currentPair.inputPerMtok !== nextPair.inputPerMtok ||
+              currentPair.outputPerMtok !== nextPair.outputPerMtok;
 
-            const insertChangelogRes = tx.insert(changelog).values({
-              modelId: existingModel.id,
-              kind: "price",
-              summary: `Webhook updated pricing for ${existingModel.name}${deltaText} (${safePublisher})`,
-              happenedAt: now,
-            });
-            const insertedChangelogRows =
-              typeof (insertChangelogRes as { returning?: unknown }).returning === "function"
-                ? await (
-                    insertChangelogRes as {
-                      returning: (cols: {
-                        id: typeof changelog.id;
-                      }) => Promise<Array<{ id: number }>>;
-                    }
-                  ).returning({ id: changelog.id })
-                : (await insertChangelogRes, [] as Array<{ id: number }>);
-            const changelogId = insertedChangelogRows[0]?.id ?? null;
+            let changelogId: number | null = null;
+            if (hasInOutChange) {
+              const deltaText =
+                currentPair?.inputPerMtok != null &&
+                currentPair.outputPerMtok != null &&
+                nextPair.inputPerMtok !== null &&
+                nextPair.outputPerMtok !== null
+                  ? `: ${formatPrice(currentPair.inputPerMtok)} / ${formatPrice(currentPair.outputPerMtok)} → ${formatPrice(nextPair.inputPerMtok)} / ${formatPrice(nextPair.outputPerMtok)}`
+                  : "";
+
+              const insertChangelogRes = tx.insert(changelog).values({
+                modelId: existingModel.id,
+                kind: "price",
+                summary: `Webhook updated pricing for ${existingModel.name}${deltaText} (${safePublisher})`,
+                happenedAt: now,
+              });
+              const insertedChangelogRows =
+                typeof (insertChangelogRes as { returning?: unknown }).returning === "function"
+                  ? await (
+                      insertChangelogRes as {
+                        returning: (cols: {
+                          id: typeof changelog.id;
+                        }) => Promise<Array<{ id: number }>>;
+                      }
+                    ).returning({ id: changelog.id })
+                  : (await insertChangelogRes, [] as Array<{ id: number }>);
+              changelogId = insertedChangelogRows[0]?.id ?? null;
+            }
 
             if (newPriceId) {
               await tx.insert(publishSnapshots).values({

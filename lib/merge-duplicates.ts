@@ -60,7 +60,7 @@ export function groupDuplicateModels(models: DuplicateCandidate[]): DuplicateCan
   const byName = new Map<string, number>();
   for (const model of active) {
     parent.set(model.id, model.id);
-    const stripped = stripVendorApiId(model.apiId);
+    const stripped = stripVendorApiId(model.apiId, model.companySlug);
     if (stripped) {
       const key = `${model.companySlug}::api::${stripped}`;
       const existing = byApi.get(key);
