@@ -181,8 +181,8 @@ export function ListView({
             </div>
           </div>
           <p className="mt-1 text-sm text-[var(--mute)]">
-            Every active model across all tracked AI labs—sort by cost, speed, context, or release
-            date.
+            Every active model across all tracked AI labs—sort by cost, context, or release date
+            {hasSpeed ? ", or speed" : ""}.
           </p>
         </section>
       )}

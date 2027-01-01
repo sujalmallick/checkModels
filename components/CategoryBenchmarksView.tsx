@@ -97,7 +97,7 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
   const snapshotDateLabel = computeSnapshotDateLabel(rankedRows.map((r) => r.measuredAt));
 
   return (
-    <section aria-label="Category benchmarks" className="space-y-4">
+    <section aria-label="Category benchmarks" className="space-y-4 pt-8">
       {/* Minimal underline category tabs */}
       <div
         role="tablist"

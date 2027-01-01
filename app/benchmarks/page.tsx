@@ -46,11 +46,9 @@ export default async function BenchmarksPage() {
           </p>
         </header>
 
-        <div className="pt-8">
-          <CategoryBenchmarksView models={slimModelsForClient(models)} />
-        </div>
+        <CategoryBenchmarksView models={slimModelsForClient(models)} />
 
-        <div className="mt-10 divide-y divide-[var(--line)] border-t border-[var(--line)]">
+        <div className="mt-8 divide-y divide-[var(--line)] border-t border-[var(--line)]">
           {BENCHMARK_GUIDE.map((bench) => {
             const scoredModels = models.filter((m) =>
               m.scores.some((s) => s.benchmarkSlug === bench.slug && s.valueNum !== null),
