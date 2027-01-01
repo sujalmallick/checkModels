@@ -785,7 +785,8 @@ export function selectTrackedOpenRouterModels(
       for (const entry of list) {
         const modelSlug = toModelSlug(entry.model.id);
         const matchesApiId = Boolean(
-          apiIds?.has(entry.model.id) || apiIds?.has(stripVendorApiId(entry.model.id)),
+          apiIds?.has(entry.model.id) ||
+          apiIds?.has(`${companyMeta.slug}::api::${stripVendorApiId(entry.model.id)}`),
         );
         const matchesSlug = Boolean(slugs?.has(modelSlug));
         const matchesName = Boolean(
@@ -1115,10 +1116,13 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
         const canonical = aliasToCanonical(row);
         if (isMergedModelStatus(canonical.status)) continue;
         const stripped = stripVendorApiId(row.apiId);
-        if (stripped && !modelByStrippedApiId.has(stripped)) {
-          modelByStrippedApiId.set(stripped, canonical);
-        }
         const companySlug = companySlugById.get(row.companyId);
+        if (stripped && companySlug) {
+          const strippedKey = `${companySlug}::api::${stripped}`;
+          if (!modelByStrippedApiId.has(strippedKey)) {
+            modelByStrippedApiId.set(strippedKey, canonical);
+          }
+        }
         if (companySlug) {
           const key = companyNameKey(companySlug, row.name, companyNameById.get(row.companyId));
           if (!modelByCompanyName.has(key)) modelByCompanyName.set(key, canonical);
@@ -1268,13 +1272,19 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
         const rawSlug = toModelSlug(model.id);
         if (!rawSlug) continue;
         const canon = model.canonical_slug?.trim();
+        const strippedId = stripVendorApiId(model.id);
+        const canonStrippedId = canon ? stripVendorApiId(canon) : "";
         const matched =
           modelByApiId.get(model.id) ??
-          modelByStrippedApiId.get(stripVendorApiId(model.id)) ??
+          (strippedId
+            ? modelByStrippedApiId.get(`${companyMeta.slug}::api::${strippedId}`)
+            : undefined) ??
           modelBySlug.get(rawSlug) ??
           (canon
             ? (modelByApiId.get(canon) ??
-              modelByStrippedApiId.get(stripVendorApiId(canon)) ??
+              (canonStrippedId
+                ? modelByStrippedApiId.get(`${companyMeta.slug}::api::${canonStrippedId}`)
+                : undefined) ??
               modelBySlug.get(toModelSlug(canon)))
             : undefined) ??
           modelByCompanyName.get(
@@ -1380,7 +1390,9 @@ export async function syncLiveModels(options: SyncLiveModelsOptions = {}): Promi
           };
           modelBySlug.set(slug, newModelEntry);
           modelByApiId.set(model.id, newModelEntry);
-          modelByStrippedApiId.set(stripVendorApiId(model.id), newModelEntry);
+          if (strippedId) {
+            modelByStrippedApiId.set(`${companyMeta.slug}::api::${strippedId}`, newModelEntry);
+          }
           modelByCompanyName.set(
             companyNameKey(companyMeta.slug, displayName, companyMeta.name),
             newModelEntry,

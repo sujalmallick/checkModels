@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect } from "next/navigation";
 import {
   getMergedModelRedirect,
   getModel,
@@ -72,10 +72,10 @@ export async function generateMetadata({ params }: ModelPageProps): Promise<Meta
 
 export default async function ModelDetailPage({ params }: ModelPageProps) {
   const { model: slug } = await params;
+  const redirectTo = await getMergedModelRedirect(slug);
+  if (redirectTo) permanentRedirect(`/m/${redirectTo}`);
   const [allModels, priceHistory] = await Promise.all([getModels(), getModelPriceHistory(slug)]);
   const slimAllModels = slimModelsForClient(allModels);
-  const redirectTo = await getMergedModelRedirect(slug);
-  if (redirectTo) redirect(`/m/${redirectTo}`);
   const model = allModels.find((m) => m.slug === slug);
   if (!model) notFound();
 
@@ -180,7 +180,8 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                       Pricing (1M)
                     </p>
                     <p className="mt-2.5 font-mono text-base font-semibold tabular-nums text-[var(--ink)] whitespace-nowrap">
-                      {hasPublishedTokenPrice(model.inputPerMtok, model.outputPerMtok)
+                      {(model.inputPerMtok !== null || model.outputPerMtok !== null) &&
+                      !(model.inputPerMtok === 0 && model.outputPerMtok === 0)
                         ? `${formatPrice(model.inputPerMtok)} / ${formatPrice(model.outputPerMtok)}`
                         : "Not published"}
                     </p>
