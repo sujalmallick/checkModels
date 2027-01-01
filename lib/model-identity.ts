@@ -29,6 +29,7 @@ export function normalizeModelName(name: string, companyName?: string | null): s
   return working
     .toLowerCase()
     .replace(/\([^)]*\)/g, " ")
+    .replace(/\+/g, " plus ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }

@@ -69,10 +69,15 @@ describe("C1 unpublished $0/$0 token prices", () => {
 });
 
 describe("H1 identity matching and duplicate grouping", () => {
-  it("strips vendor prefixes and normalizes display names", () => {
+  it("strips vendor prefixes and normalizes display names while preserving + variants", () => {
     expect(stripVendorApiId("deepseek/deepseek-chat")).toBe("deepseek-chat");
     expect(stripVendorApiId("deepseek-chat")).toBe("deepseek-chat");
     expect(normalizeModelName("Mistral: Mistral Large 4", "Mistral")).toBe("mistral large 4");
+    expect(normalizeModelName("Command R+ (08-2024)", "Cohere")).toBe("command r plus");
+    expect(normalizeModelName("Command R (08-2024)", "Cohere")).toBe("command r");
+    expect(companyNameKey("cohere", "Command A+", "Cohere")).not.toBe(
+      companyNameKey("cohere", "Command A", "Cohere"),
+    );
     expect(companyNameKey("mistral", "Mistral Large 4", "Mistral")).toBe(
       "mistral::mistral large 4",
     );
