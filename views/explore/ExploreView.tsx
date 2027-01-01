@@ -219,7 +219,7 @@ export function ExploreView({
                 <TermHint termId="intelligence-index" />
               </>
             )}
-            . Click any dot to compare up to 3 models.
+            . Click any dot to compare up to 4 models.
           </p>
         </div>
 

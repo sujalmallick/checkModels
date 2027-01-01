@@ -81,26 +81,7 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
   }, [models, resolvedSlug]);
 
   if (availableCategories.length === 0) {
-    return (
-      <section className="rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 text-sm">
-        <h2 className="font-display text-lg font-semibold text-[var(--ink)]">
-          Category benchmarks (Agentic Coding, Coding, Reasoning)
-        </h2>
-        <p className="mt-2 max-w-2xl text-xs leading-relaxed text-[var(--mute)]">
-          Independent category benchmarks are currently unavailable and will appear here after the
-          next verified snapshot refresh. Scores are sourced from{" "}
-          <a
-            href={LIVEBENCH_SOURCE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[var(--ink)] underline underline-offset-2"
-          >
-            LiveBench (CC BY 4.0) ↗
-          </a>{" "}
-          and never guessed.
-        </p>
-      </section>
-    );
+    return null;
   }
 
   const scatterRows = rankedRows.filter((r) => r.blended !== null && r.blended > 0);
@@ -116,7 +97,7 @@ export function CategoryBenchmarksView({ models }: CategoryBenchmarksViewProps) 
   const snapshotDateLabel = computeSnapshotDateLabel(rankedRows.map((r) => r.measuredAt));
 
   return (
-    <section aria-label="Category benchmarks" className="space-y-4">
+    <section aria-label="Category benchmarks" className="space-y-4 pt-8">
       {/* Minimal underline category tabs */}
       <div
         role="tablist"

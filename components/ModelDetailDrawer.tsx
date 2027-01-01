@@ -5,7 +5,12 @@ import Link from "next/link";
 import type { ModelItem } from "@/lib/data/types";
 import { estimateLocalMemory } from "@/lib/hardware-fit";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
-import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import {
+  computeBlendedPrice,
+  formatPrice,
+  formatTokenPricePair,
+  formatTokens,
+} from "@/lib/pricing";
 import { formatAccessLabel, getSafeExternalUrl, isOpenRouterSourceUrl } from "@/lib/model-display";
 import { CompanyLogo } from "@/components/CompanyLogo";
 
@@ -187,7 +192,7 @@ export function ModelDetailDrawer({
           <div>
             <dt className="text-xs text-[var(--mute)]">Input / Output (1M)</dt>
             <dd className="mt-0.5 font-mono tabular-nums">
-              {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
+              {formatTokenPricePair(model.inputPerMtok, model.outputPerMtok)}
             </dd>
           </div>
           <div>

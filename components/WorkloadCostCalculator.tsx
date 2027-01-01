@@ -9,6 +9,7 @@ import {
   WORKLOAD_PRESETS,
   estimateWorkloadCost,
   findCheaperAlternatives,
+  formatCompactTokens,
   formatSavingsPct,
   formatUsd,
   getModalityCategory,
@@ -36,19 +37,16 @@ const REASONING_OPTIONS: ReadonlyArray<{ value: number; label: string }> = [
   { value: 2, label: "+200% (3×)" },
 ];
 
-function parsePositiveInt(raw: string, max: number): number {
+function parseCommittedInt(
+  raw: string,
+  max: number,
+): { ok: true; value: number; capped: boolean } | { ok: false } {
   const cleaned = raw.replace(/,/g, "").trim();
-  if (!cleaned) return 0;
-  const parsed = Number.parseInt(cleaned, 10);
-  if (!Number.isFinite(parsed) || parsed < 0) return 0;
-  return Math.min(parsed, max);
-}
-
-function formatCompactTokens(total: number): string {
-  if (total >= 1_000_000_000) return `${(total / 1_000_000_000).toFixed(1)}B`;
-  if (total >= 1_000_000) return `${(total / 1_000_000).toFixed(1)}M`;
-  if (total >= 1_000) return `${Math.round(total / 1_000)}K`;
-  return String(Math.round(total));
+  if (!cleaned || !/^\d+$/.test(cleaned)) return { ok: false };
+  const parsed = Number(cleaned);
+  if (!Number.isFinite(parsed) || parsed < 0) return { ok: false };
+  if (parsed > max) return { ok: true, value: max, capped: true };
+  return { ok: true, value: parsed, capped: false };
 }
 
 function getLimitWarnings(models: readonly ModelItem[], params: WorkloadParams): string[] {
@@ -116,6 +114,7 @@ export function WorkloadCostCalculator({
   const [activePreset, setActivePreset] = useState<WorkloadPresetId | null>(() =>
     matchesPreset(params),
   );
+  const [inputNotice, setInputNotice] = useState<string | null>(null);
 
   const baseId = useId();
   const panelId = `${baseId}-panel`;
@@ -328,14 +327,23 @@ export function WorkloadCostCalculator({
               step={50}
               value={draftRequests}
               onChange={(e) => {
-                const raw = e.target.value;
-                setDraftRequests(raw);
-                updateParam("requestsPerDay", parsePositiveInt(raw, MAX_REQUESTS_PER_DAY));
+                setDraftRequests(e.target.value);
+                setInputNotice(null);
               }}
               onBlur={() => {
-                if (!draftRequests.trim()) setDraftRequests("0");
-                else
-                  setDraftRequests(String(parsePositiveInt(draftRequests, MAX_REQUESTS_PER_DAY)));
+                const parsed = parseCommittedInt(draftRequests, MAX_REQUESTS_PER_DAY);
+                if (!parsed.ok) {
+                  setDraftRequests(String(params.requestsPerDay));
+                  setInputNotice("Enter a whole number of requests per day.");
+                  return;
+                }
+                setDraftRequests(String(parsed.value));
+                updateParam("requestsPerDay", parsed.value);
+                setInputNotice(
+                  parsed.capped
+                    ? `Requests / day capped at ${MAX_REQUESTS_PER_DAY.toLocaleString("en-US")}.`
+                    : null,
+                );
               }}
               className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
             />
@@ -354,13 +362,23 @@ export function WorkloadCostCalculator({
               step={100}
               value={draftInput}
               onChange={(e) => {
-                const raw = e.target.value;
-                setDraftInput(raw);
-                updateParam("inputTokensPerReq", parsePositiveInt(raw, MAX_TOKENS_PER_REQ));
+                setDraftInput(e.target.value);
+                setInputNotice(null);
               }}
               onBlur={() => {
-                if (!draftInput.trim()) setDraftInput("0");
-                else setDraftInput(String(parsePositiveInt(draftInput, MAX_TOKENS_PER_REQ)));
+                const parsed = parseCommittedInt(draftInput, MAX_TOKENS_PER_REQ);
+                if (!parsed.ok) {
+                  setDraftInput(String(params.inputTokensPerReq));
+                  setInputNotice("Enter a whole number of input tokens.");
+                  return;
+                }
+                setDraftInput(String(parsed.value));
+                updateParam("inputTokensPerReq", parsed.value);
+                setInputNotice(
+                  parsed.capped
+                    ? `Input tokens capped at ${MAX_TOKENS_PER_REQ.toLocaleString("en-US")}.`
+                    : null,
+                );
               }}
               className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
             />
@@ -382,13 +400,23 @@ export function WorkloadCostCalculator({
               step={50}
               value={draftOutput}
               onChange={(e) => {
-                const raw = e.target.value;
-                setDraftOutput(raw);
-                updateParam("outputTokensPerReq", parsePositiveInt(raw, MAX_TOKENS_PER_REQ));
+                setDraftOutput(e.target.value);
+                setInputNotice(null);
               }}
               onBlur={() => {
-                if (!draftOutput.trim()) setDraftOutput("0");
-                else setDraftOutput(String(parsePositiveInt(draftOutput, MAX_TOKENS_PER_REQ)));
+                const parsed = parseCommittedInt(draftOutput, MAX_TOKENS_PER_REQ);
+                if (!parsed.ok) {
+                  setDraftOutput(String(params.outputTokensPerReq));
+                  setInputNotice("Enter a whole number of output tokens.");
+                  return;
+                }
+                setDraftOutput(String(parsed.value));
+                updateParam("outputTokensPerReq", parsed.value);
+                setInputNotice(
+                  parsed.capped
+                    ? `Output tokens capped at ${MAX_TOKENS_PER_REQ.toLocaleString("en-US")}.`
+                    : null,
+                );
               }}
               className="min-h-[44px] w-full rounded-xl border border-[var(--line)] bg-[var(--paper)] px-3 py-2 font-mono text-sm text-[var(--ink)] focus:border-[var(--ink)] focus:outline-none"
             />
@@ -480,6 +508,12 @@ export function WorkloadCostCalculator({
             <span>Batch API (−50%)</span>
           </label>
         </div>
+
+        {inputNotice && (
+          <p role="status" className="mt-3 text-xs text-amber-200">
+            {inputNotice}
+          </p>
+        )}
 
         {limitWarnings.length > 0 && (
           <div

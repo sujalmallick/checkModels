@@ -935,6 +935,8 @@ export function OrbitView({
             <div className="flex flex-wrap items-baseline justify-between gap-x-1 border-t border-current/15 pt-1 font-mono text-[10px] leading-tight tracking-tight sm:pt-2 sm:text-[11px]">
               {model.inputPerMtok === null && model.outputPerMtok === null ? (
                 <span className="whitespace-normal">Price not published</span>
+              ) : model.inputPerMtok === 0 && model.outputPerMtok === 0 ? (
+                <span className="whitespace-normal">Price not published</span>
               ) : (
                 <span className="whitespace-normal">
                   {formatPrice(model.inputPerMtok)} / {formatPrice(model.outputPerMtok)}
