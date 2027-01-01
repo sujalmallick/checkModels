@@ -444,6 +444,72 @@ export const CompanyLogo = memo(function CompanyLogo({
         </svg>
       );
 
+    case "river":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path d="M3 9c3-3 6 3 9 0s6 3 9 0" strokeLinecap="round" />
+          <path d="M3 15c3-3 6 3 9 0s6 3 9 0" strokeLinecap="round" strokeOpacity="0.6" />
+        </svg>
+      );
+
+    case "stepfun":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="currentColor">
+          <rect x="3" y="15" width="5" height="6" rx="1" />
+          <rect x="9.5" y="10" width="5" height="11" rx="1" />
+          <rect x="16" y="4" width="5" height="17" rx="1" />
+        </svg>
+      );
+
+    case "baidu":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="currentColor">
+          <circle cx="8" cy="8" r="2.2" />
+          <circle cx="16" cy="8" r="2.2" />
+          <circle cx="5.5" cy="13" r="1.9" />
+          <circle cx="18.5" cy="13" r="1.9" />
+          <path d="M8.5 16.5c0-2.2 1.6-3.8 3.5-3.8s3.5 1.6 3.5 3.8c0 1.8-1.4 3-3.5 3s-3.5-1.2-3.5-3Z" />
+        </svg>
+      );
+
+    case "upstage":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+          <path d="M12 19V6M7 11l5-5 5 5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
+
+    case "bytedance-seed":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 3C7.5 6.5 6 10.5 6 14a6 6 0 0 0 12 0c0-3.5-1.5-7.5-6-11Zm0 15a2.5 2.5 0 0 1-2.5-2.5c0-1.4 1-3.1 2.5-4.7 1.5 1.6 2.5 3.3 2.5 4.7A2.5 2.5 0 0 1 12 18Z" />
+        </svg>
+      );
+
+    case "prime-intellect":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <polygon points="12,3 20,8 20,16 12,21 4,16 4,8" />
+          <circle cx="12" cy="12" r="2.2" fill="currentColor" stroke="none" />
+        </svg>
+      );
+
+    case "sakana":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="currentColor">
+          <path d="M19 12c-3.2 3.8-7.5 5-12 3.5l-3 2.5 1-6-1-6 3 2.5C11.5 7 15.8 8.2 19 12Z" />
+        </svg>
+      );
+
+    case "ibm-granite":
+      return (
+        <svg {...common} viewBox="0 0 24 24" fill="currentColor">
+          <rect x="4" y="4" width="16" height="2.6" rx="1" />
+          <rect x="4" y="10.7" width="16" height="2.6" rx="1" />
+          <rect x="4" y="17.4" width="16" height="2.6" rx="1" />
+        </svg>
+      );
+
     default:
       return (
         <svg {...common} viewBox="0 0 24 24">
