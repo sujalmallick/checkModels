@@ -1,6 +1,11 @@
 import type { CompanyItem, ModelItem } from "@/lib/data/types";
 import { getSafeExternalUrl } from "@/lib/model-display";
-import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import {
+  computeBlendedPrice,
+  formatPrice,
+  formatTokens,
+  hasPublishedTokenPrice,
+} from "@/lib/pricing";
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://checkmodels.dev").replace(
   /\/+$/,
@@ -87,7 +92,11 @@ export const USE_CASE_PAGES: UseCasePageData[] = [
     title: "Cheapest High-Volume AI Models",
     summary:
       "Fast, low-cost models priced at $2.50 per 1M output tokens or less for extraction, routing, and large pipelines.",
-    filter: (m) => m.outputPerMtok !== null && m.outputPerMtok <= 2.5,
+    filter: (m) =>
+      hasPublishedTokenPrice(m.inputPerMtok, m.outputPerMtok) &&
+      m.outputPerMtok !== null &&
+      m.outputPerMtok > 0 &&
+      m.outputPerMtok <= 2.5,
   },
   {
     slug: "run-it-yourself",
@@ -141,10 +150,9 @@ export function buildSubpageMetadata(params: {
 
 export function buildModelSeoMetadata(model: ModelItem) {
   const title = `${model.name} (${model.companyName}) — Pricing, Context & Benchmarks | checkModels`;
-  const priceSummary =
-    model.inputPerMtok !== null && model.outputPerMtok !== null
-      ? `${formatPrice(model.inputPerMtok)}/${formatPrice(model.outputPerMtok)} per 1M tokens`
-      : "pricing unpublished";
+  const priceSummary = hasPublishedTokenPrice(model.inputPerMtok, model.outputPerMtok)
+    ? `${formatPrice(model.inputPerMtok)}/${formatPrice(model.outputPerMtok)} per 1M tokens`
+    : "pricing unpublished";
   const ctxSummary = model.contextTokens
     ? `${formatTokens(model.contextTokens)} context`
     : "context unpublished";

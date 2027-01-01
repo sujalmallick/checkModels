@@ -19,21 +19,25 @@ const SORT_OPTIONS: readonly SortOption[] = [
 interface SortDropdownProps {
   value: ListSortMode;
   onChange: (value: ListSortMode) => void;
+  hideFastest?: boolean;
 }
 
-export function SortDropdown({ value, onChange }: SortDropdownProps) {
+export function SortDropdown({ value, onChange, hideFastest = false }: SortDropdownProps) {
+  const options = hideFastest
+    ? SORT_OPTIONS.filter((opt) => opt.value !== "fastest")
+    : SORT_OPTIONS;
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(() =>
     Math.max(
       0,
-      SORT_OPTIONS.findIndex((opt) => opt.value === value),
+      options.findIndex((opt) => opt.value === value),
     ),
   );
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const listId = useId();
 
-  const current = SORT_OPTIONS.find((opt) => opt.value === value) ?? SORT_OPTIONS[0]!;
+  const current = options.find((opt) => opt.value === value) ?? options[0]!;
 
   useEffect(() => {
     if (!open) return;
@@ -70,7 +74,7 @@ export function SortDropdown({ value, onChange }: SortDropdownProps) {
         setActiveIndex(
           Math.max(
             0,
-            SORT_OPTIONS.findIndex((opt) => opt.value === value),
+            options.findIndex((opt) => opt.value === value),
           ),
         );
         setOpen(true);
@@ -80,13 +84,13 @@ export function SortDropdown({ value, onChange }: SortDropdownProps) {
 
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % SORT_OPTIONS.length);
+      setActiveIndex((prev) => (prev + 1) % options.length);
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setActiveIndex((prev) => (prev - 1 + SORT_OPTIONS.length) % SORT_OPTIONS.length);
+      setActiveIndex((prev) => (prev - 1 + options.length) % options.length);
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
-      const option = SORT_OPTIONS[activeIndex];
+      const option = options[activeIndex];
       if (option) handleSelect(option.value);
     } else if (e.key === "Tab") {
       setOpen(false);
@@ -106,7 +110,7 @@ export function SortDropdown({ value, onChange }: SortDropdownProps) {
           setActiveIndex(
             Math.max(
               0,
-              SORT_OPTIONS.findIndex((opt) => opt.value === value),
+              options.findIndex((opt) => opt.value === value),
             ),
           );
           setOpen((prev) => !prev);
@@ -134,10 +138,10 @@ export function SortDropdown({ value, onChange }: SortDropdownProps) {
           id={listId}
           role="listbox"
           aria-label="Sort order"
-          aria-activedescendant={`${listId}-opt-${SORT_OPTIONS[activeIndex]?.value ?? "default"}`}
+          aria-activedescendant={`${listId}-opt-${options[activeIndex]?.value ?? "default"}`}
           className="absolute left-0 top-full z-40 mt-1.5 min-w-[164px] rounded-xl border border-[var(--line)] bg-[var(--surface)] p-1 shadow-2xl"
         >
-          {SORT_OPTIONS.map((opt, idx) => {
+          {options.map((opt, idx) => {
             const selected = opt.value === value;
             const highlighted = idx === activeIndex;
             return (

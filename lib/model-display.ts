@@ -4,6 +4,18 @@ import { formatTokens } from "@/lib/pricing";
 const REDUNDANT_OPEN_LICENSE_RE = /^open[\s-]*weights?$/i;
 
 /**
+ * Turns leftover Markdown links/emphasis from upstream descriptions into plain text.
+ * Display-only: stored descriptions are left unchanged.
+ */
+export function stripMarkdownLinks(value: string): string {
+  return value
+    .replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1");
+}
+
+/**
  * Checks whether a URL's parsed hostname is actually openrouter.ai (avoiding
  * substring spoofing like https://evil.example/?ref=openrouter.ai).
  */

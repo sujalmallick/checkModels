@@ -1,8 +1,18 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
-import { getModel, getModelPriceHistory, getModels } from "@/lib/data/repository";
-import { computeBlendedPrice, formatPrice, formatTokens } from "@/lib/pricing";
+import { notFound, redirect } from "next/navigation";
+import {
+  getMergedModelRedirect,
+  getModel,
+  getModelPriceHistory,
+  getModels,
+} from "@/lib/data/repository";
+import {
+  computeBlendedPrice,
+  formatPrice,
+  formatTokens,
+  hasPublishedTokenPrice,
+} from "@/lib/pricing";
 import { estimateLocalMemory } from "@/lib/hardware-fit";
 import {
   formatAccessLabel,
@@ -10,6 +20,7 @@ import {
   isOpenRouterSourceUrl,
   resolveBestFor,
   slimModelsForClient,
+  stripMarkdownLinks,
 } from "@/lib/model-display";
 import {
   buildBreadcrumbJsonLd,
@@ -44,6 +55,10 @@ export async function generateStaticParams() {
 
 export async function generateMetadata({ params }: ModelPageProps): Promise<Metadata> {
   const { model: slug } = await params;
+  const redirectTo = await getMergedModelRedirect(slug);
+  if (redirectTo) {
+    return { title: "Model moved | checkModels" };
+  }
   const model = await getModel(slug);
   if (!model) return { title: "Model not found | checkModels" };
   const { title, description } = buildModelSeoMetadata(model);
@@ -59,6 +74,8 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
   const { model: slug } = await params;
   const [allModels, priceHistory] = await Promise.all([getModels(), getModelPriceHistory(slug)]);
   const slimAllModels = slimModelsForClient(allModels);
+  const redirectTo = await getMergedModelRedirect(slug);
+  if (redirectTo) redirect(`/m/${redirectTo}`);
   const model = allModels.find((m) => m.slug === slug);
   if (!model) notFound();
 
@@ -70,7 +87,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
   const outputModalitiesLabel =
     model.modalitiesOut.length > 0 ? model.modalitiesOut.join(", ") : "text";
 
-  const trimmedDescription = model.description?.trim() ?? "";
+  const trimmedDescription = stripMarkdownLinks(model.description?.trim() ?? "");
   const contextClause =
     model.contextTokens !== null ? ` (${formatTokens(model.contextTokens)} context window)` : "";
   const descriptionText =
@@ -163,7 +180,7 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                       Pricing (1M)
                     </p>
                     <p className="mt-2.5 font-mono text-base font-semibold tabular-nums text-[var(--ink)] whitespace-nowrap">
-                      {model.inputPerMtok !== null || model.outputPerMtok !== null
+                      {hasPublishedTokenPrice(model.inputPerMtok, model.outputPerMtok)
                         ? `${formatPrice(model.inputPerMtok)} / ${formatPrice(model.outputPerMtok)}`
                         : "Not published"}
                     </p>
@@ -443,10 +460,14 @@ export default async function ModelDetailPage({ params }: ModelPageProps) {
                                 : (model.priceCheckedAt ?? "Price not verified")}
                             </td>
                             <td className="whitespace-nowrap py-3 pr-4 font-mono">
-                              {formatPrice(model.inputPerMtok)}
+                              {hasPublishedTokenPrice(model.inputPerMtok, model.outputPerMtok)
+                                ? formatPrice(model.inputPerMtok)
+                                : "—"}
                             </td>
                             <td className="whitespace-nowrap py-3 pr-4 font-mono">
-                              {formatPrice(model.outputPerMtok)}
+                              {hasPublishedTokenPrice(model.inputPerMtok, model.outputPerMtok)
+                                ? formatPrice(model.outputPerMtok)
+                                : "—"}
                             </td>
                             <td className="whitespace-nowrap py-3 pr-4 font-mono">
                               {formatPrice(model.cachedInputPerMtok)}

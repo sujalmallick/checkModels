@@ -1,5 +1,5 @@
 import { estimateWorkloadCost, formatUsd, WORKLOAD_PRESETS } from "@/lib/calculator";
-import { formatPrice, outputPriceLogRatio } from "@/lib/pricing";
+import { formatTokenPricePair, hasPublishedTokenPrice, outputPriceLogRatio } from "@/lib/pricing";
 
 export type PriceDisplayMode = "per-mtok" | "per-10k-chats";
 
@@ -18,7 +18,8 @@ export function PriceCell({
   cachedInputPerMtok = null,
   displayMode = "per-mtok",
 }: PriceCellProps) {
-  const ratio = outputPriceLogRatio(outputPerMtok);
+  const published = hasPublishedTokenPrice(inputPerMtok, outputPerMtok);
+  const ratio = outputPriceLogRatio(published ? outputPerMtok : null);
   const pct = Math.round(ratio * 100);
 
   if (displayMode === "per-10k-chats") {
@@ -45,13 +46,13 @@ export function PriceCell({
         </div>
         <div
           className={`mt-1.5 h-[2px] w-full overflow-hidden bg-[var(--line)] ${
-            outputPerMtok === null ? "opacity-35" : ""
+            !published ? "opacity-35" : ""
           }`}
           aria-hidden="true"
         >
           <div
             className="h-full bg-[var(--ink)] transition-all duration-300"
-            style={{ width: `${outputPerMtok === null ? 0 : Math.max(pct, 4)}%` }}
+            style={{ width: `${!published ? 0 : Math.max(pct, 4)}%` }}
           />
         </div>
       </div>
@@ -61,20 +62,18 @@ export function PriceCell({
   return (
     <div className="min-w-[120px]">
       <div className="font-mono text-[13px] tabular-nums">
-        <span>{formatPrice(inputPerMtok)}</span>
-        <span className="mx-1 text-[var(--mute)]">/</span>
-        <span>{formatPrice(outputPerMtok)}</span>
+        <span>{published ? formatTokenPricePair(inputPerMtok, outputPerMtok) : "— / —"}</span>
       </div>
       <div
         className={`mt-1.5 h-[2px] w-full overflow-hidden bg-[var(--line)] ${
-          outputPerMtok === null ? "opacity-35" : ""
+          !published ? "opacity-35" : ""
         }`}
         aria-hidden="true"
-        title={outputPerMtok === null ? "Price not published" : `Output $${outputPerMtok}/1M`}
+        title={!published ? "Price not published" : `Output $${outputPerMtok}/1M`}
       >
         <div
           className="h-full bg-[var(--ink)] transition-all duration-300"
-          style={{ width: `${outputPerMtok === null ? 0 : Math.max(pct, 4)}%` }}
+          style={{ width: `${!published ? 0 : Math.max(pct, 4)}%` }}
         />
       </div>
     </div>

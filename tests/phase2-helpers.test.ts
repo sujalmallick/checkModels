@@ -28,6 +28,8 @@ describe("pricing helpers", () => {
     expect(formatPrice(null)).toBe("—");
     expect(formatPrice(0.15)).toBe("$0.15");
     expect(formatPrice(15)).toBe("$15");
+    expect(computeBlendedPrice(0, 0)).toBeNull();
+    expect(computeBlendedPrice(3, 15)).toBe(6);
     expect(formatTokens(null)).toBe("—");
     expect(formatTokens(1_000_000)).toBe("1M");
     expect(formatTokens(200_000)).toBe("200K");

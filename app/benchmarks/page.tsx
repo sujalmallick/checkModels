@@ -55,6 +55,7 @@ export default async function BenchmarksPage() {
             const scoredModels = models.filter((m) =>
               m.scores.some((s) => s.benchmarkSlug === bench.slug && s.valueNum !== null),
             );
+            if (scoredModels.length === 0) return null;
 
             return (
               <section key={bench.slug} className="space-y-3 py-8">

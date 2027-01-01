@@ -4,7 +4,8 @@ import { getCompanyPalette } from "@/lib/brand";
 import { COMPANIES, MODELS } from "@/lib/data/models";
 import type { CompanyItem, CompanySlug, ModelItem, ModelPriceHistoryPoint } from "@/lib/data/types";
 import { computeBlendedPrice } from "@/lib/pricing";
-import { isOpenRouterSourceUrl } from "@/lib/model-display";
+import { isOpenRouterSourceUrl, stripMarkdownLinks } from "@/lib/model-display";
+import { isMergedModelStatus, mergedTargetSlug } from "@/lib/model-identity";
 import { createDbClient } from "@/lib/db";
 import { companies, models, prices, scores, benchmarks, sources, syncRuns } from "@/lib/db/schema";
 import { MODELS_PUBLIC_TAG, modelTag } from "@/lib/cache/tags";
@@ -112,7 +113,10 @@ async function fetchCompaniesFromDb(): Promise<CompanyItem[]> {
 
 async function fetchModelsFromDb(): Promise<ModelItem[]> {
   if (!hasDatabaseConfigured()) {
-    return MODELS;
+    return MODELS.filter((m) => !isMergedModelStatus(m.status)).map((m) => ({
+      ...m,
+      description: stripMarkdownLinks(m.description ?? ""),
+    }));
   }
 
   const { db, client } = createDbClient();
@@ -217,66 +221,68 @@ async function fetchModelsFromDb(): Promise<ModelItem[]> {
       scoresByModelId.set(s.modelId, list);
     }
 
-    return modelRows.map((row) => {
-      const comp = companyById.get(row.companyId);
-      if (!comp) {
-        throw new DatabaseUnavailableError(
-          `Company row ${row.companyId} missing for model ${row.slug}; refusing to misattribute.`,
-        );
-      }
-      const compSlug = comp.slug as CompanySlug;
-      const compMeta = FALLBACK_COMPANY_META.get(compSlug);
-      const palette = getCompanyPalette(compSlug);
-      const modelMeta = FALLBACK_MODEL_META.get(row.slug);
-      const price = priceByModelId.get(row.id);
-      const modelScores = scoresByModelId.get(row.id) ?? [];
-      const aaIndexScore = modelScores.find((s) => s.benchmarkSlug === "aa-intelligence-index");
-      const aaSpeedScore = modelScores.find((s) => s.benchmarkSlug === "aa-output-speed");
-      const aaTtftScore = modelScores.find((s) => s.benchmarkSlug === "aa-ttft");
+    return modelRows
+      .filter((row) => !isMergedModelStatus(row.status))
+      .map((row) => {
+        const comp = companyById.get(row.companyId);
+        if (!comp) {
+          throw new DatabaseUnavailableError(
+            `Company row ${row.companyId} missing for model ${row.slug}; refusing to misattribute.`,
+          );
+        }
+        const compSlug = comp.slug as CompanySlug;
+        const compMeta = FALLBACK_COMPANY_META.get(compSlug);
+        const palette = getCompanyPalette(compSlug);
+        const modelMeta = FALLBACK_MODEL_META.get(row.slug);
+        const price = priceByModelId.get(row.id);
+        const modelScores = scoresByModelId.get(row.id) ?? [];
+        const aaIndexScore = modelScores.find((s) => s.benchmarkSlug === "aa-intelligence-index");
+        const aaSpeedScore = modelScores.find((s) => s.benchmarkSlug === "aa-output-speed");
+        const aaTtftScore = modelScores.find((s) => s.benchmarkSlug === "aa-ttft");
 
-      return {
-        slug: row.slug,
-        companySlug: compSlug,
-        companyName: comp?.name ?? compMeta?.name ?? compSlug,
-        name: row.name,
-        family: row.family ?? row.name,
-        apiId: row.apiId,
-        tier: row.tier === "Live" ? "General" : (row.tier ?? "General"),
-        status: row.status ?? modelMeta?.status ?? "active",
-        modalitiesIn: row.modalitiesIn,
-        modalitiesOut: row.modalitiesOut,
-        contextTokens: row.contextTokens,
-        maxOutputTokens: row.maxOutputTokens,
-        openWeights: row.openWeights,
-        license: row.license,
-        parameterCountB: modelMeta?.parameterCountB ?? null,
-        releasedAt: row.releasedAt ? row.releasedAt.toISOString().slice(0, 10) : "—",
-        bestFor: row.bestFor ?? "",
-        description: row.description ?? "",
-        inputPerMtok: parseFiniteNonNegative(price?.inputPerMtok),
-        outputPerMtok: parseFiniteNonNegative(price?.outputPerMtok),
-        cachedInputPerMtok: parseFiniteNonNegative(price?.cachedInputPerMtok),
-        intelligenceIndex: aaIndexScore?.valueNum ?? null,
-        intelligenceIndexName: aaIndexScore ? aaIndexScore.benchmarkName : null,
-        intelligenceIndexDate: aaIndexScore ? aaIndexScore.measuredAt : null,
-        intelligenceIndexVersion: null,
-        intelligenceIndexVariant: null,
-        speedTokensPerSec: aaSpeedScore?.valueNum ?? null,
-        ttftSeconds: aaTtftScore?.valueNum ?? null,
-        priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "",
-        priceSourcePublisher: price?.sourcePublisher ?? null,
-        priceCheckedAt: resolvePriceCheckedAt(price, modelMeta),
-        lastCheckedAt: price?.lastCheckedAt
-          ? price.lastCheckedAt.toISOString().slice(0, 10)
-          : resolvePriceCheckedAt(price, modelMeta),
-        providerDocsUrl: modelMeta?.providerDocsUrl ?? comp.website ?? "",
-        cardBg: palette.cardBg,
-        cardSpine: palette.cardSpine,
-        cardInk: palette.cardInk,
-        baseTiltDeg: modelMeta?.baseTiltDeg ?? 0,
-        scores: modelScores,
-      };
-    });
+        return {
+          slug: row.slug,
+          companySlug: compSlug,
+          companyName: comp?.name ?? compMeta?.name ?? compSlug,
+          name: row.name,
+          family: row.family ?? row.name,
+          apiId: row.apiId,
+          tier: row.tier === "Live" ? "General" : (row.tier ?? "General"),
+          status: row.status ?? modelMeta?.status ?? "active",
+          modalitiesIn: row.modalitiesIn,
+          modalitiesOut: row.modalitiesOut,
+          contextTokens: row.contextTokens,
+          maxOutputTokens: row.maxOutputTokens,
+          openWeights: row.openWeights,
+          license: row.license,
+          parameterCountB: modelMeta?.parameterCountB ?? null,
+          releasedAt: row.releasedAt ? row.releasedAt.toISOString().slice(0, 10) : "—",
+          bestFor: row.bestFor ?? "",
+          description: stripMarkdownLinks(row.description ?? ""),
+          inputPerMtok: parseFiniteNonNegative(price?.inputPerMtok),
+          outputPerMtok: parseFiniteNonNegative(price?.outputPerMtok),
+          cachedInputPerMtok: parseFiniteNonNegative(price?.cachedInputPerMtok),
+          intelligenceIndex: aaIndexScore?.valueNum ?? null,
+          intelligenceIndexName: aaIndexScore ? aaIndexScore.benchmarkName : null,
+          intelligenceIndexDate: aaIndexScore ? aaIndexScore.measuredAt : null,
+          intelligenceIndexVersion: null,
+          intelligenceIndexVariant: null,
+          speedTokensPerSec: aaSpeedScore?.valueNum ?? null,
+          ttftSeconds: aaTtftScore?.valueNum ?? null,
+          priceSourceUrl: price?.sourceUrl ?? modelMeta?.priceSourceUrl ?? "",
+          priceSourcePublisher: price?.sourcePublisher ?? null,
+          priceCheckedAt: resolvePriceCheckedAt(price, modelMeta),
+          lastCheckedAt: price?.lastCheckedAt
+            ? price.lastCheckedAt.toISOString().slice(0, 10)
+            : resolvePriceCheckedAt(price, modelMeta),
+          providerDocsUrl: modelMeta?.providerDocsUrl ?? comp.website ?? "",
+          cardBg: palette.cardBg,
+          cardSpine: palette.cardSpine,
+          cardInk: palette.cardInk,
+          baseTiltDeg: modelMeta?.baseTiltDeg ?? 0,
+          scores: modelScores,
+        };
+      });
   } catch (err) {
     if (err instanceof DatabaseUnavailableError) throw err;
     logError("repository_fetch_models_failed", {
@@ -405,6 +411,26 @@ export async function getModel(slug: string): Promise<ModelItem | null> {
   if (!/^[a-z0-9-]+$/.test(slug)) return null;
   const all = await getModels();
   return all.find((m) => m.slug === slug) ?? null;
+}
+
+export async function getMergedModelRedirect(slug: string): Promise<string | null> {
+  if (!/^[a-z0-9-]+$/.test(slug) || !hasDatabaseConfigured()) return null;
+  const { db, client } = createDbClient();
+  try {
+    const [row] = await db
+      .select({ status: models.status })
+      .from(models)
+      .where(eq(models.slug, slug))
+      .limit(1);
+    return mergedTargetSlug(row?.status);
+  } catch (err) {
+    logError("repository_merged_redirect_failed", {
+      message: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  } finally {
+    await client.end();
+  }
 }
 
 export async function getModelsByCompany(companySlug: string): Promise<ModelItem[]> {

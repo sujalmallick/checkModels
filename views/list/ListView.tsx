@@ -92,16 +92,24 @@ export function ListView({
   const [sortMode, setSortMode] = useState<ListSortMode>("default");
   const [priceMode, setPriceMode] = useState<PriceDisplayMode>("per-mtok");
   const [minIntelligence, setMinIntelligence] = useState<number | null>(null);
+  const hasIntelligence = models.some(
+    (m) => typeof m.intelligenceIndex === "number" && Number.isFinite(m.intelligenceIndex),
+  );
+  const hasSpeed = models.some(
+    (m) => typeof m.speedTokensPerSec === "number" && Number.isFinite(m.speedTokensPerSec),
+  );
   const isSearching = searchQuery.trim().length > 0;
   const isAllLabs = activeCompany === "all";
   const company = isAllLabs
     ? null
     : (companies.find((c) => c.slug === activeCompany) ?? companies[0] ?? null);
 
+  const effectiveSortMode = !hasSpeed && sortMode === "fastest" ? "default" : sortMode;
+
   const visibleModels = useMemo(() => {
     let scoped =
       isSearching || isAllLabs ? models : models.filter((m) => m.companySlug === activeCompany);
-    if (minIntelligence !== null) {
+    if (hasIntelligence && minIntelligence !== null) {
       scoped = scoped.filter(
         (m) =>
           typeof m.intelligenceIndex === "number" &&
@@ -109,8 +117,16 @@ export function ListView({
           m.intelligenceIndex >= minIntelligence,
       );
     }
-    return sortListModels(scoped, sortMode);
-  }, [activeCompany, isAllLabs, isSearching, minIntelligence, models, sortMode]);
+    return sortListModels(scoped, effectiveSortMode);
+  }, [
+    activeCompany,
+    effectiveSortMode,
+    hasIntelligence,
+    isAllLabs,
+    isSearching,
+    minIntelligence,
+    models,
+  ]);
 
   const exportPrefix = isSearching
     ? "search"
@@ -240,36 +256,42 @@ export function ListView({
             <span className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
               Sort
             </span>
-            <SortDropdown value={sortMode} onChange={setSortMode} />
+            <SortDropdown
+              value={effectiveSortMode}
+              onChange={setSortMode}
+              hideFastest={!hasSpeed}
+            />
           </div>
 
-          <div
-            role="group"
-            aria-label="Minimum Intelligence Index"
-            className="flex flex-wrap items-center gap-1.5 text-xs"
-          >
-            <span className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
-              Min II
-            </span>
-            {MIN_QUALITY_OPTIONS.map((opt) => {
-              const active = minIntelligence === opt.value;
-              return (
-                <button
-                  key={opt.label}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => setMinIntelligence(opt.value)}
-                  className={`min-h-[30px] rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
-                    active
-                      ? "border-[var(--ink)] bg-[var(--ink)] font-medium text-[var(--paper)]"
-                      : "border-[var(--line)] bg-[var(--surface)] text-[var(--mute)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
-                  }`}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
+          {hasIntelligence ? (
+            <div
+              role="group"
+              aria-label="Minimum Intelligence Index"
+              className="flex flex-wrap items-center gap-1.5 text-xs"
+            >
+              <span className="text-xs font-medium uppercase tracking-wider text-[var(--mute)]">
+                Min II
+              </span>
+              {MIN_QUALITY_OPTIONS.map((opt) => {
+                const active = minIntelligence === opt.value;
+                return (
+                  <button
+                    key={opt.label}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setMinIntelligence(opt.value)}
+                    className={`min-h-[30px] rounded-full border px-2.5 py-1 font-mono text-[11px] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] ${
+                      active
+                        ? "border-[var(--ink)] bg-[var(--ink)] font-medium text-[var(--paper)]"
+                        : "border-[var(--line)] bg-[var(--surface)] text-[var(--mute)] hover:border-[var(--ink)] hover:text-[var(--ink)]"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : null}
 
           <div
             role="group"
