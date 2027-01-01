@@ -686,7 +686,6 @@ export function CheckModelsApp({
             onSwitchToList={() => setView("list")}
             onShuffle={handleShuffleOrbit}
             mobilePrototype={mobilePrototype}
-            benchmarkCoverage={benchmarkCoverage}
           />
         )}
 
