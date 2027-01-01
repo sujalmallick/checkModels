@@ -44,6 +44,14 @@ export const VALID_COMPANIES = new Set<CompanySlug>([
   "inclusionai",
   "ai2",
   "swiss-ai",
+  "river",
+  "stepfun",
+  "baidu",
+  "upstage",
+  "bytedance-seed",
+  "prime-intellect",
+  "sakana",
+  "ibm-granite",
 ]);
 
 const VALID_INPUT_TYPES = new Set(["text", "image", "audio", "video"]);
